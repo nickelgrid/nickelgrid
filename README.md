@@ -383,3 +383,17 @@ All of these files go in `KOBOeReader/.adds/nickelhomeui/`, over USB:
 - **Saves:** `home.json`, `config` and the reading history are written to a
   temporary file and renamed into place, so a crash or flat battery mid-save
   leaves the old file. A `home.json` that doesn't parse keeps Nickel's Home.
+
+### Memory and speed
+- **Covers** are decoded once and shared by every widget showing them, up to
+  about 12 MB in all; large thumbnails are decoded at most 600 px tall.
+- **Wallpaper and image widget** pictures are decoded no bigger than the
+  screen needs (a 4000x3000 photo as wallpaper: 1931x1448, about 11 MB,
+  instead of being decoded whole and kept at 3360 px).
+- **Timers** run only while Home is on screen: the clock once a minute, the
+  battery every 5 minutes. Nothing runs while the Kobo sleeps.
+- **Timing** is logged on every build and refresh of Home, so a slow library
+  shows up in the syslog of a real device:
+  `timing: Home built in 346 ms (layout and widgets 239, wallpaper 107)` and
+  `timing: refreshed 8 widgets in 170 ms (database and history 32, slowest shelf 81)`
+  (figures from the emulator, which is slower than a Kobo).

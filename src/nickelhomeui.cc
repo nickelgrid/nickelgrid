@@ -29,6 +29,9 @@
 // features, whose ABI is not guaranteed to match the firmware's libstdc++.
 
 #include <QDir>
+#include <QElapsedTimer>
+#include <QGuiApplication>
+#include <QScreen>
 #include <QEvent>
 #include <QFile>
 #include <QImage>
@@ -533,10 +536,41 @@ static void nhui_add_wallpaper(QWidget *view, const NHUIConfig &c) {
         return;
 
     // Read in one go; QImageReader closes the file when it is destroyed.
+    // Decoded no bigger than the screen needs: a phone photo would otherwise
+    // take ~50 MB while decoding and stay at several times the screen's size.
+    // Scaling or cropping here gives the same picture the canvas would draw.
     QImage image;
     {
         QImageReader reader(c.wallpaper);
         reader.setAutoTransform(true);
+        QSize screen(1072, 1448);
+        if (const QScreen *s = QGuiApplication::primaryScreen(); s && !s->size().isEmpty())
+            screen = s->size();
+        screen = QSize(qMin(screen.width(), screen.height()), qMax(screen.width(), screen.height()));
+        const QSize stored = reader.size();
+        const bool turned = reader.transformation() & QImageIOHandler::TransformationRotate90;
+        const QSize shown = turned ? stored.transposed() : stored;
+        if (shown.isValid() && (shown.width() > screen.width() || shown.height() > screen.height())) {
+            if (c.mode == NHUI_CENTER || c.mode == NHUI_TILE) {
+                // Drawn at its own size: only the part on screen is needed.
+                // (Not for rotated or flipped photos, whose clip would be in
+                // the file's own orientation.)
+                if (reader.transformation() == QImageIOHandler::TransformationNone) {
+                    const QSize part(qMin(stored.width(), screen.width()), qMin(stored.height(), screen.height()));
+                    const QPoint at = c.mode == NHUI_TILE ? QPoint(0, 0)
+                                    : QPoint((stored.width() - part.width()) / 2, (stored.height() - part.height()) / 2);
+                    reader.setClipRect(QRect(at, part));
+                }
+            } else {
+                // Fit needs it to fit the screen; fill and stretch to cover it.
+                const qreal sx = qreal(screen.width()) / shown.width(), sy = qreal(screen.height()) / shown.height();
+                const qreal f = c.mode == NHUI_FIT ? qMin(sx, sy) : qMax(sx, sy);
+                if (f < 1) {
+                    const QSize t(qMax(1, qRound(shown.width() * f)), qMax(1, qRound(shown.height() * f)));
+                    reader.setScaledSize(turned ? t.transposed() : t);
+                }
+            }
+        }
         image = reader.read();
         if (image.isNull()) {
             nh_log("wallpaper: could not read %s: %s", qPrintable(c.wallpaper), qPrintable(reader.errorString()));
@@ -659,10 +693,15 @@ void _nhui_homepageview_hook(HomePageView *_this, QWidget *parent) {
     nh_log("HomePageView constructed (%p)", (void*)_this);
     nhui_safety_home_shown();
 
+    QElapsedTimer t;
+    t.start();
     const NHUIConfig c = nhui_load_config();
     nhui_look_install();
     NHUIHome::attach(_this, c.layoutStyle, c.layoutFile);
+    const qint64 layoutMs = t.elapsed();
     nhui_add_wallpaper(_this, c);
+    nh_log("timing: Home built in %lld ms (layout and widgets %lld, wallpaper %lld)",
+           (long long)t.elapsed(), (long long)layoutMs, (long long)(t.elapsed() - layoutMs));
     if (c.dumpTree)
         _this->installEventFilter(new NHUIShowWatcher(_this));
 

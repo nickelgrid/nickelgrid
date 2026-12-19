@@ -22,6 +22,8 @@
 #include <QFontMetrics>
 #include <QImage>
 #include <QImageReader>
+#include <QCache>
+#include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocale>
@@ -222,13 +224,35 @@ inline QString nhui_cover_path(const NHUIBook &b, const char *kind) {
         .arg(root).arg(h & 0xff).arg((h >> 8) & 0xff).arg(b.imageId, QLatin1String(kind));
 }
 
+// One decoded copy of each cover, shared by every widget that shows it: QImage
+// copies share their pixels, so a book on the shelf and in "current" costs one
+// decode. Bounded to about NHUI_COVER_CACHE_KB; widgets still drawing an
+// evicted cover keep it alive until they let go. A thumbnail Nickel rewrites
+// (a new date) is read again.
+#define NHUI_COVER_CACHE_KB (12 * 1024)
+#define NHUI_COVER_MAX_H    600 // decode bigger thumbnails (N3_FULL) down to this
+struct NHUICoverEntry { QImage image; QDateTime stamp; };
+
 inline QImage nhui_load_cover(const NHUIBook &b) {
+    static QCache<QString, NHUICoverEntry> cache(NHUI_COVER_CACHE_KB);
     for (const char *kind : { "N3_LIBRARY_FULL", "N3_LIBRARY_GRID", "N3_FULL" }) {
-        QImageReader reader(nhui_cover_path(b, kind));
+        const QString path = nhui_cover_path(b, kind);
+        const QFileInfo fi(path);
+        if (path.isEmpty() || !fi.exists())
+            continue;
+        const QDateTime stamp = fi.lastModified();
+        if (const NHUICoverEntry *e = cache.object(path); e && e->stamp == stamp)
+            return e->image;
+        QImageReader reader(path);
         reader.setDecideFormatFromContent(true);
+        const QSize size = reader.size();
+        if (size.height() > NHUI_COVER_MAX_H)
+            reader.setScaledSize(size.scaled(NHUI_COVER_MAX_H * 2, NHUI_COVER_MAX_H, Qt::KeepAspectRatio));
         const QImage img = reader.read();
-        if (!img.isNull())
-            return img;
+        if (img.isNull())
+            continue;
+        cache.insert(path, new NHUICoverEntry{ img, stamp }, qMax<qsizetype>(1, img.sizeInBytes() / 1024));
+        return img;
     }
     return QImage();
 }

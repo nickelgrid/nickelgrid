@@ -205,6 +205,10 @@ static QPixmap nhui_recolour(const QPixmap &pm) {
         out = QPixmap::fromImage(img);
         out.setDevicePixelRatio(pm.devicePixelRatio());
     }
+    // Nickel reuses its icon pixmaps, so this stays small; the bound is only a
+    // backstop for a long session that keeps making new ones.
+    if (cache.size() >= 256)
+        cache.clear();
     cache.insert(pm.cacheKey(), out);
     return out;
 }

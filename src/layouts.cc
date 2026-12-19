@@ -323,6 +323,7 @@ void NHUIHome::build(const QJsonObject &d) {
                 w->setVisible(shown);
             }
         } else if (NHUIWidget *mine = nhui_create_widget(type, o, gridWidget)) {
+            mine->setProperty("nhuiType", type); // for the timing log
             own.append(mine);
             mine->show();
             w = mine;
@@ -397,12 +398,29 @@ void NHUIHome::refresh(bool force) {
     if (own.isEmpty() || (!force && sinceRefresh.isValid() && sinceRefresh.elapsed() < 3000))
         return;
     sinceRefresh.start();
+    // Logged so slow libraries show up on a real device: the whole refresh,
+    // and the slowest widget when it takes a noticeable share.
+    QElapsedTimer total, each;
+    total.start();
     NHUIData data;
     if (!data.isOpen())
         return;
     data.recordHistory(); // before the widgets read it
-    for (const QPointer<NHUIWidget> &w : own)
-        if (w) w->refresh(data);
+    const qint64 setupMs = total.elapsed();
+    qint64 slowestMs = -1;
+    QString slowest;
+    for (const QPointer<NHUIWidget> &w : own) {
+        if (!w) continue;
+        each.start();
+        w->refresh(data);
+        if (each.elapsed() > slowestMs) {
+            slowestMs = each.elapsed();
+            slowest = w->property("nhuiType").toString();
+        }
+    }
+    nh_log("timing: refreshed %d widgets in %lld ms (database and history %lld, slowest %s %lld)",
+           (int)own.size(), (long long)total.elapsed(), (long long)setupMs,
+           qPrintable(slowest.isEmpty() ? QStringLiteral("-") : slowest), (long long)qMax<qint64>(0, slowestMs));
 }
 
 // Home's area runs under the status bar, and Nickel's top margin is the

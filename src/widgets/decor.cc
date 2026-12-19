@@ -127,6 +127,10 @@ public:
         if (fi.exists()) {
             QImageReader reader(file);
             reader.setAutoTransform(true); // honour JPEG orientation
+            // A widget is never bigger than the screen: decode big photos down.
+            const QSize size = reader.size();
+            if (size.width() > 1448 || size.height() > 1448)
+                reader.setScaledSize(size.scaled(1448, 1448, Qt::KeepAspectRatio));
             image = reader.read();
             if (image.isNull())
                 nh_log("image: could not read %s: %s", qPrintable(file), qPrintable(reader.errorString()));
