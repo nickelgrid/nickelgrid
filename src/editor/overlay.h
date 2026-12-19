@@ -56,7 +56,7 @@ protected:
         const QRectF sr = selectionRect();
         qreal y = sr.top() - h - 8 * s();
         if (y < 60 * s()) y = sr.bottom() + 8 * s(); // no room under the status bar
-        const qreal x = qBound(4 * s(), sr.center().x() - w / 2, width() - w - 4 * s());
+        const qreal x = qBound(4 * s(), sr.center().x() - w / 2, qMax(4 * s(), width() - w - 4 * s()));
         for (int i = 0; i < ids.size(); i++)
             out.append({ QRectF(x + pad + i * b, y + pad, b, b), ids[i] });
         return out;
@@ -204,8 +204,8 @@ protected:
         if (dragMove) {
             const QRect r = ed->cellsAt(ed->sel);
             t = r.translated(cell - pressCell);
-            t.moveLeft(qBound(0, t.left(), g->columns - r.width()));
-            t.moveTop(qBound(0, t.top(), g->rows - r.height()));
+            t.moveLeft(qBound(0, t.left(), qMax(0, g->columns - r.width())));
+            t.moveTop(qBound(0, t.top(), qMax(0, g->rows - r.height())));
         } else {
             t = ed->resizedTo(cell);
         }

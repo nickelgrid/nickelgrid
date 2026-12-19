@@ -7,7 +7,7 @@
     { "type": "word", "x": 0, "y": 3, "w": 2, "h": 1, "pick": "latest", "style": "inverted" },
     { "type": "rediscover", "x": 2, "y": 3, "w": 2, "h": 2, "source": "forgotten" },
     { "type": "actions", "x": 0, "y": 4, "w": 2, "h": 1, "actions": ["discover", "notebooks", "activity", "more"], "labels": false, "style": "badge" },
-    { "type": "battery", "x": 0, "y": 5, "w": 2, "h": 1, "path": "/mnt/onboard/.adds/nickelhomeui/fake-battery", "style": "outline" },
+    { "type": "battery", "x": 0, "y": 5, "w": 2, "h": 1, "path": "/mnt/onboard/.adds/nickelgrid/fake-battery", "style": "outline" },
     { "type": "pace", "x": 2, "y": 5, "w": 2, "h": 1, "style": "paper" }
   ]
 }

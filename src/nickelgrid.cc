@@ -1,4 +1,4 @@
-// NickelHomeUI: home-screen customization for Kobo Nickel (Qt 6 firmware).
+// NickelGrid: home-screen customization for Kobo Nickel (Qt 6 firmware).
 //
 // Hooks the HomePageView constructor and, for each home view:
 //  - adds a wallpaper layer at the bottom of its child stack, so Nickel's own
@@ -6,17 +6,17 @@
 //  - optionally dumps its widget tree to the syslog and to home-tree.txt
 //    (milestone 1, `dump_tree=true`).
 //
-// Settings come from /mnt/onboard/.adds/nickelhomeui/config (INI format):
+// Settings come from /mnt/onboard/.adds/nickelgrid/config (INI format):
 //
 //   [wallpaper]
-//   file=wallpaper.png     ; relative to .adds/nickelhomeui, or absolute
+//   file=wallpaper.png     ; relative to .adds/nickelgrid, or absolute
 //   mode=fill              ; fill (crop to cover), fit, stretch, center or tile
 //   opacity=100            ; 0-100; lower values fade the image towards white
 //   statusbar=true         ; let the wallpaper show through the status bar
 //   tabbar=false           ; also continue it under the bottom tab bar
 //   [layout]
 //   style=classic          ; classic (Nickel's), clock, focus, shelf or custom (see layouts.cc)
-//   file=home.json         ; the grid for style=custom, relative to .adds/nickelhomeui
+//   file=home.json         ; the grid for style=custom, relative to .adds/nickelgrid
 //   [debug]
 //   dump_tree=false
 //   rescan_books=false     ; import books copied in without USB (emulator)
@@ -50,6 +50,12 @@
 #include <QTimer>
 #include <QWidget>
 
+#include <cerrno>
+#include <cstdio>
+#include <cstring>
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include <NickelHook.h>
 
 #include "actions.h"
@@ -58,14 +64,14 @@
 #include "layouts.h"
 #include "safety.h"
 
-#define NHUI_DIR "/mnt/onboard/.adds/nickelhomeui"
+#define NHUI_DIR "/mnt/onboard/.adds/nickelgrid"
 
 // HomePageView is a private Nickel class; we only ever treat it as a QWidget.
 typedef QWidget HomePageView;
 static void (*HomePageView_HomePageView)(HomePageView *_this, QWidget *parent);
 
-static struct nh_info NickelHomeUI = {
-    .name           = "NickelHomeUI",
+static struct nh_info NickelGrid = {
+    .name           = "NickelGrid",
     .desc           = "Home-screen customization for Nickel (Qt 6).",
     .uninstall_flag = NHUI_DIR "/uninstall-now",
     .failsafe_delay = 3,
@@ -90,7 +96,7 @@ class QLabel;
 class QPixmap;
 extern void (*NHUI_QLabel_setPixmap)(QLabel *, const QPixmap &);
 
-static struct nh_hook NickelHomeUIHook[] = {
+static struct nh_hook NickelGridHook[] = {
     {
         .sym      = "_ZN12HomePageViewC1EP7QWidget",
         .sym_new  = "_nhui_homepageview_hook",
@@ -138,7 +144,7 @@ static struct nh_hook NickelHomeUIHook[] = {
 static void *(*PlugWorkflowManager_sharedInstance)();
 static void (*PlugWorkflowManager_sync)(void *_this);
 
-static struct nh_dlsym NickelHomeUIDlsym[] = {
+static struct nh_dlsym NickelGridDlsym[] = {
     {
         .name     = "_ZN19PlugWorkflowManager14sharedInstanceEv",
         .out      = nh_symoutptr(PlugWorkflowManager_sharedInstance),
@@ -190,16 +196,82 @@ static struct nh_dlsym NickelHomeUIDlsym[] = {
     {0},
 };
 
+// --- the move from NickelHomeUI, the mod's old name
+
+#define NHUI_OLD_DIR "/mnt/onboard/.adds/nickelhomeui"
+#define NHUI_OLD_LIB "/usr/local/Kobo/imageformats/libnickelhomeui.so"
+#define NHUI_OLD_PARKED "/usr/local/Kobo/libnickelhomeui.so.failsafe" // NickelHook's failsafe while it loads
+
+// Replaces every old folder path in a settings file (an image picked from the
+// old folder is saved with its full path).
+static void nhui_fix_paths(const char *path) {
+    QFile f(QString::fromLatin1(path));
+    if (!f.open(QIODevice::ReadOnly)) return;
+    QByteArray text = f.readAll();
+    f.close();
+    if (!text.contains("/.adds/nickelhomeui")) return;
+    text.replace("/.adds/nickelhomeui", "/.adds/nickelgrid");
+    const QByteArray tmp = QByteArray(path) + ".tmp";
+    QFile out(QString::fromLatin1(tmp));
+    if (out.open(QIODevice::WriteOnly | QIODevice::Truncate) && out.write(text) == text.size()) {
+        out.close();
+        rename(tmp.constData(), path);
+    }
+}
+
+// Whether a library with this name is loaded in Nickel already.
+static bool nhui_loaded(const char *name) {
+    QFile maps(QStringLiteral("/proc/self/maps"));
+    return maps.open(QIODevice::ReadOnly) && maps.readAll().contains(name);
+}
+
+// Deletes NickelHomeUI's library if it is still installed beside NickelGrid:
+// both would hook Home. True when it was already loaded for this start; then
+// NickelGrid stays off once and leaves the old one to run, and moves the
+// settings on the next start. Otherwise moves the old settings folder to the
+// new name, once.
+static bool nhui_migrate() {
+    struct stat st;
+    const bool installed = !stat(NHUI_OLD_LIB, &st) || !stat(NHUI_OLD_PARKED, &st);
+    if (installed) {
+        for (const char *p : { NHUI_OLD_LIB, NHUI_OLD_PARKED })
+            if (unlink(p) && errno != ENOENT)
+                nh_log("migrate: cannot remove %s (%s)", p, strerror(errno));
+        if (nhui_loaded("libnickelhomeui.so")) {
+            nh_log("migrate: removed NickelHomeUI, which runs this once; NickelGrid starts on the next restart");
+            return true;
+        }
+        nh_log("migrate: removed NickelHomeUI before it started");
+    }
+    if (stat(NHUI_OLD_DIR, &st) || !S_ISDIR(st.st_mode))
+        return false;
+    if (!stat(NHUI_DIR, &st)) {
+        nh_log("migrate: both %s and %s exist, keeping %s", NHUI_OLD_DIR, NHUI_DIR, NHUI_DIR);
+        return false;
+    }
+    if (rename(NHUI_OLD_DIR, NHUI_DIR)) {
+        nh_log("migrate: cannot move %s to %s (%s)", NHUI_OLD_DIR, NHUI_DIR, strerror(errno));
+        return false;
+    }
+    nhui_fix_paths(NHUI_DIR "/config");
+    nhui_fix_paths(NHUI_DIR "/home.json");
+    nh_log("migrate: moved the settings from %s to %s", NHUI_OLD_DIR, NHUI_DIR);
+    return false;
+}
+
 static int nhui_init() {
+    const bool oldRunning = nhui_migrate();
     nhui_safety_init();
+    if (oldRunning)
+        nhui_off = true;
     return 0; // never fail: off still keeps the hooks, passing through
 }
 
 NickelHook(
     .init  = nhui_init,
-    .info  = &NickelHomeUI,
-    .hook  = NickelHomeUIHook,
-    .dlsym = NickelHomeUIDlsym,
+    .info  = &NickelGrid,
+    .hook  = NickelGridHook,
+    .dlsym = NickelGridDlsym,
 )
 
 // --- config

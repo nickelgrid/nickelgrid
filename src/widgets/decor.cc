@@ -89,7 +89,7 @@ private:
 
 // --- image
 
-// A picture from a file ("file", relative to .adds/nickelhomeui/ unless it
+// A picture from a file ("file", relative to .adds/nickelgrid/ unless it
 // starts with /). Transparency is kept: the image is converted to
 // premultiplied alpha before it is scaled, so soft edges blend into whatever
 // is behind them (the wallpaper when bare or outlined, the card's fill when

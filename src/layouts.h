@@ -14,7 +14,7 @@
 #include <QStringList>
 #include <QWidget>
 
-#define NHUI_HOME_DIR "/mnt/onboard/.adds/nickelhomeui"
+#define NHUI_HOME_DIR "/mnt/onboard/.adds/nickelgrid"
 
 class QVBoxLayout;
 class NHUIWidget;
@@ -115,7 +115,7 @@ private:
 // editor.cc: adds the cog to the status bar and runs the editor for home.
 void nhui_editor_attach(NHUIHome *home);
 
-// nickelhomeui.cc: rebuilds the wallpaper layer from the config file.
+// nickelgrid.cc: rebuilds the wallpaper layer from the config file.
 void nhui_reload_wallpaper(QWidget *view);
 
 // The config file as text, and setting one key=value in a [section] of it,

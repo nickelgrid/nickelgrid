@@ -5,16 +5,16 @@
 // drawn, so a bug there (or a bad home.json, or a firmware change) could crash
 // Nickel on every boot. This file guards against that:
 //
-//  - Each start adds one to .adds/nickelhomeui/.starts. Once Home has run for
+//  - Each start adds one to .adds/nickelgrid/.starts. Once Home has run for
 //    NHUI_GOOD_SECS, or Nickel quits cleanly, the count goes back to 0.
 //  - A start that finds NHUI_MAX_STARTS starts that never got that far goes
-//    into safe mode: it writes .adds/nickelhomeui/safe-mode (saying why) and
+//    into safe mode: it writes .adds/nickelgrid/safe-mode (saying why) and
 //    turns the mod off for as long as that file is there. Installing a
 //    different build of the mod also ends safe mode, so a fix gets tried
 //    straight away. Builds are told apart by the library's size and date:
 //    installing keeps the date the build was made, which can be older than
 //    the crash, so "newer" would not do.
-//  - An empty .adds/nickelhomeui/disable turns the mod off on purpose, keeping
+//  - An empty .adds/nickelgrid/disable turns the mod off on purpose, keeping
 //    it installed and its settings as they are.
 //
 // Off means loaded but inert: hooks pass through to Nickel (nhui_off).
@@ -38,7 +38,7 @@
 #include <NickelHook.h>
 #include "safety.h"
 
-#define NHUI_DIR        "/mnt/onboard/.adds/nickelhomeui"
+#define NHUI_DIR        "/mnt/onboard/.adds/nickelgrid"
 #define NHUI_STARTS     NHUI_DIR "/.starts"
 #define NHUI_SAFE_MODE  NHUI_DIR "/safe-mode"
 #define NHUI_DISABLE    NHUI_DIR "/disable"
@@ -147,7 +147,7 @@ void nhui_safety_init() {
         nhui_off = true;
         char msg[512];
         snprintf(msg, sizeof(msg),
-                 "NickelHomeUI turned itself off: Nickel stopped %d times in a row before\n"
+                 "NickelGrid turned itself off: Nickel stopped %d times in a row before\n"
                  "Home had run for %d seconds, so it may be crashing because of this mod.\n"
                  "\n"
                  "Your layout and settings are kept. To try again, delete this file and\n"

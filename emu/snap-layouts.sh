@@ -13,5 +13,5 @@ for s in "$@"; do
   python3 emu/touch/vnctap.py tap 290 1042 >/dev/null   # "Got it" on first boot
   sleep 6
   vncsnapshot -quiet -allowblank localhost:0 "emu/logs/grid-$s.jpg" >/dev/null 2>&1
-  echo "$s: $(bash emu/modlog.sh | grep -E "layout: '$s'|skipped|unknown|not valid" | tail -3 | sed 's/.*NickelHomeUI) //')"
+  echo "$s: $(bash emu/modlog.sh | grep -E "layout: '$s'|skipped|unknown|not valid" | tail -3 | sed 's/.*NickelGrid) //')"
 done

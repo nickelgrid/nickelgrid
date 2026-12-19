@@ -39,7 +39,7 @@
 #include <QVariant>
 #include <NickelHook.h>
 
-#define NHUI_DATA_DIR "/mnt/onboard/.adds/nickelhomeui"
+#define NHUI_DATA_DIR "/mnt/onboard/.adds/nickelgrid"
 #define NHUI_HISTORY  NHUI_DATA_DIR "/history.json"
 #define NHUI_QUOTES   NHUI_DATA_DIR "/quotes.txt"
 

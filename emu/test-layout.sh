@@ -3,7 +3,7 @@
 #   style: classic, clock, focus, shelf or custom
 #   json:  for custom, a file to install as home.json (default: keep the current one)
 set -euo pipefail
-D=/opt/kobo/onboard/.adds/nickelhomeui
+D=/opt/kobo/onboard/.adds/nickelgrid
 CFG="$D/config"
 STYLE=${1:?style}
 mkdir -p "$D"

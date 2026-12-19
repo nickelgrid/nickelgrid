@@ -3,7 +3,7 @@
 
 // Quick actions for the "actions" widget. Navigation goes through Nickel's
 // own tab bar (its Qt signals, no private symbols); sync, sleep and Wi-Fi
-// call Nickel's singletons, resolved optionally in nickelhomeui.cc.
+// call Nickel's singletons, resolved optionally in nickelgrid.cc.
 
 #include <QList>
 #include <QPair>

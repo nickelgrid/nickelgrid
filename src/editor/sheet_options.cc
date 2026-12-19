@@ -383,7 +383,7 @@ protected:
                     p.setPen(Qt::black);
                     p.setFont(nhui_ui_font(13 * s()));
                     p.drawText(QRectF(body.left(), y, body.width(), t), Qt::AlignVCenter | Qt::AlignLeft,
-                               QStringLiteral("Put images in .adds/nickelhomeui"));
+                               QStringLiteral("Put images in .adds/nickelgrid"));
                 }
                 y += t + 18 * s();
             } else {

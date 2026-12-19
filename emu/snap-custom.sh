@@ -14,5 +14,5 @@ for f in "$@"; do
   # No taps: on a custom grid any spot may be a widget that opens a book.
   sleep 6
   vncsnapshot -quiet -allowblank localhost:0 "emu/logs/$n.jpg" >/dev/null 2>&1
-  echo "$n: $(bash emu/modlog.sh | grep -E "layout: |skipped|unknown" | tail -1 | sed 's/.*NickelHomeUI) //')"
+  echo "$n: $(bash emu/modlog.sh | grep -E "layout: |skipped|unknown" | tail -1 | sed 's/.*NickelGrid) //')"
 done

@@ -170,7 +170,7 @@ QString nhui_accent_name() { return cur().accentName; }
 int nhui_text_pct() { return cur().textPct; }
 QStringList nhui_status_hidden() { return cur().hidden; }
 
-// --- hooks (registered in nickelhomeui.cc)
+// --- hooks (registered in nickelgrid.cc)
 
 void (*NHUI_QWidget_setStyleSheet)(QWidget *, const QString &);
 void (*NHUI_QApplication_setStyleSheet)(QApplication *, const QString &);

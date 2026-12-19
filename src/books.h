@@ -7,7 +7,7 @@ class QString;
 class QWidget;
 
 // Private libnickel entry points, resolved (optionally) by the NickelHook
-// dlsym table in nickelhomeui.cc. Any of them may be null on a firmware that
+// dlsym table in nickelgrid.cc. Any of them may be null on a firmware that
 // renamed it.
 extern const void    *(*NHUI_Device_getCurrentDevice)();
 extern const QString &(*NHUI_Device_getDbName)(const void *device);

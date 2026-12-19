@@ -1,10 +1,10 @@
 #!/bin/bash
 # Put a generated test wallpaper and a config in the emulator's
-# .adds/nickelhomeui. Optional arguments override the config:
+# .adds/nickelgrid. Optional arguments override the config:
 #   bash emu/test-wallpaper.sh [mode] [opacity] [tabbar true|false]
 set -euo pipefail
 cd "$(dirname "$0")"
-D=/opt/kobo/onboard/.adds/nickelhomeui
+D=/opt/kobo/onboard/.adds/nickelgrid
 mkdir -p "$D"
 [ -f "$D/wallpaper.png" ] || python3 make-test-wallpaper.py "$D/wallpaper.png"
 cat > "$D/config" <<CFG

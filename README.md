@@ -1,17 +1,17 @@
-# NickelHomeUI
+# NickelGrid
 
 A NickelHook mod for Kobo firmware 6 (Qt 6.5.2) that customizes the home
 screen. It hooks `HomePageView`'s constructor and:
 
 - draws a **wallpaper** behind Nickel's home widgets (milestone 2);
 - optionally dumps the home view's widget tree to the syslog and to
-  `.adds/nickelhomeui/home-tree.txt` (milestone 1).
+  `.adds/nickelgrid/home-tree.txt` (milestone 1).
 
 Alternate layouts are next. Tested only in the QEMU emulator (`emu/`, firmware
 6.1.286258), not yet on a device.
 
 ## Configuration
-Everything lives in `KOBOeReader/.adds/nickelhomeui/`. The simplest setup is
+Everything lives in `KOBOeReader/.adds/nickelgrid/`. The simplest setup is
 to drop in `wallpaper.png` or `wallpaper.jpg` and reboot. For more control, add
 a `config` file:
 
@@ -72,7 +72,7 @@ from the top left) across `w` columns and `h` rows. A widget that runs off the
 grid or overlaps an earlier one is skipped, and the log says which. Cells left
 empty show the wallpaper.
 
-The mod's own widgets draw to whatever size they get, and change their layout to suit it: a book card puts its cover beside the text when wide, on top when tall, and drops it at 1×1; stat cards shrink to one line each; text that does not fit ends in an ellipsis rather than being cut off. To see every widget at nine sizes, set `gallery=true` under `[debug]` (or a list of types, such as `gallery=shelf,clock`): about 8 seconds after Home appears, one sheet per widget and variant is written to `.adds/nickelhomeui/gallery/`.
+The mod's own widgets draw to whatever size they get, and change their layout to suit it: a book card puts its cover beside the text when wide, on top when tall, and drops it at 1×1; stat cards shrink to one line each; text that does not fit ends in an ellipsis rather than being cut off. To see every widget at nine sizes, set `gallery=true` under `[debug]` (or a list of types, such as `gallery=shelf,clock`): about 8 seconds after Home appears, one sheet per widget and variant is written to `.adds/nickelgrid/gallery/`.
 
 | type | what | options |
 |---|---|---|
@@ -93,9 +93,9 @@ The mod's own widgets draw to whatever size they get, and change their layout to
 | `author` | an author's name, how many of their books you have, finished and are reading, and their covers: under the name, or beside it in a short widget. Tap a cover to open it | `author`: a name, `current` (the current book's author, default) or `top` (the author you have most books by); `title` |
 | `battery` | charge level with a battery icon, and whether it is charging. Rechecked every 5 minutes while Home is showing | `path` (the kernel's battery folder; found automatically) |
 | `calendar` | this month, Monday first, today circled, with a mark under each day you read: solid when you met `goal_minutes`, hollow when you read less. Too short for the month it shows this week; too narrow, just today's date | `goal_minutes` (15), `marks` (true) |
-| `quote` | a quote from a text file you keep, a new one each day. In the file, quotes are separated by blank lines, a last line starting with a dash names the source, and lines starting with `#` are ignored | `file` (`quotes.txt` in `.adds/nickelhomeui/`), `pick` (`daily`, `random`), `title` |
+| `quote` | a quote from a text file you keep, a new one each day. In the file, quotes are separated by blank lines, a last line starting with a dash names the source, and lines starting with `#` are ignored | `file` (`quotes.txt` in `.adds/nickelgrid/`), `pick` (`daily`, `random`), `title` |
 | `actions` | buttons, laid out to stay as square as possible; names are left off when buttons are too small to read them, and wide buttons put the name beside the icon. Tap one to run it | `actions`: any of `books`, `discover`, `notebooks`, `activity`, `more` (Nickel's tabs), `sync`, `wifi` (turns airplane mode on or off; the icon shows the state), `sleep`, `koreader` (only when KOReader is installed), `button:NAME` (a custom button; see below) (default `books`, `sync`, `wifi`, `sleep`); `labels` (true) |
-| `image` | a picture from a file (PNG, JPEG, GIF or BMP). Transparent PNGs keep their transparency: the wallpaper, or the card's fill when the style has one, shows through, with clean soft edges. Tap to run `action`, if set | `file` (`image.png`; relative to `.adds/nickelhomeui/` unless it starts with `/`), `mode`: `fit` (default, whole image), `fill` (cover and crop), `stretch`, `center` (natural size), `tile`; `opacity` (0-100, 100); `padding` (px; default none when bare, a little when framed); `align` (for `fit` and `center`); `action` (any `actions` action) |
+| `image` | a picture from a file (PNG, JPEG, GIF or BMP). Transparent PNGs keep their transparency: the wallpaper, or the card's fill when the style has one, shows through, with clean soft edges. Tap to run `action`, if set | `file` (`image.png`; relative to `.adds/nickelgrid/` unless it starts with `/`), `mode`: `fit` (default, whole image), `fill` (cover and crop), `stretch`, `center` (natural size), `tile`; `opacity` (0-100, 100); `padding` (px; default none when bare, a little when framed); `align` (for `fit` and `center`); `action` (any `actions` action) |
 | `label` | text | `text`, `size` (px, 32), `bold`, `serif` (true), `align` |
 
 **Headings.** A heading is one line of plain bold text, written as given.
@@ -180,7 +180,7 @@ styles. Leave `variant` out for the usual look.
 
 **Reading history.** Nickel only keeps a running total of reading time per
 book, not a daily log, so the mod keeps its own in
-`.adds/nickelhomeui/history.json`. Each time Home appears, it credits the
+`.adds/nickelgrid/history.json`. Each time Home appears, it credits the
 growth in Nickel's total to today. `week`, `calendar`, `pace`, `streak` and `today` are built from
 it, so they start empty when the mod is installed and fill in from then on.
 Reading done while the mod isn't installed is credited to the day Home next
@@ -279,7 +279,7 @@ run=/mnt/onboard/.adds/kterm/kterm.sh
 
 - `run` is a shell command, started apart from Nickel. It is kept whole, `;` and
   `#` included.
-- `icon` is a file in `.adds/nickelhomeui/`, a full path, or the name of one of
+- `icon` is a file in `.adds/nickelgrid/`, a full path, or the name of one of
   Nickel's own icons (for example `settings_gear.png`). Without one, the
   button shows the label's first letter in a ring.
 - Icons are drawn as line art in the widget's colour: dark parts become the
@@ -298,7 +298,7 @@ A cog sits first in the status bar, before brightness, while Home is showing. Ta
 - **Resize:** drag the corner handle, or tap the handle and then the cell for the new corner.
 - **Add:** with nothing selected, tap a free cell (the widget goes there) or **Add** in the bar. The sheet shows each widget as it would look, with your own data, in four groups: Reading, Library, Device and Nickel (Nickel's tiles that are not on Home).
 - **Style** shows the selected widget in all six looks, then its colour: none, the accent (marked **A**) or a palette colour, and whether it colours the marks or the whole card. **Options** shows its few choices as buttons, chips and steppers.
-- **Page** sets the grid size (3 × 5, 4 × 6 or 4 × 8), the wallpaper, its strength (100, 80, 60 or 40%), and whether it runs under the status bar, both bars, or neither. These apply straight away, by editing `config`. The thumbnails are none, images in `.adds/nickelhomeui/`, and the current picture if it lives elsewhere. The folder tile opens a browser for the whole Kobo storage: folders first, then pictures (PNG, JPEG, GIF, BMP), twelve to a page, with a back arrow to go up. Hidden folders (starting with a dot) are skipped, except the mod's own `.adds/nickelhomeui/`, which is pinned first as "Home screen" so every picture there can be picked even when the row only has room for four. The browser opens in the folder of the current wallpaper. Picking a picture outside the mod's folder saves its full path, for example `file=/mnt/onboard/Pictures/dawn.png`. Changing the grid size scales every widget to the new grid; one that no longer fits moves to the nearest free space, shrinking if it must, and is only dropped when nothing is left (Undo brings it back).
+- **Page** sets the grid size (3 × 5, 4 × 6 or 4 × 8), the wallpaper, its strength (100, 80, 60 or 40%), and whether it runs under the status bar, both bars, or neither. These apply straight away, by editing `config`. The thumbnails are none, images in `.adds/nickelgrid/`, and the current picture if it lives elsewhere. The folder tile opens a browser for the whole Kobo storage: folders first, then pictures (PNG, JPEG, GIF, BMP), twelve to a page, with a back arrow to go up. Hidden folders (starting with a dot) are skipped, except the mod's own `.adds/nickelgrid/`, which is pinned first as "Home screen" so every picture there can be picked even when the row only has room for four. The browser opens in the folder of the current wallpaper. Picking a picture outside the mod's folder saves its full path, for example `file=/mnt/onboard/Pictures/dawn.png`. Changing the grid size scales every widget to the new grid; one that no longer fits moves to the nearest free space, shrinking if it must, and is only dropped when nothing is left (Undo brings it back).
 - **Look** (with nothing selected) sets the text size, the accent colour and which status bar parts show. The accent has fifteen colours plus a **#** swatch that opens Nickel's keyboard for any `#rrggbb` (the `#` can be left out). Each applies straight away, everywhere. The status bar tiles show Nickel's own icons; a hidden one is dashed and crossed out.
 - **Typing:** a label's text and the heading of shelf, highlight, week, collections, word, author, quote and similar widgets are fields under **Options**. Tapping one opens Nickel's own text dialog and keyboard (the same ones Nickel uses for renaming, with its accents and symbol pages); **Save** or **Go** keeps the text, **Cancel** leaves it. For headings, the **None** button beside the field removes the heading (tap it again for the automatic one), and saving an empty field goes back to the widget's own. If a firmware lacks Nickel's dialog, the sheet falls back to a simple keyboard of its own.
 - **Undo** steps back through layout changes. **Done**, or the cog again, saves.
@@ -310,7 +310,7 @@ Not yet: a way to discard every change at once (use Undo).
 ## Layout
 | Path | What |
 |---|---|
-| `src/nickelhomeui.cc` | the mod: hook, config, wallpaper |
+| `src/nickelgrid.cc` | the mod: hook, config, wallpaper |
 | `src/layouts.cc` | the grid: home.json loading, built-in grids, placing widgets and Nickel tiles |
 | `src/widgets/common.h`, `common.cc` | shared by all widgets: looks, the type scale, drawing helpers, covers, tap and hold, the variant list |
 | `src/widgets/data.cc` | what widgets read: Kobo's database, the reading history, quotes |
@@ -348,7 +348,7 @@ Not yet: a way to discard every change at once (use Undo).
 | `emu/snap-custom.sh` | boots once per custom layout file given and snapshots Home to `logs/<name>.jpg`, without tapping anything |
 | `emu/layouts/sample-custom.json` | a custom grid using the first widget types, a Nickel tile and one deliberate overlap |
 | `emu/layouts/sample-widgets.json`, `sample-widgets-2.json` | custom grids using the highlight, goal, week and series widgets and every style |
-| `emu/make-test-images.py` | writes `emblem.png` and `fade.png`, transparent test images, into a folder (`/opt/kobo/onboard/.adds/nickelhomeui`) |
+| `emu/make-test-images.py` | writes `emblem.png` and `fade.png`, transparent test images, into a folder (`/opt/kobo/onboard/.adds/nickelgrid`) |
 | `emu/layouts/sample-image.json` | the image widget in every mode and several styles, a missing file and a tap action |
 | `emu/layouts/sample-widgets-3.json`, `sample-widgets-4.json` | custom grids using the chapter, pace, mosaic, rediscover, collections, word, author, battery, calendar, quote and actions widgets |
 
@@ -365,22 +365,31 @@ libstdc++ than GLIBCXX_3.4.29.
 
 ## Build and test loop
 ```powershell
-wsl -d Ubuntu-24.04 -u root --cd C:\Users\bronya\Documents\nickelhomeui -- bash build.sh
-wsl -d Ubuntu-24.04 -u root --cd C:\Users\bronya\Documents\nickelhomeui -- bash emu/stop.sh
-wsl -d Ubuntu-24.04 -u root --cd C:\Users\bronya\Documents\nickelhomeui -- bash emu/install-mod.sh
-wsl -d Ubuntu-24.04 -u root --cd C:\Users\bronya\Documents\nickelhomeui -- bash emu/run-nickel.sh
-wsl -d Ubuntu-24.04 -u root --cd C:\Users\bronya\Documents\nickelhomeui -- bash emu/modlog.sh --wait 120
+wsl -d Ubuntu-24.04 -u root --cd C:\Users\bronya\Documents\nickelgrid -- bash build.sh
+wsl -d Ubuntu-24.04 -u root --cd C:\Users\bronya\Documents\nickelgrid -- bash emu/stop.sh
+wsl -d Ubuntu-24.04 -u root --cd C:\Users\bronya\Documents\nickelgrid -- bash emu/install-mod.sh
+wsl -d Ubuntu-24.04 -u root --cd C:\Users\bronya\Documents\nickelgrid -- bash emu/run-nickel.sh
+wsl -d Ubuntu-24.04 -u root --cd C:\Users\bronya\Documents\nickelgrid -- bash emu/modlog.sh --wait 120
 ```
 Don't boot with `KOBO_SIDELOADED=1`: sideloaded mode has no Home tab.
 
 ## On a device
-Copy `dist/Kobo.tgz` to `KOBOeReader/.kobo/` and eject. A firmware update
+Copy `dist/Kobo.tgz` to `KOBOeReader/.kobo/` and eject, or use the web
+installer in [`site/`](site/README.md), which does this from Chrome or Edge
+and can also turn the mod off or remove it. `site/release.sh` puts a build on
+the site. A firmware update
 removes the mod (it replaces `/usr/local/Kobo`) but keeps its folder in
 `.adds`, so after an update copy `Kobo.tgz` in again, or let NickelModManager
 restore it.
 
+NickelGrid was called NickelHomeUI before. On its first start it deletes
+the old `libnickelhomeui.so` if that is still installed (if the old one
+already loaded, NickelGrid sits that one start out), and moves
+`.adds/nickelhomeui` to `.adds/nickelgrid`, fixing full paths in `config`
+and `home.json`. If both folders exist, it keeps `.adds/nickelgrid`.
+
 ### If something goes wrong
-All of these files go in `KOBOeReader/.adds/nickelhomeui/`, over USB:
+All of these files go in `KOBOeReader/.adds/nickelgrid/`, over USB:
 
 | To | Do |
 |---|---|
@@ -389,7 +398,7 @@ All of these files go in `KOBOeReader/.adds/nickelhomeui/`, over USB:
 | uninstall | create `uninstall-now` and restart |
 
 - **Startup:** NickelHook moves the library out of Qt's plugin folder while it
-  loads, to `/usr/local/Kobo/libnickelhomeui.so.failsafe`, and only puts it
+  loads, to `/usr/local/Kobo/libnickelgrid.so.failsafe`, and only puts it
   back 3 seconds later. A crash during that time leaves it out, so the next
   boot is plain Nickel.
 - **Firmware mismatch:** if Nickel's Home page can't be hooked, NickelHook

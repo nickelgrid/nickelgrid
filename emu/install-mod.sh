@@ -7,10 +7,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 KOBO=/opt/kobo/root/usr/local/Kobo
 
-rm -f "$KOBO"/libnickelhomeui.so.failsafe
+rm -f "$KOBO"/libnickelgrid.so.failsafe
 if [ "${1:-}" = --remove ]; then
-  rm -f "$KOBO/imageformats/libnickelhomeui.so"
-  echo "removed NickelHomeUI"
+  rm -f "$KOBO/imageformats/libnickelgrid.so"
+  echo "removed NickelGrid"
   exit 0
 fi
 tar xzf dist/Kobo.tgz -C "$KOBO"

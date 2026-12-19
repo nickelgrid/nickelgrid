@@ -85,7 +85,7 @@ def epub(path, title, author, colour, pattern, ident):
 <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
 <dc:identifier id="id">urn:uuid:nhui-sample-{ident}</dc:identifier>
 <dc:title>{title}</dc:title><dc:creator>{author}</dc:creator><dc:language>en</dc:language>
-<dc:description>A sample book generated for testing NickelHomeUI layouts.</dc:description>
+<dc:description>A sample book generated for testing NickelGrid layouts.</dc:description>
 <meta property="dcterms:modified">2026-01-01T00:00:00Z</meta>
 <meta name="cover" content="cover"/>
 </metadata>

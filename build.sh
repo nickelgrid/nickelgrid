@@ -1,5 +1,5 @@
 #!/bin/bash
-# Cross-compile NickelHomeUI for Qt 6 Kobo firmware and package Kobo.tgz.
+# Cross-compile NickelGrid for Qt 6 Kobo firmware and package Kobo.tgz.
 # Run inside WSL from the project folder:
 #   wsl -d Ubuntu-24.04 -u root --cd . -- bash build.sh
 #
@@ -39,7 +39,7 @@ make clean >/dev/null
 make "${MAKEVARS[@]}" all strip kobo
 
 # Refuse a build that needs a newer glibc/libstdc++ than the firmware ships.
-SO=src/libnickelhomeui.so
+SO=src/libnickelgrid.so
 max() { arm-linux-gnueabihf-objdump -T "$SO" | grep -oE "$1[0-9.]+" | sort -uV | tail -1; }
 echo "needs: $(max 'GLIBC_2\.') $(max 'GLIBCXX_3\.4\.') $(max 'CXXABI_1\.3\.')"
 bad=$(arm-linux-gnueabihf-objdump -T "$SO" | grep -oE 'GLIBC_2\.[0-9]+|GLIBCXX_3\.4\.[0-9]+' | sort -uV |

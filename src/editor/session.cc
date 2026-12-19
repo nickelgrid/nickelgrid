@@ -185,7 +185,7 @@ bool NHUIEditor::eventFilter(QObject *obj, QEvent *ev) {
 }
 
 // [debug] gallery=true: renders every widget of the mod at the common grid
-// sizes into .adds/nickelhomeui/gallery/<type>.png, to check how each looks
+// sizes into .adds/nickelgrid/gallery/<type>.png, to check how each looks
 // when small, wide or tall.
 static void nhui_render_gallery(NHUIHome *home) {
     NHUIGrid *grid = home->grid();

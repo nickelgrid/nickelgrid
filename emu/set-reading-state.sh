@@ -19,7 +19,7 @@ if ! grep -q '^ExcludeSyncFolders=' "$CONF"; then
   fi
 fi
 grep -A1 '^\[FeatureSettings\]' "$CONF" | head -3
-rm -f "$ON"/.adds/nickelhomeui/*.epub
+rm -f "$ON"/.adds/nickelgrid/*.epub
 
 python3 - "$ON/.kobo/KoboReader.sqlite" <<'PY'
 import sqlite3, sys, datetime
@@ -101,7 +101,7 @@ today = datetime.date.today()
 mins = {1: 42, 2: 8, 3: 25, 4: 0, 5: 31, 6: 55, 8: 20, 9: 12, 10: 0, 11: 18, 13: 40, 15: 22, 16: 5, 18: 30}
 days = {(today - datetime.timedelta(days=d)).isoformat(): m * 60 for d, m in mins.items() if m}
 days[today.isoformat()] = 17 * 60
-open(sys.argv[1].replace(".kobo/KoboReader.sqlite", ".adds/nickelhomeui/history.json"), "w").write(
+open(sys.argv[1].replace(".kobo/KoboReader.sqlite", ".adds/nickelgrid/history.json"), "w").write(
     json.dumps({"total": total, "days": days}))
 print(f"history: {len(days)} days")
 PY
@@ -136,7 +136,7 @@ for name in ("salt-and-iron", "a-field-guide-to-clouds"):
 db.commit()
 print("collection Holiday reads: 2 books")
 PY
-D="$ON/.adds/nickelhomeui"
+D="$ON/.adds/nickelgrid"
 cat > "$D/quotes.txt" <<'Q'
 # One quote per paragraph; a last line starting with a dash names the source.
 A reader lives a thousand lives before he dies. The man who never reads lives only one.
