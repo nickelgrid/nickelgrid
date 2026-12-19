@@ -1,0 +1,8 @@
+{
+  "version": "0.1.0",
+  "file": "Kobo.tgz",
+  "size": 467092,
+  "sha256": "c9ddf29839bc6a29c1bf91b6ace5283b6ef8cf57664fa3dc202e61c68e131b2b",
+  "tested_firmware": ["6.1.286258"],
+  "released": "2026-12-19"
+}

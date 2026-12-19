@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NickelGrid: your own Home screen for Kobo</title>
+  <meta name="description" content="A free mod for Kobo e-readers that turns Home into a grid of widgets you arrange on the Kobo itself, with wallpapers, styles and accent colours.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+</head>
+<body>
+
+<header class="wrap top">
+  <a class="brand" href="./">
+    <svg viewBox="0 0 26 26" aria-hidden="true"><rect x="4" y="1.5" width="18" height="23" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="7.5" y="6" width="5" height="5" rx="1" fill="currentColor"/><rect x="13.5" y="6" width="5" height="5" rx="1" fill="#bf0000"/><rect x="7.5" y="12.5" width="11" height="5" rx="1" fill="currentColor"/></svg>
+    NickelGrid
+  </a>
+  <nav>
+    <a href="#features">Features</a>
+    <a href="#examples">Examples</a>
+    <a href="#compatibility">Compatibility</a>
+    <a href="#faq">FAQ</a>
+    <a href="install.html">Install</a>
+  </nav>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <div>
+      <h1>Make your Kobo's Home <em>yours</em>.</h1>
+      <p class="lead">Widgets for your books and reading, a wallpaper, and your own colours.</p>
+      <div class="row">
+        <a class="btn" href="install.html">Install on my Kobo</a>
+      </div>
+    </div>
+
+    <figure class="device">
+      <img src="img/home-hero.jpg" width="760" height="1027" alt="A Kobo Clara Colour showing NickelGrid: a clock, a reading goal, the current book, a week of reading, a tear-off calendar, stats and a shelf, over a William Morris wallpaper">
+    </figure>
+  </div>
+
+  <section id="features">
+    <div class="wrap">
+      <h2>Home, your way</h2>
+      <div class="bento">
+
+        <figure class="tile wide">
+          <img src="img/edit-add.jpg" width="720" height="584" alt="The Add sheet on the Kobo, with previews of reading widgets" loading="lazy">
+          <figcaption>Over twenty widgets</figcaption>
+        </figure>
+
+        <figure class="tile">
+          <img src="img/edit-select.jpg" width="560" height="391" alt="A selected widget with its size and resize handle, and the Style, Options and Remove buttons" loading="lazy">
+          <figcaption>Edit on the Kobo</figcaption>
+        </figure>
+
+        <figure class="tile">
+          <img src="img/edit-styles.jpg" width="560" height="402" alt="The Style sheet: variants of the week widget, and six styles" loading="lazy">
+          <figcaption>Six styles</figcaption>
+        </figure>
+
+        <figure class="tile">
+          <img src="img/edit-wallpaper.jpg" width="560" height="428" alt="The wallpaper browser showing a folder of pictures" loading="lazy">
+          <figcaption>Any wallpaper</figcaption>
+        </figure>
+
+        <figure class="tile">
+          <img src="img/edit-colours.jpg" width="560" height="277" alt="The Look sheet: accent colours and status bar parts" loading="lazy">
+          <figcaption>Your colours</figcaption>
+        </figure>
+
+      </div>
+    </div>
+  </section>
+
+  <section id="examples">
+    <div class="wrap">
+      <h2>A few ideas</h2>
+      <div class="examples">
+        <figure><img src="img/home-bw.jpg" width="560" height="756" alt="A paper-style layout over a Van Gogh drawing, as a black-and-white Kobo shows it" loading="lazy"></figure>
+        <figure><img src="img/home-morris.jpg" width="560" height="756" alt="A transparent picture of warblers, a flip clock, a quote and a shelf of covers over a floral wallpaper" loading="lazy"></figure>
+        <figure><img src="img/home-minimal.jpg" width="560" height="756" alt="A minimal layout: a big clock, the current book, a word of the day, the battery and buttons" loading="lazy"></figure>
+        <figure><img src="img/home-stats.jpg" width="560" height="756" alt="A stats layout: totals, a tally towards a goal, a finish date, two weeks of reading, a bookcase and a calendar" loading="lazy"></figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="compatibility">
+    <div class="wrap">
+      <h2>Will it work on my Kobo?</h2>
+      <div class="compat">
+        <div>
+          <p class="compat-label">Works on</p>
+          <p class="compat-models">Clara Colour<br>Libra Colour<br>Clara BW</p>
+          <p class="muted">Needs Kobo software 6, still in beta. Find yours in More, Settings, Device information.</p>
+        </div>
+        <dl class="compat-notes">
+          <dt>Tested on</dt><dd>6.1.286258 only. Other 6.x versions are untested.</dd>
+          <dt>Colours</dt><dd>On the Clara Colour and Libra Colour only.</dd>
+          <dt>Works with</dt><dd>NickelMenu and KOReader.</dd>
+          <dt>Not with</dt><dd>Other Home screen mods, like NickelHome.</dd>
+          <dt>Still new</dt><dd>Tested in an emulator so far.</dd>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap narrow">
+      <h2>Questions</h2>
+      <details class="faq">
+        <summary>Will this affect my books or my Kobo account?</summary>
+        <p>No. The mod only reads your library to show it on Home. Its settings live in their own folder, <code>.adds/nickelgrid</code>, on the Kobo.</p>
+      </details>
+      <details class="faq">
+        <summary>How do I remove it?</summary>
+        <p>Run the installer again and choose Remove, then eject the Kobo. Or create an empty file named <code>uninstall-now</code> in <code>.adds/nickelgrid</code> and restart the Kobo. Either way, Kobo's own Home comes back.</p>
+      </details>
+      <details class="faq">
+        <summary>What happens when Kobo updates its software?</summary>
+        <p>A software update removes the mod, but your layout and settings stay in <code>.adds/nickelgrid</code>. Run the installer again afterwards and everything is back as it was.</p>
+      </details>
+      <details class="faq">
+        <summary>What if something goes wrong?</summary>
+        <p>If Home fails to start three times in a row, the mod switches itself off and Kobo's own Home appears. The installer shows when that has happened and can turn the mod back on, or off, without removing it.</p>
+      </details>
+      <details class="faq">
+        <summary>Why do I need Chrome or Edge?</summary>
+        <p>They let a web page write to a drive you choose, so the installer can copy the mod straight onto your Kobo. In other browsers you download one file and copy it into the Kobo's hidden <code>.kobo</code> folder yourself; the installer shows how.</p>
+      </details>
+      <details class="faq">
+        <summary>Does it work with NickelMenu and other mods?</summary>
+        <p>With most of them, yes: NickelMenu and KOReader work alongside it, and the buttons widget gets a KOReader button when KOReader is installed. Mods that also change the Home screen, like NickelHome, don't: only one mod can take over Home, so remove the other one before installing NickelGrid.</p>
+      </details>
+    </div>
+  </section>
+
+  <div class="wrap">
+    <div class="callout">
+      <div>
+        <h2>Ready to try it?</h2>
+        <p>It takes a minute, and comes off just as easily.</p>
+      </div>
+      <a class="btn" href="install.html">Install on my Kobo</a>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>NickelGrid is not made by or affiliated with Rakuten Kobo.</span>
+    <span>Built on <a href="https://github.com/pgaskin/NickelHook">NickelHook</a>.</span>
+    <span>Wallpapers in the screenshots: William Morris, John James Audubon and Vincent van Gogh, public domain, from <a href="https://www.metmuseum.org/hubs/open-access">The Met's Open Access collection</a>.</span>
+  </div>
+</footer>
+
+</body>
+</html>
