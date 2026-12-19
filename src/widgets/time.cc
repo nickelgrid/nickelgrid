@@ -255,26 +255,30 @@ protected:
     }
 
     // A desk calendar page: the month on a bound strip, the day huge.
-    // A desk tear-off calendar, drawn as the object itself in every style:
-    // the red header is the top of the calendar, the binding rings stand up
-    // out of it, and the day's sheet hangs below with the edges of the next
-    // sheets showing. The style only picks the paper (black when inverted).
+    // A desk tear-off calendar, drawn as the object itself: the red header is
+    // the top of the calendar, the binding rings stand up out of it, and the
+    // day's sheet hangs below with the edges of the next sheets showing.
+    // Bare is the calendar alone; the other styles stand it on their card
+    // (black for Dark, cream for Paper), whose colours it then takes.
     void paintTearoff() {
         QPainter p(this);
+        QRect area = rect();
+        if (look.framed())
+            area = paintFrame(p, rect(), look, qBound(8, qMin(width(), height()) / 16, 16), true);
         p.setRenderHint(QPainter::Antialiasing);
         const bool dark = look.kind == NHUILook::Inverted;
         const QColor ink = dark ? Qt::white : Qt::black;
-        const QColor paper = dark ? QColor(Qt::black) : (look.bg().alpha() ? look.bg() : QColor(Qt::white));
+        const QColor paper = dark ? QColor(Qt::black) : look.kind == NHUILook::Paper ? look.bg() : QColor(Qt::white);
         const qreal lw = qMax(2, look.border);
         const QDate today = QDate::currentDate();
         const QLocale loc = QLocale::system();
 
-        const int sheets = height() >= 150 ? 3 : 2;
+        const int sheets = area.height() >= 150 ? 3 : 2;
         const qreal step = 3.5;
-        const qreal band = qBound(30.0, height() * 0.24, 64.0);
+        const qreal band = qBound(28.0, area.height() * 0.24, 64.0);
         const qreal rw = qBound(9.0, band * 0.3, 16.0), rh = band * 0.85;
         const qreal over = rh * 0.42; // how far the rings stand above the calendar
-        const QRectF page = QRectF(rect()).adjusted(lw / 2, over + lw / 2, -lw / 2 - sheets * step, -lw / 2 - sheets * step);
+        const QRectF page = QRectF(area).adjusted(lw / 2, over + lw / 2, -lw / 2 - sheets * step, -lw / 2 - sheets * step);
         const qreal rad = qBound(6, look.radius, 16);
 
         // The sheets under today's, then today's.
