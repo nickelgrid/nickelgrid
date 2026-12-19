@@ -1,0 +1,713 @@
+// Shared by the widget files in src/widgets/: drawing helpers, the type
+// scale, covers, tap and hold handling, and the bases most widgets build on.
+// Free functions here are inline so each widget file can use any of them.
+
+#ifndef NHUI_WIDGETS_COMMON_H
+#define NHUI_WIDGETS_COMMON_H
+
+#include "../look.h"
+#include "../widgets.h"
+#include "../actions.h"
+#include "../layouts.h"
+#include "../books.h"
+#include <QDateTime>
+#include <QBuffer>
+#include <QDir>
+#include <QDirIterator>
+#include <QFile>
+#include <QFileInfo>
+#include <QHash>
+#include <QPainterPath>
+#include <QtMath>
+#include <QFontMetrics>
+#include <QImage>
+#include <QImageReader>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QLocale>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPixmap>
+#include <QPointer>
+#include <QRandomGenerator>
+#include <QSaveFile>
+#include <QSqlError>
+#include <QSqlQuery>
+#include <QTimer>
+#include <QVariant>
+#include <NickelHook.h>
+
+#define NHUI_DATA_DIR "/mnt/onboard/.adds/nickelhomeui"
+#define NHUI_HISTORY  NHUI_DATA_DIR "/history.json"
+#define NHUI_QUOTES   NHUI_DATA_DIR "/quotes.txt"
+
+inline NHUILook nhui_look(const QJsonObject &o, NHUILook::Kind def) {
+    NHUILook l;
+    const QString s = o.value(QStringLiteral("style")).toString();
+    if      (s == QLatin1String("bare"))     l.kind = NHUILook::Bare;
+    else if (s == QLatin1String("card"))     l.kind = NHUILook::Card;
+    else if (s == QLatin1String("inverted")) l.kind = NHUILook::Inverted;
+    else if (s == QLatin1String("outline"))  l.kind = NHUILook::Outline;
+    else if (s == QLatin1String("paper"))    l.kind = NHUILook::Paper;
+    else if (s == QLatin1String("badge"))    l.kind = NHUILook::Badge;
+    else l.kind = def;
+    l.radius = qBound(0, o.value(QStringLiteral("radius")).toInt(l.kind == NHUILook::Paper ? 4 : 14), 60);
+    l.border = qBound(0, o.value(QStringLiteral("border")).toInt(2), 8);
+    return l;
+}
+
+// --- drawing helpers
+
+inline QFont nhui_font(bool serif, int px, bool bold = false) {
+    QFont f(serif ? QStringLiteral("DefaultSerif") : QStringLiteral("DefaultSansSerif"));
+    f.setPixelSize(qMax(8, px));
+    f.setBold(bold);
+    return f;
+}
+
+// One type scale for every widget, so text with the same role looks the same
+// whatever the widget's size or kind. Only display text (big numbers, the
+// clock, quotes, words) is fitted to the space it has.
+// All four grow with the text size setting ([look] text_size, look.cc).
+inline int nhui_sz(int px) { return (px * nhui_text_pct() + 50) / 100; }
+#define NHUI_HEAD  nhui_sz(22) // headings and labels, regular weight
+#define NHUI_BODY  nhui_sz(22) // secondary lines and empty-state text
+#define NHUI_SMALL nhui_sz(18) // captions under covers, day letters
+#define NHUI_TITLE nhui_sz(28) // book titles, serif bold
+
+// The largest pixel size from px down to minPx at which text fits maxWidth.
+inline int nhui_fit(const QString &text, QFont f, int maxWidth, int px, int minPx) {
+    for (; px > minPx; px -= 2) {
+        f.setPixelSize(px);
+        if (QFontMetrics(f).horizontalAdvance(text) <= maxWidth)
+            break;
+    }
+    return qMax(px, minPx);
+}
+
+// The largest pixel size from px down to minPx at which wrapped text fits r.
+inline int nhui_fit_wrapped(const QString &text, QFont f, const QRect &r, int px, int minPx) {
+    for (; px > minPx; px -= 2) {
+        f.setPixelSize(px);
+        if (QFontMetrics(f).boundingRect(QRect(0, 0, r.width(), 100000), Qt::TextWordWrap, text).height() <= r.height())
+            break;
+    }
+    return qMax(px, minPx);
+}
+
+// A widget heading: one line of plain text at the heading size, as written. Returns the
+// height used.
+inline int nhui_draw_kicker(QPainter &p, const QRect &r, const QString &text, const QColor &fg,
+                            Qt::Alignment align = Qt::AlignLeft) {
+    const QFont f = nhui_font(false, NHUI_HEAD);
+    p.setFont(f);
+    p.setPen(fg);
+    const QFontMetrics fm(f);
+    const int h = fm.height();
+    p.drawText(QRect(r.left(), r.top(), r.width(), h), align | Qt::AlignVCenter,
+               fm.elidedText(text, Qt::ElideRight, r.width()));
+    return h;
+}
+
+// A heading with a second note on the right (a count, a percentage). The note
+// is left out when the two would not fit on one line.
+inline int nhui_draw_header(QPainter &p, const QRect &r, const QString &left, const QString &right, const QColor &fg) {
+    const QFontMetrics fm(nhui_font(false, NHUI_HEAD));
+    const bool both = !right.isEmpty() && fm.horizontalAdvance(left) + fm.horizontalAdvance(right) + 16 <= r.width();
+    const int h = nhui_draw_kicker(p, r, left, fg);
+    if (both)
+        p.drawText(QRect(r.left(), r.top(), r.width(), h), Qt::AlignRight | Qt::AlignVCenter, right);
+    return h;
+}
+
+// Text wrapped onto at most maxLines lines (and no more than fit in r), the
+// last one ending in an ellipsis when the text is longer, in the painter's
+// font. Returns the bottom of what was drawn.
+inline int nhui_draw_lines(QPainter &p, const QRect &r, const QString &text, int maxLines,
+                           Qt::Alignment align = Qt::AlignLeft) {
+    const QFontMetrics fm(p.font());
+    const int lh = fm.height();
+    maxLines = qMin(maxLines, r.height() / qMax(1, lh));
+    if (maxLines <= 0 || text.isEmpty())
+        return r.top();
+    const QStringList words = text.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    QStringList lines;
+    QString cur;
+    int i = 0;
+    for (; i < words.size(); i++) {
+        const QString t = cur.isEmpty() ? words[i] : cur + QLatin1Char(' ') + words[i];
+        if (cur.isEmpty() || fm.horizontalAdvance(t) <= r.width()) {
+            cur = t;
+            continue;
+        }
+        if (lines.size() + 1 == maxLines)
+            break;
+        lines << cur;
+        cur = words[i];
+    }
+    if (i < words.size())
+        cur += QLatin1Char(' ') + words.mid(i).join(QLatin1Char(' '));
+    lines << cur;
+    for (int k = 0; k < lines.size(); k++)
+        p.drawText(QRect(r.left(), r.top() + k * lh, r.width(), lh), align | Qt::AlignVCenter,
+                   fm.elidedText(lines[k], Qt::ElideRight, r.width()));
+    return r.top() + lines.size() * lh;
+}
+
+// Outline bar with a solid fill: reads clearly at any e-ink depth.
+inline void nhui_draw_bar(QPainter &p, const QRectF &r, int percent, const QColor &fg = Qt::black,
+                          const QColor &bg = Qt::white) {
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing);
+    const qreal radius = r.height() / 2;
+    p.setPen(QPen(fg, 2));
+    p.setBrush(bg);
+    p.drawRoundedRect(r, radius, radius);
+    if (percent > 0) {
+        const qreal inset = qMax<qreal>(2, r.height() / 5);
+        QRectF fill = r.adjusted(inset, inset, -inset, -inset);
+        fill.setWidth(qMax(fill.height(), fill.width() * qMin(percent, 100) / 100.0));
+        p.setPen(Qt::NoPen);
+        p.setBrush(fg);
+        p.drawRoundedRect(fill, fill.height() / 2, fill.height() / 2);
+    }
+    p.restore();
+}
+
+inline QString nhui_duration(qint64 seconds) {
+    if (seconds < 60)
+        return QStringLiteral("<1m");
+    const qint64 h = seconds / 3600, m = (seconds % 3600) / 60;
+    if (h == 0)
+        return QStringLiteral("%1m").arg(m);
+    return m ? QStringLiteral("%1h %2m").arg(h).arg(m) : QStringLiteral("%1h").arg(h);
+}
+
+inline Qt::Alignment nhui_align(const QJsonObject &o, Qt::Alignment def) {
+    const QString a = o.value(QStringLiteral("align")).toString();
+    if (a == QLatin1String("left"))   return Qt::AlignLeft;
+    if (a == QLatin1String("center")) return Qt::AlignHCenter;
+    if (a == QLatin1String("right"))  return Qt::AlignRight;
+    return def;
+}
+
+// Consecutive days with reading, ending today (or yesterday, if today has
+// none yet).
+inline int nhui_streak(const QMap<QDate, int> &days) {
+    QDate d = QDate::currentDate();
+    if (days.value(d) <= 0)
+        d = d.addDays(-1);
+    int n = 0;
+    while (days.value(d) > 0) { n++; d = d.addDays(-1); }
+    return n;
+}
+
+// --- covers
+
+// Nickel keeps cover thumbnails under .kobo-images/<d1>/<d2>/<ImageId> - <kind>.parsed
+// (JPEG), where d1 and d2 are the low two bytes of a PJW-style hash of the ImageId.
+inline QString nhui_cover_path(const NHUIBook &b, const char *kind) {
+    if (b.imageId.isEmpty())
+        return QString();
+    quint32 h = 0;
+    const QByteArray id = b.imageId.toUtf8();
+    for (char c : id) {
+        h = (h << 4) + (quint8)c;
+        h ^= (h & 0xf0000000u) >> 23;
+        h &= 0x0fffffffu;
+    }
+    const QString root = b.id.startsWith(QLatin1String("file:///mnt/sd/"))
+                       ? QStringLiteral("/mnt/sd") : QStringLiteral("/mnt/onboard");
+    return QStringLiteral("%1/.kobo-images/%2/%3/%4 - %5.parsed")
+        .arg(root).arg(h & 0xff).arg((h >> 8) & 0xff).arg(b.imageId, QLatin1String(kind));
+}
+
+inline QImage nhui_load_cover(const NHUIBook &b) {
+    for (const char *kind : { "N3_LIBRARY_FULL", "N3_LIBRARY_GRID", "N3_FULL" }) {
+        QImageReader reader(nhui_cover_path(b, kind));
+        reader.setDecideFormatFromContent(true);
+        const QImage img = reader.read();
+        if (!img.isNull())
+            return img;
+    }
+    return QImage();
+}
+
+// A cover drawn into r: the thumbnail, or the title in a frame when there is none.
+class NHUICoverArt {
+public:
+    void set(const NHUIBook &b) {
+        if (b.id == id && !image.isNull())
+            return;
+        id = b.id;
+        title = b.title;
+        toneDone = false;
+        image = b.id.isEmpty() ? QImage() : nhui_load_cover(b);
+        scaled = QPixmap();
+    }
+    void paint(QPainter &p, const QRect &r) {
+        p.save();
+        if (!image.isNull()) {
+            if (scaled.size() != r.size())
+                scaled = QPixmap::fromImage(image.scaled(r.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+            p.drawPixmap(r.topLeft(), scaled);
+        } else {
+            p.fillRect(r, Qt::white);
+            p.setFont(nhui_font(true, qBound(16, r.width() / 8, 28)));
+            p.setPen(Qt::black);
+            p.drawText(r.adjusted(14, 14, -14, -14), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, title);
+        }
+        p.setRenderHint(QPainter::Antialiasing, false);
+        p.setPen(QPen(Qt::black, 2));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(QRectF(r).adjusted(1, 1, -1, -1));
+        p.restore();
+    }
+
+    // Width over height of the cover; a book's usual 2:3 without one.
+    qreal aspect() const { return image.isNull() || image.height() <= 0 ? 2.0 / 3 : qreal(image.width()) / image.height(); }
+
+    // The cover's main colour, for spines: its average, a little richer, and
+    // never so pale it vanishes. Books without a cover get one from their title.
+    QColor tone() {
+        if (toneDone)
+            return toneColor;
+        toneDone = true;
+        if (image.isNull()) {
+            static const QRgb palette[] = { 0x2f4858, 0x6b3e26, 0x33673b, 0x7a2e3a, 0x3b4a8a, 0x8a6d1f, 0x4a4a4a, 0x5b3a6e };
+            toneColor = QColor(palette[qHash(title) % 8]);
+            return toneColor;
+        }
+        const QImage small = image.scaled(8, 12, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
+        qint64 r = 0, g = 0, b = 0;
+        for (int y = 0; y < small.height(); y++)
+            for (int x = 0; x < small.width(); x++) {
+                const QRgb c = small.pixel(x, y);
+                r += qRed(c); g += qGreen(c); b += qBlue(c);
+            }
+        const int n = small.width() * small.height();
+        QColor c(int(r / n), int(g / n), int(b / n));
+        int hh, ss, vv;
+        c.getHsv(&hh, &ss, &vv);
+        c.setHsv(hh, qMin(255, ss * 13 / 10), qMin(vv, 215));
+        toneColor = c;
+        return toneColor;
+    }
+
+private:
+    QString id, title;
+    QImage  image;
+    QPixmap scaled;
+    QColor  toneColor;
+    bool    toneDone = false;
+};
+
+// 2:3, as large as fits in area, centred horizontally and top-aligned.
+inline QRect nhui_cover_rect(const QRect &area) {
+    int w = area.width(), h = w * 3 / 2;
+    if (h > area.height()) { h = area.height(); w = h * 2 / 3; }
+    return QRect(area.left() + (area.width() - w) / 2, area.top(), w, h);
+}
+
+// --- variants: shared pieces
+
+inline QString nhui_variant(const QJsonObject &o) {
+    return o.value(QStringLiteral("variant")).toString();
+}
+
+// Black or white, whichever reads better on c.
+inline QColor nhui_ink_on(const QColor &c) {
+    return qGray(c.rgb()) < 150 ? Qt::white : Qt::black;
+}
+
+// Where things were drawn, to find what a tap lands on (the last drawn wins).
+class NHUIHits {
+public:
+    void clear() { list.clear(); }
+    void add(const QRectF &r, const QString &id) { list.append({ r, id }); }
+    int size() const { return list.size(); }
+    QRectF rect(int i) const { return list[i].first; }
+    QString at(const QPoint &pt) const {
+        for (int i = list.size() - 1; i >= 0; i--)
+            if (list[i].first.contains(pt)) return list[i].second;
+        return QString();
+    }
+    QRect rectAt(const QPoint &pt) const {
+        for (int i = list.size() - 1; i >= 0; i--)
+            if (list[i].first.contains(pt)) return list[i].first.toRect();
+        return QRect();
+    }
+private:
+    QList<QPair<QRectF, QString>> list;
+};
+
+// A book's spine in r: its colour, a band or two near the ends (a different
+// pattern per book, so neighbours stay apart even in grey), and the title
+// running down it when there is room to read it. horizontal lays the book on
+// its side, the title reading normally.
+inline void nhui_draw_spine(QPainter &p, const QRectF &r, const QString &title, const QColor &tone, uint seed,
+                            bool horizontal = false) {
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(QPen(Qt::black, 2));
+    p.setBrush(tone);
+    p.drawRoundedRect(r.adjusted(1, 1, -1, -1), 2, 2);
+    const QColor ink = nhui_ink_on(tone);
+    p.setPen(Qt::NoPen);
+    p.setBrush(ink);
+    // Along the book: a 0..1 position and a length; across it: inset by 3.
+    const qreal thick = horizontal ? r.height() : r.width(), len = horizontal ? r.width() : r.height();
+    auto band = [&](qreal at, qreal size) {
+        if (horizontal) p.drawRect(QRectF(r.left() + at * len, r.top() + 3, size, thick - 6));
+        else            p.drawRect(QRectF(r.left() + 3, r.top() + at * len, thick - 6, size));
+    };
+    const qreal bt = qMax<qreal>(2, thick * 0.07);
+    switch (seed % 4) {
+    case 0:
+        band(0.06, bt); band(0.06 + bt * 2.5 / len, bt); band(0.94 - bt / len, bt); band(0.94 - bt * 3.5 / len, bt);
+        break;
+    case 1: band(0.07, len * 0.08); break;
+    case 2: {
+        const QPointF c = horizontal ? QPointF(r.right() - len * 0.1, r.center().y()) : QPointF(r.center().x(), r.bottom() - len * 0.1);
+        p.drawEllipse(c, thick * 0.17, thick * 0.17);
+        break;
+    }
+    default: band(0.85, len * 0.08); break;
+    }
+    const int px = qMin(26, int(thick * 0.52));
+    if (px >= 14 && !title.isEmpty()) {
+        const QFont f = nhui_font(true, px, true);
+        p.setFont(f);
+        p.setPen(ink);
+        const qreal tl = len * 0.62;
+        p.translate(r.center());
+        if (!horizontal) p.rotate(90);
+        p.drawText(QRectF(-tl / 2, -thick / 2, tl, thick), Qt::AlignCenter, QFontMetrics(f).elidedText(title, Qt::ElideRight, int(tl)));
+    }
+    p.restore();
+}
+
+inline QColor nhui_palette(uint i) {
+    static const QRgb palette[] = { 0x2f4858, 0x6b3e26, 0x33673b, 0x7a2e3a, 0x3b4a8a, 0x8a6d1f, 0x4a4a4a, 0x5b3a6e };
+    return QColor(palette[i % 8]);
+}
+
+inline QColor nhui_tone(const QList<NHUICoverArt*> &arts, int i) {
+    return i < arts.size() && arts[i] ? arts[i]->tone() : QColor(0x4a, 0x4a, 0x4a);
+}
+
+// How wide a book's spine is, as a share of its height: longer books are thicker.
+inline qreal nhui_spine_ratio(const NHUIBook &b) {
+    const uint seed = qHash(b.id);
+    const qreal len = b.words > 0 ? qBound(0.75, 0.75 + b.words / 160000.0, 1.6) : 1.0;
+    return 0.15 * len * (0.9 + (seed % 7) * 0.035);
+}
+
+// Books as spines standing on shelves that fill area, a shelf about every
+// 230px. Returns how many fitted.
+inline int nhui_paint_bookcase(QPainter &p, const QRect &area, const QList<NHUIBook> &books,
+                               const QList<NHUICoverArt*> &arts, const QColor &fg, NHUIHits *hits) {
+    const int plank = 6;
+    // As few shelves as hold every book (up to one per ~230px), so a tall
+    // case with a few books has tall books, not empty shelves. Books stop
+    // growing at 360px; the shelves then sit at the bottom.
+    const int maxRows = qBound(1, qRound(area.height() / 230.0), 8);
+    auto spineFor = [&](int r) { return qMin(area.height() / r - plank - 4, 360); };
+    auto holds = [&](int r, int sh) {
+        int row = 0, x = area.left() + 4;
+        for (const NHUIBook &b : books) {
+            const int w = qRound(qBound(14.0, sh * nhui_spine_ratio(b), 90.0));
+            if (x + w > area.right() - 4) { if (++row >= r) return false; x = area.left() + 4; }
+            x += w + 2;
+        }
+        return true;
+    };
+    // For each number of shelves, the tallest books that still fit them all;
+    // then the number that gives the tallest books.
+    int rows = 1, spineH = 0;
+    for (int r = 1; r <= maxRows; r++) {
+        int sh = spineFor(r);
+        while (sh > 40 && !holds(r, sh)) sh -= 4;
+        if (holds(r, sh) && sh > spineH + 8) { spineH = sh; rows = r; }
+    }
+    if (spineH <= 0) { rows = maxRows; spineH = spineFor(rows); } // too many: as many as fit
+    const int rowH = spineH + plank + 4;
+    const int top0 = area.bottom() + 1 - rows * rowH;
+    int i = 0;
+    for (int r = 0; r < rows; r++) {
+        const int base = top0 + (r + 1) * rowH - plank;
+        int x = area.left() + 4;
+        while (i < books.size()) {
+            const uint seed = qHash(books[i].id);
+            const int w = qRound(qBound(14.0, spineH * nhui_spine_ratio(books[i]), 90.0));
+            if (x + w > area.right() - 4)
+                break;
+            const int h = qRound(spineH * (0.82 + (seed % 5) * 0.045));
+            const QRectF sr(x, base - h, w, h);
+            nhui_draw_spine(p, sr, books[i].title, nhui_tone(arts, i), seed);
+            if (hits)
+                hits->add(sr, books[i].id);
+            x += w + 2;
+            i++;
+        }
+        p.fillRect(QRect(area.left(), base, area.width(), plank), fg);
+    }
+    return i;
+}
+
+// Keeps one NHUICoverArt per book.
+inline void nhui_sync_arts(QList<NHUICoverArt*> &arts, const QList<NHUIBook> &books) {
+    while (arts.size() > books.size()) delete arts.takeLast();
+    while (arts.size() < books.size()) arts.append(new NHUICoverArt);
+    for (int i = 0; i < books.size(); i++) arts[i]->set(books[i]);
+}
+
+
+// Remembers a press and reports a tap when the release lands in the same rect.
+class NHUITapTracker {
+public:
+    void press(const QRect &r, const QPoint &pos) { pressed = r.contains(pos) ? r : QRect(); }
+    bool release(const QPoint &pos) {
+        const bool tap = !pressed.isNull() && pressed.contains(pos);
+        pressed = QRect();
+        return tap;
+    }
+private:
+    QRect pressed;
+};
+
+// Holding a finger on a book shows Nickel's own book menu, as on Nickel's
+// Home and in My Books. press() each time a finger goes down (an empty id
+// means no book there); release() says whether the hold already fired, so
+// the tap should do nothing.
+class NHUIHold {
+public:
+    NHUIHold() {
+        timer.setSingleShot(true);
+        timer.setInterval(600);
+        QObject::connect(&timer, &QTimer::timeout, [this] {
+            if (widget) fired = nhui_book_menu(book, widget, anchor);
+        });
+    }
+    void press(QWidget *w, const QString &id, const QRect &r) {
+        fired = false;
+        book = id;
+        anchor = r;
+        widget = w;
+        if (!id.isEmpty() && nhui_can_book_menu()) timer.start();
+        else timer.stop();
+    }
+    bool release() {
+        timer.stop();
+        const bool f = fired;
+        fired = false;
+        return f;
+    }
+private:
+    QTimer timer;
+    QPointer<QWidget> widget;
+    QString book;
+    QRect anchor;
+    bool fired = false;
+};
+
+// A widget that opens one book when tapped anywhere on it.
+class NHUIBookWidget : public NHUIWidget {
+public:
+    using NHUIWidget::NHUIWidget;
+
+protected:
+    QString tapBook; // empty: taps do nothing
+
+    void mousePressEvent(QMouseEvent *ev) override {
+        tap.press(tapBook.isEmpty() ? QRect() : rect(), ev->position().toPoint());
+        hold.press(this, tapBook, rect());
+        ev->accept();
+    }
+    void mouseReleaseEvent(QMouseEvent *ev) override {
+        ev->accept();
+        if (tap.release(ev->position().toPoint()) && !hold.release())
+            nhui_open_book(tapBook, this);
+        hold.release();
+    }
+
+private:
+    NHUITapTracker tap;
+    NHUIHold hold;
+};
+
+// Draws a cover on the left of r when r is wide enough (or when forced), and
+// returns the space left for text.
+inline QRect nhui_side_cover(QPainter &p, NHUICoverArt &art, const QRect &r, int coverMode, int gap) {
+    const bool wide = r.width() > r.height() * 11 / 10;
+    if (coverMode == 0 || (coverMode < 0 && !wide))
+        return r;
+    // At most about 40% of the width, so tall widgets keep room for text.
+    const int h = qMin(r.height(), r.width() * 2 / 5 * 3 / 2);
+    if (coverMode < 0 && r.width() - h * 2 / 3 - gap < 160)
+        return r; // the text beside it would be too squeezed
+    const QRect cover = nhui_cover_rect(QRect(r.left(), r.top() + (r.height() - h) / 2, h * 2 / 3, h));
+    art.paint(p, cover);
+    return r.adjusted(cover.width() + gap, 0, 0, 0);
+}
+
+// Like nhui_side_cover, but a tall, narrow widget gets its cover on top, as
+// large as leaves textH for the text under it.
+inline QRect nhui_place_cover(QPainter &p, NHUICoverArt &art, const QRect &r, int coverMode, int gap, int textH) {
+    if (coverMode != 0 && r.height() > r.width() * 6 / 5 && r.height() - textH - gap >= qMin(r.width() * 3 / 4, 240)) {
+        int h = qMin(r.width() * 3 / 2, r.height() - textH - gap), w = h * 2 / 3;
+        const QRect cover(r.left(), r.top(), w, h);
+        art.paint(p, cover);
+        return r.adjusted(0, h + gap, 0, 0);
+    }
+    return nhui_side_cover(p, art, r, coverMode, gap);
+}
+
+inline int nhui_cover_mode(const QJsonObject &o) {
+    // "cover": true or false; anything else means "when the widget is wide".
+    const QJsonValue c = o.value(QStringLiteral("cover"));
+    return c.isBool() ? (c.toBool() ? 1 : 0) : -1;
+}
+
+// --- shared pieces for the widgets below
+
+// "today", "yesterday", "3 days ago", "5 weeks ago", ...
+inline QString nhui_ago(const QDateTime &t) {
+    if (!t.isValid())
+        return QString();
+    const qint64 d = t.toLocalTime().date().daysTo(QDate::currentDate());
+    if (d <= 0)      return QStringLiteral("today");
+    if (d == 1)      return QStringLiteral("yesterday");
+    if (d < 14)      return QStringLiteral("%1 days ago").arg(d);
+    if (d < 60)      return QStringLiteral("%1 weeks ago").arg(d / 7);
+    if (d < 730)     return QStringLiteral("%1 months ago").arg(d / 30);
+    return QStringLiteral("%1 years ago").arg(d / 365);
+}
+
+// Draws wrapped text into r from the top, at most the height of r, and
+// returns the bottom of what was drawn.
+inline int nhui_draw_wrapped(QPainter &p, const QRect &r, const QString &text, Qt::Alignment align = Qt::AlignLeft) {
+    // As many lines as fit; the last ends in an ellipsis if there is more.
+    if (r.height() <= 0)
+        return r.top();
+    return nhui_draw_lines(p, r, text, 99, align);
+}
+
+// Covers laid out in a rectangle, painted, and hit-tested for taps.
+class NHUICoverGrid {
+public:
+    void setBooks(const QList<NHUIBook> &b) {
+        books = b;
+        while (arts.size() > books.size()) arts.removeLast();
+        while (arts.size() < books.size()) arts.append(new NHUICoverArt);
+        for (int i = 0; i < books.size(); i++) arts[i]->set(books[i]);
+    }
+    ~NHUICoverGrid() { qDeleteAll(arts); }
+
+    int size() const { return books.size(); }
+    const QList<NHUIBook> &bookList() const { return books; }
+    const QList<NHUICoverArt*> &artList() const { return arts; }
+    // Tap targets from something drawn another way, in book order.
+    void setRects(const NHUIHits &h) {
+        rects.clear();
+        for (int i = 0; i < h.size(); i++) rects.append(h.rect(i).toRect());
+    }
+
+    // Every book, as large as fits (a mosaic).
+    void layoutAll(const QRect &r, int gap, bool center = true) {
+        rects.clear();
+        const int n = books.size();
+        if (n == 0 || r.width() <= 0 || r.height() <= 0)
+            return;
+        int bestW = 0, bestC = 1;
+        for (int c = 1; c <= n; c++) {
+            const int rows = (n + c - 1) / c;
+            const int w = qMin((r.width() - gap * (c - 1)) / c, ((r.height() - gap * (rows - 1)) / rows) * 2 / 3);
+            if (w > bestW) { bestW = w; bestC = c; }
+        }
+        place(r, bestC, bestW, gap, n, center);
+    }
+
+    // One row of covers that fill the height of r; as many as fit.
+    void layoutRow(const QRect &r, int gap) {
+        rects.clear();
+        const int w = r.height() * 2 / 3;
+        if (w <= 0)
+            return;
+        const int n = qMin(int(books.size()), qMax(0, (r.width() + gap) / (w + gap)));
+        place(QRect(r.left(), r.top(), r.width(), r.height()), qMax(1, n), w, gap, n, false);
+    }
+
+    void paint(QPainter &p) {
+        for (int i = 0; i < rects.size(); i++)
+            arts[i]->paint(p, rects[i]);
+    }
+
+    QString bookAt(const QPoint &pos) const {
+        for (int i = 0; i < rects.size(); i++)
+            if (rects[i].contains(pos)) return books[i].id;
+        return QString();
+    }
+    QRect rectAt(const QPoint &pos) const {
+        for (int i = 0; i < rects.size(); i++)
+            if (rects[i].contains(pos)) return rects[i];
+        return QRect();
+    }
+
+private:
+    void place(const QRect &r, int cols, int w, int gap, int n, bool center = true) {
+        const int h = w * 3 / 2;
+        const int rows = (n + cols - 1) / qMax(1, cols);
+        const int usedW = cols * w + (cols - 1) * gap;
+        const int usedH = rows * h + (rows - 1) * gap;
+        const int left = center ? r.left() + (r.width() - usedW) / 2 : r.left();
+        const int top  = center ? r.top() + (r.height() - usedH) / 2 : r.top();
+        for (int i = 0; i < n; i++)
+            rects.append(QRect(left + (i % cols) * (w + gap), top + (i / cols) * (h + gap), w, h));
+    }
+
+    QList<NHUIBook> books;
+    QList<NHUICoverArt*> arts;
+    QList<QRect> rects;
+};
+
+// A widget whose taps open the book under the finger (from a cover grid).
+class NHUIGridWidget : public NHUIWidget {
+public:
+    using NHUIWidget::NHUIWidget;
+
+protected:
+    NHUICoverGrid grid;
+
+    void mousePressEvent(QMouseEvent *ev) override {
+        pressed = grid.bookAt(ev->position().toPoint());
+        hold.press(this, pressed, grid.rectAt(ev->position().toPoint()));
+        ev->accept();
+    }
+    void mouseReleaseEvent(QMouseEvent *ev) override {
+        ev->accept();
+        const QString id = grid.bookAt(ev->position().toPoint());
+        if (!id.isEmpty() && id == pressed && !hold.release())
+            nhui_open_book(id, this);
+        hold.release();
+        pressed.clear();
+    }
+    NHUIHold hold;
+
+private:
+    QString pressed;
+};
+
+inline QString nhui_title(const QJsonObject &o, const QString &def) {
+    return o.contains(QStringLiteral("title")) ? o.value(QStringLiteral("title")).toString() : def;
+}
+
+// One maker per widget type, defined in that type's file (see factory.cc).
+#define NHUI_MAKER(name) NHUIWidget *nhui_new_##name(QWidget *parent, const QJsonObject &o)
+NHUI_MAKER(clock); NHUI_MAKER(stats); NHUI_MAKER(current); NHUI_MAKER(shelf); NHUI_MAKER(label);
+NHUI_MAKER(highlight); NHUI_MAKER(goal); NHUI_MAKER(week); NHUI_MAKER(series); NHUI_MAKER(chapter);
+NHUI_MAKER(pace); NHUI_MAKER(mosaic); NHUI_MAKER(rediscover); NHUI_MAKER(collections); NHUI_MAKER(word);
+NHUI_MAKER(author); NHUI_MAKER(battery); NHUI_MAKER(calendar); NHUI_MAKER(quote); NHUI_MAKER(actions);
+NHUI_MAKER(image);
+
+#endif

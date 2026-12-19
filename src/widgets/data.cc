@@ -1,0 +1,483 @@
+// What the widgets read: Kobo's database, the reading history, quotes.
+
+#include "common.h"
+
+// --- data
+
+static const char nhui_conn[] = "nhui-reading";
+
+// Books only (ContentType 6); skip anything imported from a dot folder.
+static const char nhui_books_where[] =
+    " FROM content WHERE ContentType = 6"
+    " AND ContentID NOT LIKE 'file:///mnt/onboard/.%'";
+
+// Series position as a number, whichever column Nickel filled in.
+static const char nhui_series_number[] = "COALESCE(SeriesNumberFloat, CAST(SeriesNumber AS REAL))";
+
+static const char nhui_book_cols[] = "ContentID, Title, Attribution, ImageId, ReadStatus, ___PercentRead";
+
+NHUIData::NHUIData() {
+    db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QLatin1String(nhui_conn));
+    db.setDatabaseName(QStringLiteral("/mnt/onboard/.kobo/KoboReader.sqlite"));
+    db.setConnectOptions(QStringLiteral("QSQLITE_OPEN_READONLY;QSQLITE_BUSY_TIMEOUT=250"));
+    open = db.open();
+    if (!open)
+        nh_log("data: could not open the library database: %s", qPrintable(db.lastError().text()));
+}
+
+NHUIData::~NHUIData() {
+    db.close();
+    db = QSqlDatabase(); // drop the last handle before removing the connection
+    QSqlDatabase::removeDatabase(QLatin1String(nhui_conn));
+}
+
+// Reads the six nhui_book_cols columns starting at first.
+static NHUIBook nhui_book_from(const QSqlQuery &q, int first) {
+    NHUIBook b;
+    b.id      = q.value(first).toString();
+    b.title   = q.value(first + 1).toString();
+    b.author  = q.value(first + 2).toString();
+    b.imageId = q.value(first + 3).toString();
+    b.status  = q.value(first + 4).toInt();
+    b.percent = qBound(0, q.value(first + 5).toInt(), 100);
+    return b;
+}
+
+const NHUIReading &NHUIData::reading() {
+    if (haveReading || !open)
+        return r;
+    haveReading = true;
+    QSqlQuery q(db);
+    if (q.exec(QStringLiteral("SELECT %1, RestOfBookEstimate, CurrentChapterEstimate, TimeSpentReading").arg(QLatin1String(nhui_book_cols))
+               + QLatin1String(nhui_books_where)
+               + QStringLiteral(" AND ReadStatus = 1 ORDER BY DateLastRead DESC LIMIT 1"))
+        && q.next()) {
+        r.hasCurrent         = true;
+        r.current            = nhui_book_from(q, 0);
+        r.secondsLeft        = q.value(6).toInt();
+        r.chapterSecondsLeft = q.value(7).toInt();
+        r.currentSpent       = q.value(8).toInt();
+    }
+    if (q.exec(QStringLiteral("SELECT SUM(ReadStatus = 2), SUM(ReadStatus = 1), COUNT(*), SUM(TimeSpentReading)")
+               + QLatin1String(nhui_books_where)) && q.next()) {
+        r.finished    = q.value(0).toInt();
+        r.inProgress  = q.value(1).toInt();
+        r.library     = q.value(2).toInt();
+        r.secondsRead = q.value(3).toLongLong();
+        r.ok = true;
+    } else {
+        nh_log("data: stats query failed: %s", qPrintable(q.lastError().text()));
+    }
+    return r;
+}
+
+// ISO timestamps compare correctly as text, and Nickel stores them that way.
+static QString nhui_iso(const QDateTime &t) {
+    return t.toUTC().toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss"));
+}
+
+static QString nhui_forgotten_since() {
+    return nhui_iso(QDateTime::currentDateTimeUtc().addDays(-30));
+}
+
+QList<NHUIBook> NHUIData::books(const QString &source, const QString &arg, int limit) {
+    QList<NHUIBook> out;
+    if (!open)
+        return out;
+
+    QString filter, order;
+    bool bindArg = false, bindFrom = false;
+    QString from;
+    if (source == QLatin1String("year")) {
+        filter = QStringLiteral(" AND ReadStatus = 2 AND LastTimeFinishedReading >= :from");
+        order  = QStringLiteral("LastTimeFinishedReading DESC");
+        from   = QDate(QDate::currentDate().year(), 1, 1).toString(Qt::ISODate);
+        bindFrom = true;
+    } else if (source == QLatin1String("forgotten")) {
+        filter = QStringLiteral(" AND ReadStatus = 1 AND DateLastRead < :from");
+        order  = QStringLiteral("DateLastRead");
+        from   = nhui_forgotten_since();
+        bindFrom = true;
+    } else if (source == QLatin1String("author")) {
+        filter = QStringLiteral(" AND Attribution = :arg");
+        order  = QStringLiteral("ReadStatus = 1 DESC, DateLastRead IS NULL, DateLastRead DESC, rowid DESC");
+        bindArg = true;
+    } else if (source == QLatin1String("reading")) {
+        filter = QStringLiteral(" AND ReadStatus = 1");
+        order  = QStringLiteral("DateLastRead DESC");
+    } else if (source == QLatin1String("new")) {
+        order  = QStringLiteral("DateCreated DESC, rowid DESC"); // when the book arrived
+    } else if (source == QLatin1String("unread")) {
+        filter = QStringLiteral(" AND ReadStatus = 0");
+        order  = QStringLiteral("DateCreated DESC, rowid DESC");
+    } else if (source == QLatin1String("finished")) {
+        filter = QStringLiteral(" AND ReadStatus = 2");
+        order  = QStringLiteral("LastTimeFinishedReading DESC, DateLastRead DESC");
+    } else if (source == QLatin1String("collection")) {
+        filter = QStringLiteral(" AND ContentID IN (SELECT ContentId FROM ShelfContent"
+                                " WHERE ShelfName = :arg AND _IsDeleted IN (0, 'false'))");
+        order  = QStringLiteral("DateLastRead IS NULL, DateLastRead DESC, rowid DESC");
+        bindArg = true;
+    } else { // recent
+        order  = QStringLiteral("DateLastRead IS NULL, DateLastRead DESC, rowid DESC");
+    }
+
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("SELECT ") + QLatin1String(nhui_book_cols) + QStringLiteral(", WordCount, ___FileSize")
+              + QLatin1String(nhui_books_where)
+              + QStringLiteral(" AND IsDownloaded IN (1, 'true')") + filter
+              + QStringLiteral(" ORDER BY ") + order
+              + QStringLiteral(" LIMIT %1").arg(qMax(1, limit)));
+    if (bindArg)
+        q.bindValue(QStringLiteral(":arg"), arg);
+    if (bindFrom)
+        q.bindValue(QStringLiteral(":from"), from);
+    if (!q.exec()) {
+        nh_log("data: book query (%s) failed: %s", qPrintable(source), qPrintable(q.lastError().text()));
+        return out;
+    }
+    while (q.next()) {
+        NHUIBook b = nhui_book_from(q, 0);
+        // Nickel counts words for some books only; the file size is a fair
+        // stand-in (about six bytes a word, compressed).
+        b.words = q.value(6).toInt() > 0 ? q.value(6).toInt() : q.value(7).toInt() / 6;
+        out.append(b);
+    }
+    return out;
+}
+
+int NHUIData::finishedSince(const QDate &from) {
+    if (!open)
+        return 0;
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("SELECT COUNT(*)") + QLatin1String(nhui_books_where)
+              + QStringLiteral(" AND ReadStatus = 2 AND LastTimeFinishedReading >= :from"));
+    q.bindValue(QStringLiteral(":from"), from.toString(Qt::ISODate));
+    return q.exec() && q.next() ? q.value(0).toInt() : 0;
+}
+
+bool NHUIData::highlight(const QString &pick, int maxLength, NHUIHighlight &out) {
+    if (!open)
+        return false;
+    // Highlights with text, in books still on the device.
+    const QString from = QStringLiteral(
+        " FROM Bookmark b JOIN content c ON c.ContentID = b.VolumeID AND c.ContentType = 6"
+        " WHERE b.Text IS NOT NULL AND length(trim(b.Text)) > 0 AND length(b.Text) <= :max"
+        " AND (b.Hidden IS NULL OR b.Hidden IN (0, 'false'))");
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("SELECT COUNT(*)") + from);
+    q.bindValue(QStringLiteral(":max"), maxLength);
+    if (!q.exec() || !q.next())
+        return false;
+    const int count = q.value(0).toInt();
+    if (count == 0)
+        return false;
+
+    int offset = 0;
+    QString order = QStringLiteral("b.DateCreated, b.BookmarkID");
+    if (pick == QLatin1String("latest"))
+        order = QStringLiteral("b.DateCreated DESC, b.BookmarkID DESC");
+    else if (pick == QLatin1String("random"))
+        offset = int(QRandomGenerator::global()->bounded(count));
+    else // daily: the same one all day
+        offset = int(QDate::currentDate().toJulianDay() % count);
+
+    q.prepare(QStringLiteral("SELECT b.Text, c.ContentID, c.Title, c.Attribution, c.ImageId, c.ReadStatus, c.___PercentRead")
+              + from + QStringLiteral(" ORDER BY ") + order + QStringLiteral(" LIMIT 1 OFFSET %1").arg(offset));
+    q.bindValue(QStringLiteral(":max"), maxLength);
+    if (!q.exec() || !q.next())
+        return false;
+    out.text = q.value(0).toString().simplified();
+    out.book = nhui_book_from(q, 1);
+    return true;
+}
+
+bool NHUIData::seriesNext(NHUISeriesNext &out) {
+    if (!open)
+        return false;
+    // The series of the most recently read book that has one...
+    QSqlQuery q(db);
+    if (!q.exec(QStringLiteral("SELECT Series, %1").arg(QLatin1String(nhui_series_number))
+                + QLatin1String(nhui_books_where)
+                + QStringLiteral(" AND Series IS NOT NULL AND Series != '' AND ReadStatus IN (1, 2)"
+                                 " AND DateLastRead IS NOT NULL ORDER BY DateLastRead DESC LIMIT 1"))
+        || !q.next())
+        return false;
+    const QString series = q.value(0).toString();
+    const double number  = q.value(1).toDouble();
+    out.series = series; // known even when there is no next book
+
+    // ...and the first unfinished book after it.
+    q.prepare(QStringLiteral("SELECT %1, SeriesNumber").arg(QLatin1String(nhui_book_cols))
+              + QLatin1String(nhui_books_where)
+              + QStringLiteral(" AND IsDownloaded IN (1, 'true') AND Series = :series AND ReadStatus != 2"
+                               " AND %1 > :number ORDER BY %1 LIMIT 1").arg(QLatin1String(nhui_series_number)));
+    q.bindValue(QStringLiteral(":series"), series);
+    q.bindValue(QStringLiteral(":number"), number);
+    if (!q.exec() || !q.next())
+        return false;
+    out.series = series;
+    out.book   = nhui_book_from(q, 0);
+    out.number = q.value(6).toString();
+    return true;
+}
+
+// Whether a spine entry (its ContentID or file name) is the file in path.
+static bool nhui_same_file(const QString &entry, const QString &path) {
+    if (entry.isEmpty() || path.isEmpty())
+        return false;
+    if (entry == path || entry.endsWith(QLatin1Char('/') + path) || path.endsWith(QLatin1Char('/') + entry))
+        return true;
+    QString bang = path;
+    bang.replace(QLatin1Char('/'), QLatin1Char('!'));
+    return entry.endsWith(QLatin1Char('!') + bang);
+}
+
+bool NHUIData::chapter(NHUIChapter &out) {
+    const NHUIReading &rd = reading();
+    if (!rd.hasCurrent)
+        return false;
+    out.book = rd.current;
+    out.secondsLeft = rd.chapterSecondsLeft;
+
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("SELECT ChapterIDBookmarked FROM content WHERE ContentID = :id AND ContentType = 6"));
+    q.bindValue(QStringLiteral(":id"), rd.current.id);
+    if (!q.exec() || !q.next())
+        return false;
+    const QString at = q.value(0).toString().section(QLatin1Char('#'), 0, 0);
+
+    // The spine: each file with where it starts and how much of the book it is.
+    struct Part { QString id, name; qreal offset, size; };
+    QList<Part> spine;
+    q.prepare(QStringLiteral("SELECT ContentID, Title, ___FileOffset, ___FileSize FROM content"
+                             " WHERE ContentType = 9 AND BookID = :id ORDER BY VolumeIndex"));
+    q.bindValue(QStringLiteral(":id"), rd.current.id);
+    if (!q.exec())
+        return false;
+    while (q.next())
+        spine.append({ q.value(0).toString(), q.value(1).toString(), q.value(2).toDouble(), q.value(3).toDouble() });
+    if (spine.isEmpty())
+        return false;
+    int here = 0;
+    for (int i = 0; i < spine.size(); i++)
+        if (nhui_same_file(spine[i].id, at) || nhui_same_file(spine[i].name, at)) { here = i; break; }
+
+    // The contents: each entry points at a spine file. Without one, every
+    // spine file counts as a chapter.
+    struct Entry { QString title; int part; };
+    QList<Entry> toc;
+    q.prepare(QStringLiteral("SELECT Title, ChapterIDBookmarked FROM content"
+                             " WHERE ContentType = 899 AND BookID = :id ORDER BY VolumeIndex"));
+    q.bindValue(QStringLiteral(":id"), rd.current.id);
+    if (q.exec()) {
+        while (q.next()) {
+            const QString target = q.value(1).toString().section(QLatin1Char('#'), 0, 0);
+            for (int i = 0; i < spine.size(); i++)
+                if (spine[i].id == target || nhui_same_file(spine[i].name, target)) {
+                    if (toc.isEmpty() || toc.last().part != i) // one entry per file
+                        toc.append({ q.value(0).toString(), i });
+                    break;
+                }
+        }
+    }
+    if (toc.isEmpty())
+        for (int i = 0; i < spine.size(); i++)
+            toc.append({ QString(), i });
+
+    int cur = 0;
+    for (int i = 0; i < toc.size(); i++)
+        if (toc[i].part <= here) cur = i;
+    for (const Entry &e : toc)
+        out.starts.append(qBound<qreal>(0, spine[e.part].offset, 100));
+    const qreal start = out.starts[cur];
+    const qreal end = cur + 1 < toc.size() ? out.starts[cur + 1] : 100;
+    out.index   = cur + 1;
+    out.count   = toc.size();
+    out.title   = toc[cur].title;
+    out.percent = end > start ? qBound(0, int((rd.current.percent - start) * 100 / (end - start)), 100) : 0;
+    return true;
+}
+
+bool NHUIData::pickBook(const QString &source, const QString &pick, NHUIPick &out) {
+    if (!open)
+        return false;
+    QString filter, dateCol = QStringLiteral("DateLastRead");
+    if (source == QLatin1String("unread")) {
+        filter = QStringLiteral(" AND ReadStatus = 0");
+        dateCol = QStringLiteral("DateCreated");
+    } else if (source == QLatin1String("forgotten")) {
+        filter = QStringLiteral(" AND ReadStatus = 1 AND DateLastRead < :from");
+    } else { // unfinished
+        filter = QStringLiteral(" AND ReadStatus != 2");
+        dateCol = QStringLiteral("COALESCE(DateLastRead, DateCreated)");
+    }
+    const QString where = QLatin1String(nhui_books_where) + QStringLiteral(" AND IsDownloaded IN (1, 'true')") + filter;
+    const bool bindFrom = source == QLatin1String("forgotten");
+
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("SELECT COUNT(*)") + where);
+    if (bindFrom) q.bindValue(QStringLiteral(":from"), nhui_forgotten_since());
+    if (!q.exec() || !q.next() || q.value(0).toInt() == 0)
+        return false;
+    const int count = q.value(0).toInt();
+    int offset = 0;
+    QString order = QStringLiteral("rowid");
+    if (pick == QLatin1String("oldest"))
+        order = dateCol;
+    else if (pick == QLatin1String("random"))
+        offset = int(QRandomGenerator::global()->bounded(count));
+    else // daily, offset so it differs from the highlight of the day
+        offset = int((QDate::currentDate().toJulianDay() * 7 + 3) % count);
+
+    q.prepare(QStringLiteral("SELECT %1, %2").arg(QLatin1String(nhui_book_cols), dateCol) + where
+              + QStringLiteral(" ORDER BY %1 LIMIT 1 OFFSET %2").arg(order).arg(offset));
+    if (bindFrom) q.bindValue(QStringLiteral(":from"), nhui_forgotten_since());
+    if (!q.exec() || !q.next())
+        return false;
+    out.book = nhui_book_from(q, 0);
+    out.when = QDateTime::fromString(q.value(6).toString(), Qt::ISODateWithMs);
+    if (!out.when.isValid())
+        out.when = QDateTime::fromString(q.value(6).toString(), Qt::ISODate);
+    return true;
+}
+
+QList<NHUICollection> NHUIData::collections(int limit, int coversEach) {
+    QList<NHUICollection> out;
+    if (!open)
+        return out;
+    QSqlQuery q(db);
+    if (!q.exec(QStringLiteral(
+            "SELECT s.Name, (SELECT COUNT(*) FROM ShelfContent sc JOIN content c ON c.ContentID = sc.ContentId"
+            "   AND c.ContentType = 6 WHERE sc.ShelfName = s.Name AND sc._IsDeleted IN (0, 'false'))"
+            " FROM Shelf s WHERE s._IsDeleted IN (0, 'false') AND (s._IsVisible IS NULL OR s._IsVisible NOT IN (0, 'false'))"
+            " ORDER BY s.LastAccessed IS NULL, s.LastAccessed DESC, s.LastModified DESC, s.Name LIMIT %1").arg(qMax(1, limit)))) {
+        nh_log("data: collections query failed: %s", qPrintable(q.lastError().text()));
+        return out;
+    }
+    while (q.next()) {
+        NHUICollection c;
+        c.name  = q.value(0).toString();
+        c.count = q.value(1).toInt();
+        out.append(c);
+    }
+    for (NHUICollection &c : out)
+        if (coversEach > 0 && c.count > 0)
+            c.books = books(QStringLiteral("collection"), c.name, coversEach);
+    return out;
+}
+
+bool NHUIData::word(const QString &pick, NHUIWord &out) {
+    if (!open)
+        return false;
+    QSqlQuery q(db);
+    if (!q.exec(QStringLiteral("SELECT COUNT(*) FROM WordList WHERE length(trim(Text)) > 0")) || !q.next())
+        return false;
+    const int count = q.value(0).toInt();
+    if (count == 0)
+        return false;
+    int offset = 0;
+    QString order = QStringLiteral("w.DateCreated, w.Text");
+    if (pick == QLatin1String("latest"))
+        order = QStringLiteral("w.DateCreated DESC, w.Text");
+    else if (pick == QLatin1String("random"))
+        offset = int(QRandomGenerator::global()->bounded(count));
+    else
+        offset = int(QDate::currentDate().toJulianDay() % count);
+    if (!q.exec(QStringLiteral("SELECT w.Text, w.DateCreated, c.ContentID, c.Title, c.Attribution, c.ImageId, c.ReadStatus,"
+                               " c.___PercentRead FROM WordList w LEFT JOIN content c ON c.ContentID = w.VolumeId"
+                               " AND c.ContentType = 6 WHERE length(trim(w.Text)) > 0 ORDER BY %1 LIMIT 1 OFFSET %2")
+                    .arg(order).arg(offset)) || !q.next())
+        return false;
+    out.text = q.value(0).toString().trimmed();
+    out.when = QDateTime::fromString(q.value(1).toString(), Qt::ISODateWithMs);
+    out.book = nhui_book_from(q, 2);
+    return true;
+}
+
+bool NHUIData::author(const QString &name, NHUIAuthor &out) {
+    if (!open)
+        return false;
+    QString who = name;
+    if (who.isEmpty() || who == QLatin1String("current")) {
+        const NHUIReading &rd = reading();
+        who = rd.hasCurrent ? rd.current.author : QString();
+    }
+    QSqlQuery q(db);
+    if (who.isEmpty() || who == QLatin1String("top") || who == QLatin1String("current")) {
+        // The author with the most books, ties to the one read last.
+        if (!q.exec(QStringLiteral("SELECT Attribution") + QLatin1String(nhui_books_where)
+                    + QStringLiteral(" AND Attribution IS NOT NULL AND Attribution != ''"
+                                     " GROUP BY Attribution ORDER BY COUNT(*) DESC, MAX(DateLastRead) DESC LIMIT 1"))
+            || !q.next())
+            return false;
+        who = q.value(0).toString();
+    }
+    q.prepare(QStringLiteral("SELECT COUNT(*), SUM(ReadStatus = 2), SUM(ReadStatus = 1)") + QLatin1String(nhui_books_where)
+              + QStringLiteral(" AND Attribution = :who"));
+    q.bindValue(QStringLiteral(":who"), who);
+    if (!q.exec() || !q.next() || q.value(0).toInt() == 0)
+        return false;
+    out.name     = who;
+    out.total    = q.value(0).toInt();
+    out.finished = q.value(1).toInt();
+    out.reading  = q.value(2).toInt();
+    return true;
+}
+
+// history.json: {"total": <Nickel's total reading seconds when last seen>,
+//                "days": {"2026-12-18": <seconds read that day>, ...}}
+static void nhui_read_history(QJsonObject &o, QMap<QDate, int> &days) {
+    QFile f(QStringLiteral(NHUI_HISTORY));
+    if (f.open(QIODevice::ReadOnly))
+        o = QJsonDocument::fromJson(f.readAll()).object();
+    days.clear();
+    const QJsonObject d = o.value(QStringLiteral("days")).toObject();
+    for (auto it = d.begin(); it != d.end(); ++it) {
+        const QDate date = QDate::fromString(it.key(), Qt::ISODate);
+        if (date.isValid())
+            days.insert(date, it.value().toInt());
+    }
+}
+
+const QMap<QDate, int> &NHUIData::history() {
+    if (!haveHistory) {
+        QJsonObject o;
+        nhui_read_history(o, days);
+        haveHistory = true;
+    }
+    return days;
+}
+
+void NHUIData::recordHistory() {
+    const NHUIReading &rd = reading();
+    if (!rd.ok)
+        return;
+    QJsonObject o;
+    nhui_read_history(o, days);
+    haveHistory = true;
+
+    const qint64 total = rd.secondsRead;
+    const bool first = !o.contains(QStringLiteral("total"));
+    const qint64 last = o.value(QStringLiteral("total")).toVariant().toLongLong();
+    if (!first && total == last)
+        return;
+    // Growth since the last look goes to today. A drop (books removed) only
+    // moves the baseline.
+    if (!first && total > last)
+        days[QDate::currentDate()] += int(total - last);
+
+    QJsonObject d;
+    const QDate oldest = QDate::currentDate().addDays(-400);
+    for (auto it = days.begin(); it != days.end(); ++it)
+        if (it.key() >= oldest)
+            d.insert(it.key().toString(Qt::ISODate), it.value());
+    o.insert(QStringLiteral("total"), double(total));
+    o.insert(QStringLiteral("days"), d);
+
+    QSaveFile f(QStringLiteral(NHUI_HISTORY));
+    if (f.open(QIODevice::WriteOnly)) {
+        f.write(QJsonDocument(o).toJson(QJsonDocument::Compact));
+        f.commit();
+    }
+}

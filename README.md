@@ -287,10 +287,22 @@ Not yet: a way to discard every change at once (use Undo).
 |---|---|
 | `src/nickelhomeui.cc` | the mod: hook, config, wallpaper |
 | `src/layouts.cc` | the grid: home.json loading, built-in grids, placing widgets and Nickel tiles |
-| `src/widgets.cc` | the mod's own widgets and the database reads behind them |
+| `src/widgets/common.h`, `common.cc` | shared by all widgets: looks, the type scale, drawing helpers, covers, tap and hold, the variant list |
+| `src/widgets/data.cc` | what widgets read: Kobo's database, the reading history, quotes |
+| `src/widgets/factory.cc` | creates a widget from its `home.json` entry |
+| `src/widgets/time.cc` | clock, calendar, battery |
+| `src/widgets/progress.cc` | stats, reading goal, week strip |
+| `src/widgets/reading.cc` | current read, series next, pace, rediscover |
+| `src/widgets/notes.cc` | highlight, chapter, word of the day |
+| `src/widgets/library.cc` | shelf, year in books, collections, author |
+| `src/widgets/buttons.cc` | the quick-action buttons |
+| `src/widgets/decor.cc` | quote, image, label |
 | `src/books.cc` | opens a book through Nickel, with the per-firmware size table |
 | `src/actions.cc` | the quick actions: Nickel's tab signals, sync, Wi-Fi and sleep |
-| `src/editor.cc` | the on-device editor: the cog, the edit overlay and bar, and the Add, Style, Options, Page and Look sheets |
+| `src/editor/common.h` | shared by the editor: widget kinds and options, drawing helpers, the cog, the editor and the sheet base |
+| `src/editor/session.cc` | starting and finishing an edit, opening sheets, the cogs, and the debug gallery |
+| `src/editor/overlay.h`, `bar.h` | the edit overlay over Home and the bar over the tab bar |
+| `src/editor/sheet_*.cc` | the Add and Style, Options, Page and Look sheets |
 | `src/look.cc` | the accent colour across Nickel, the text size, and hiding status bar parts |
 | `src/safety.cc` | crash protection: the start counter, safe mode and the `disable` switch |
 | `NickelHook/` | vendored `nicoverbruggen/NickelHook` qt6-support (commit in `NickelHook/UPSTREAM`) |
