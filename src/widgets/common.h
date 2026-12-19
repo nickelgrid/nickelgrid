@@ -55,6 +55,8 @@ inline NHUILook nhui_look(const QJsonObject &o, NHUILook::Kind def) {
     else l.kind = def;
     l.radius = qBound(0, o.value(QStringLiteral("radius")).toInt(l.kind == NHUILook::Paper ? 4 : 14), 60);
     l.border = qBound(0, o.value(QStringLiteral("border")).toInt(2), 8);
+    l.tint = o.value(QStringLiteral("color")).toString();
+    l.tintCard = o.value(QStringLiteral("color_on")).toString() == QLatin1String("card");
     return l;
 }
 
@@ -157,8 +159,9 @@ inline int nhui_draw_lines(QPainter &p, const QRect &r, const QString &text, int
 }
 
 // Outline bar with a solid fill: reads clearly at any e-ink depth.
+// fill: the filled part's colour (a widget's mark), fg when not given.
 inline void nhui_draw_bar(QPainter &p, const QRectF &r, int percent, const QColor &fg = Qt::black,
-                          const QColor &bg = Qt::white) {
+                          const QColor &bg = Qt::white, const QColor &fill = QColor()) {
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
     const qreal radius = r.height() / 2;
@@ -167,11 +170,11 @@ inline void nhui_draw_bar(QPainter &p, const QRectF &r, int percent, const QColo
     p.drawRoundedRect(r, radius, radius);
     if (percent > 0) {
         const qreal inset = qMax<qreal>(2, r.height() / 5);
-        QRectF fill = r.adjusted(inset, inset, -inset, -inset);
-        fill.setWidth(qMax(fill.height(), fill.width() * qMin(percent, 100) / 100.0));
+        QRectF part = r.adjusted(inset, inset, -inset, -inset);
+        part.setWidth(qMax(part.height(), part.width() * qMin(percent, 100) / 100.0));
         p.setPen(Qt::NoPen);
-        p.setBrush(fg);
-        p.drawRoundedRect(fill, fill.height() / 2, fill.height() / 2);
+        p.setBrush(fill.isValid() ? fill : fg);
+        p.drawRoundedRect(part, part.height() / 2, part.height() / 2);
     }
     p.restore();
 }

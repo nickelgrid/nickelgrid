@@ -131,9 +131,19 @@ struct NHUILook {
     enum Kind { Bare, Card, Inverted, Outline, Paper, Badge } kind = Card;
     int radius = 14;
     int border = 2;
+    // "color": the widget's own colour: "accent", a palette name or #rrggbb;
+    // empty for none (black and white). "color_on": "card" fills the card
+    // with it (not for Bare, which has none); otherwise the marks take it.
+    QString tint;
+    bool tintCard = false;
 
-    QColor fg() const { return kind == Inverted ? Qt::white : Qt::black; }
-    QColor bg() const; // the fill, or transparent
+    QColor tintColour() const; // invalid when none
+    bool   cardTinted() const { return tintCard && kind != Bare && tintColour().isValid(); }
+    QColor fg() const;   // text and lines: white on dark cards
+    QColor bg() const;   // the fill, or transparent
+    // The marks: big numbers, rings, bars, filled boxes, progress. The colour
+    // unless it fills the card, else fg().
+    QColor mark() const;
     bool   framed() const { return kind != Bare; }
     NHUILook inverted() const;
 };

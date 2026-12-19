@@ -237,7 +237,7 @@ protected:
     void paintEvent(QPaintEvent*) override {
         QPainter p(this);
         const QRect in = paintFrame(p, rect(), look, 20);
-        p.setPen(look.fg());
+        p.setPen(look.mark());
         p.setFont(nhui_font(serif, size, bold));
         p.drawText(in, align | Qt::AlignVCenter | Qt::TextWordWrap, text);
     }

@@ -2,11 +2,13 @@
 
 #include "common.h"
 
+#include <QRegularExpression>
+
 // Look: text size, accent colour and which status bar parts show. These
 // apply at once and everywhere, like the wallpaper.
 class NHUILookSheet : public NHUISheet {
 public:
-    explicit NHUILookSheet(NHUIEditor *ed) : NHUISheet(ed, 396) {
+    explicit NHUILookSheet(NHUIEditor *ed) : NHUISheet(ed, 452) {
         // Nickel's own icons, as they look in the status bar.
         for (int i = 0; i < nhui_status_item_count; i++) {
             const QLatin1String name(nhui_status_items[i].widget);
@@ -82,26 +84,39 @@ protected:
         p.drawRoundedRect(tr.adjusted(s(), s(), -s(), -s()), bh / 2, bh / 2);
         y += bh + 22 * s();
 
-        // Accent: swatches.
+        // Accent: two rows of swatches; the last is any colour, typed as #rrggbb.
         caption(p, y, body, QStringLiteral("Accent"));
-        const int n = nhui_accent_count;
-        const qreal cell = body.width() / n, d = qMin(cell - 14 * s(), 42 * s());
+        const int perRow = 8, n = nhui_accent_count + 1;
+        const qreal cell = body.width() / perRow, d = qMin(cell - 14 * s(), 42 * s()), rowH = 56 * s();
         const QString cur = nhui_accent_name();
+        bool matched = false;
+        for (int i = 0; i < nhui_accent_count; i++)
+            matched |= cur == QLatin1String(nhui_accents[i].name);
         for (int i = 0; i < n; i++) {
-            const QPointF c(body.left() + (i + 0.5) * cell, y + 28 * s());
-            const bool on = cur == QLatin1String(nhui_accents[i].name)
-                         || QColor(QLatin1String(nhui_accents[i].hex)) == nhui_accent();
+            const QPointF c(body.left() + (i % perRow + 0.5) * cell, y + (i / perRow) * rowH + 28 * s());
+            const bool custom = i == nhui_accent_count;
+            const bool on = custom ? !matched : cur == QLatin1String(nhui_accents[i].name);
             p.setPen(QPen(Qt::black, 1.5 * s()));
-            p.setBrush(QColor(QLatin1String(nhui_accents[i].hex)));
-            p.drawEllipse(c, d / 2, d / 2);
+            if (custom) {
+                // The typed colour once there is one, else a "#" to type one.
+                p.setBrush(on ? nhui_accent() : QColor(Qt::white));
+                p.drawEllipse(c, d / 2, d / 2);
+                if (!on) {
+                    p.setFont(nhui_ui_font(17 * s(), true));
+                    p.drawText(QRectF(c.x() - d / 2, c.y() - d / 2, d, d), Qt::AlignCenter, QStringLiteral("#"));
+                }
+            } else {
+                p.setBrush(QColor(QLatin1String(nhui_accents[i].hex)));
+                p.drawEllipse(c, d / 2, d / 2);
+            }
             if (on) {
                 p.setPen(QPen(Qt::black, 3 * s()));
                 p.setBrush(Qt::NoBrush);
                 p.drawEllipse(c, d / 2 + 6 * s(), d / 2 + 6 * s());
             }
-            hit(QRectF(c.x() - cell / 2, y, cell, 56 * s()), 200 + i);
+            hit(QRectF(c.x() - cell / 2, c.y() - rowH / 2, cell, rowH), 200 + i);
         }
-        y += 56 * s() + 18 * s();
+        y += ((n + perRow - 1) / perRow) * rowH + 18 * s();
 
         // Status bar: each part as it looks there, crossed out when hidden.
         caption(p, y, body, QStringLiteral("Status bar"));
@@ -157,6 +172,27 @@ protected:
             nhui_config_set(QStringLiteral("look"), QStringLiteral("accent"), QLatin1String(nhui_accents[id - 200].name));
             nhui_look_reload();
             ed->rebuild(ed->home->doc());
+        } else if (id == 200 + nhui_accent_count) {
+            // Any colour, typed in Nickel's dialog: #rrggbb, the # optional.
+            QPointer<NHUIEditor> edp = ed;
+            QPointer<NHUISheet> self = this;
+            const QString cur = nhui_accent_name().startsWith(QLatin1Char('#')) ? nhui_accent_name() : QString();
+            nhui_nickel_text(ed, QStringLiteral("Accent colour"), cur, QStringLiteral("#rrggbb, like #2a7f62"),
+                             [edp, self](const QString &text) {
+                QString t = text.trimmed().toLower();
+                if (!t.startsWith(QLatin1Char('#'))) t.prepend(QLatin1Char('#'));
+                static const QRegularExpression hex(QStringLiteral("^#[0-9a-f]{6}$"));
+                if (!edp || !hex.match(t).hasMatch()) {
+                    nh_log("editor: '%s' is not a colour", qPrintable(text));
+                    return;
+                }
+                nhui_config_set(QStringLiteral("look"), QStringLiteral("accent"), t);
+                nhui_look_reload();
+                edp->rebuild(edp->home->doc());
+                edp->updateUi();
+                if (self) self->update();
+            });
+            return;
         } else if (id >= 300 && id < 300 + nhui_status_item_count) {
             QStringList hidden = nhui_status_hidden();
             const QString name = QLatin1String(nhui_status_items[id - 300].name);

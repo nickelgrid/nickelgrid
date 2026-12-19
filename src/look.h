@@ -4,8 +4,10 @@
 // The look settings that reach beyond Home (look.cc):
 //
 //   [look]
-//   accent=red            ; replaces Nickel's red everywhere: red, black, blue,
-//                         ; green, purple, orange, teal, pink or #rrggbb
+//   accent=red            ; replaces Nickel's red everywhere: a name from
+//                         ; nhui_accents (red, black, blue, teal, green, purple,
+//                         ; pink, orange, navy, sky, olive, brown, amber, wine,
+//                         ; slate) or #rrggbb
 //   text_size=100         ; the mod's widget text, in percent (100-150)
 //   [statusbar]
 //   hide=clock,light,wifi,bluetooth,battery,sync,search   ; any of these
@@ -26,6 +28,9 @@ extern const NHUIStatusItem nhui_status_items[];
 extern const int nhui_status_item_count;
 
 QColor nhui_accent();          // the accent colour (Nickel's red unless set)
+// A colour by name: "accent", a name from nhui_accents, or #rrggbb. Invalid
+// for anything else (and for "" or "none").
+QColor nhui_named_colour(const QString &name);
 QString nhui_accent_name();    // as in the config: a name from nhui_accents, or #rrggbb
 int nhui_text_pct();           // 100 to 150
 QStringList nhui_status_hidden(); // names from nhui_status_items

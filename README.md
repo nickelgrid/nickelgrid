@@ -29,7 +29,8 @@ file=home.json       ; the grid for style=custom, relative to this folder
 
 [look]
 accent=red           ; red (Nickel's own), black, blue, teal, green, purple, pink,
-                     ; orange, or any #rrggbb. Used everywhere in Nickel, not only Home
+                     ; orange, navy, sky, olive, brown, amber, wine, slate, or any
+                     ; #rrggbb. Used everywhere in Nickel, not only Home
 text_size=100        ; 100, 115, 130 or 150: the size of the mod's widget text, in %
 
 [statusbar]
@@ -116,6 +117,20 @@ Every widget also takes a `style`, plus `radius` and `border` (px) to fine-tune 
 
 All of them are solid black and white with 2px lines and no shadows, which keep
 their shape through e-ink partial refreshes.
+
+A widget can also have its own colour:
+
+| option | values |
+|---|---|
+| `color` | `accent` (follows the Look accent), a palette name (`blue`, `teal`, `green`, `purple`, `pink`, `orange`, …) or `#rrggbb`; leave out for black and white |
+| `color_on` | leave out to colour the marks; `card` to fill the card with it (not for `bare`) |
+
+The marks are what carries the widget's data: big numbers, rings and bars,
+filled days and streak boxes, clock hands, the battery level, shelf planks,
+button icons, a label's text. Headings, captions, outlines and empty tracks
+stay black (or white on a dark card), so the colour reads as emphasis. On a
+coloured card the text turns white, or black on light colours like amber and
+sky. Book covers always keep their own colours.
 
 **Variants.** Many widgets can also be drawn a different way with `variant`.
 The style still decides the box around it; the variant changes what's inside.
@@ -272,9 +287,9 @@ A cog sits first in the status bar, before brightness, while Home is showing. Ta
 - **Move:** tap a free cell, or drag the widget. While dragging, only the target outline is redrawn.
 - **Resize:** drag the corner handle, or tap the handle and then the cell for the new corner.
 - **Add:** with nothing selected, tap a free cell (the widget goes there) or **Add** in the bar. The sheet shows each widget as it would look, with your own data, in four groups: Reading, Library, Device and Nickel (Nickel's tiles that are not on Home).
-- **Style** shows the selected widget in all six looks. **Options** shows its few choices as buttons, chips and steppers.
+- **Style** shows the selected widget in all six looks, then its colour: none, the accent (marked **A**) or a palette colour, and whether it colours the marks or the whole card. **Options** shows its few choices as buttons, chips and steppers.
 - **Page** sets the grid size (3 × 5, 4 × 6 or 4 × 8), the wallpaper, its strength (100, 80, 60 or 40%), and whether it runs under the status bar, both bars, or neither. These apply straight away, by editing `config`. The thumbnails are none, images in `.adds/nickelhomeui/`, and the current picture if it lives elsewhere. The folder tile opens a browser for the whole Kobo storage: folders first, then pictures (PNG, JPEG, GIF, BMP), twelve to a page, with a back arrow to go up. Hidden folders (starting with a dot) are skipped, except the mod's own `.adds/nickelhomeui/`, which is pinned first as "Home screen" so every picture there can be picked even when the row only has room for four. The browser opens in the folder of the current wallpaper. Picking a picture outside the mod's folder saves its full path, for example `file=/mnt/onboard/Pictures/dawn.png`. Changing the grid size scales every widget to the new grid; one that no longer fits moves to the nearest free space, shrinking if it must, and is only dropped when nothing is left (Undo brings it back).
-- **Look** (with nothing selected) sets the text size, the accent colour and which status bar parts show. Each applies straight away, everywhere. The status bar tiles show Nickel's own icons; a hidden one is dashed and crossed out.
+- **Look** (with nothing selected) sets the text size, the accent colour and which status bar parts show. The accent has fifteen colours plus a **#** swatch that opens Nickel's keyboard for any `#rrggbb` (the `#` can be left out). Each applies straight away, everywhere. The status bar tiles show Nickel's own icons; a hidden one is dashed and crossed out.
 - **Typing:** a label's text and the heading of shelf, highlight, week, collections, word, author, quote and similar widgets are fields under **Options**. Tapping one opens Nickel's own text dialog and keyboard (the same ones Nickel uses for renaming, with its accents and symbol pages); **Save** or **Go** keeps the text, **Cancel** leaves it. For headings, the **None** button beside the field removes the heading (tap it again for the automatic one), and saving an empty field goes back to the widget's own. If a firmware lacks Nickel's dialog, the sheet falls back to a simple keyboard of its own.
 - **Undo** steps back through layout changes. **Done**, or the cog again, saves.
 

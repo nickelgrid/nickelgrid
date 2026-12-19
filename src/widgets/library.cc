@@ -9,10 +9,11 @@ class NHUICover : public QWidget {
 public:
     explicit NHUICover(QWidget *parent) : QWidget(parent) {}
 
-    void setBook(const NHUIBook &b, const QColor &fg, bool caption) {
+    void setBook(const NHUIBook &b, const QColor &fg, const QColor &mark, bool caption) {
         book = b;
         art.set(b);
         this->fg = fg;
+        this->mark = mark;
         captionHeight = caption ? 44 : 0;
         update();
     }
@@ -44,7 +45,7 @@ protected:
             const QString pct = QStringLiteral("%1%").arg(book.percent);
             const int tw = p.fontMetrics().horizontalAdvance(pct) + 12;
             nhui_draw_bar(p, QRectF(cap.left() + 1, cap.center().y() - 6, cap.width() - tw - 2, 12), book.percent,
-                          fg, fg == QColor(Qt::white) ? Qt::black : Qt::white);
+                          fg, fg == QColor(Qt::white) ? Qt::black : Qt::white, mark);
             p.setPen(fg);
             p.drawText(cap, Qt::AlignRight | Qt::AlignVCenter, pct);
         } else {
@@ -70,7 +71,7 @@ private:
     NHUIBook book;
     NHUICoverArt art;
     NHUITapTracker tap;
-    QColor fg = Qt::black;
+    QColor fg = Qt::black, mark = Qt::black;
 };
 
 // Covers from one source, as many as fit: the column count follows the
@@ -111,7 +112,7 @@ protected:
         hits.clear();
         if (!variant.isEmpty() && !books.isEmpty()) {
             const QRect area = in.adjusted(0, titleHeight, 0, 0);
-            if      (variant == QLatin1String("spines")) nhui_paint_bookcase(p, area, books, arts, look.fg(), &hits);
+            if      (variant == QLatin1String("spines")) nhui_paint_bookcase(p, area, books, arts, look.mark(), &hits);
             else if (variant == QLatin1String("plank"))  paintPlank(p, area);
             else if (variant == QLatin1String("stack"))  paintStack(p, area);
             else if (variant == QLatin1String("fan"))    paintFan(p, area);
@@ -157,7 +158,7 @@ private:
 
     // Covers standing on shelves, a ribbon marking how far you are.
     void paintPlank(QPainter &p, const QRect &area) {
-        const QColor fg = look.fg();
+        const QColor mk = look.mark();
         const int n = books.size(), plank = 6, rib = 18, gap = 16;
         int bestR = 1;
         double best = -1;
@@ -195,7 +196,7 @@ private:
                     p.restore();
                 }
             }
-            p.fillRect(QRect(area.left(), base, area.width(), plank), fg);
+            p.fillRect(QRect(area.left(), base, area.width(), plank), mk);
         }
     }
 
@@ -203,7 +204,7 @@ private:
     void paintStack(QPainter &p, const QRect &area) {
         const int plank = 6;
         int y = area.bottom() - plank + 1;
-        p.fillRect(QRect(area.left(), y, area.width(), plank), look.fg());
+        p.fillRect(QRect(area.left(), y, area.width(), plank), look.mark());
         for (int i = 0; i < books.size(); i++) {
             const uint seed = qHash(books[i].id);
             const int t = qBound(28, qRound(qMax(area.height() / 6, 34) * nhui_spine_ratio(books[i]) / 0.15), 58);
@@ -287,7 +288,7 @@ private:
                 const QString pct = QStringLiteral("%1%").arg(books[i].percent);
                 const int pw = QFontMetrics(sf).horizontalAdvance(pct) + 10;
                 const int bw = qMin(t.width() - pw, 260);
-                nhui_draw_bar(p, QRectF(t.left() + 1, y + slh / 2 - 6, bw, 12), books[i].percent, fg, bg);
+                nhui_draw_bar(p, QRectF(t.left() + 1, y + slh / 2 - 6, bw, 12), books[i].percent, look.fg(), bg, look.mark());
                 p.setPen(fg);
                 p.drawText(QRect(t.left() + bw + 10, y, pw, slh), Qt::AlignLeft | Qt::AlignVCenter, pct);
             } else {
@@ -343,7 +344,7 @@ private:
             if (i >= n) { c->hide(); continue; }
             c->setGeometry(in.left() + (i % bestC) * (bestW + gap), in.top() + titleHeight + (i / bestC) * (cellH + gap),
                            bestW, cellH);
-            c->setBook(i < books.size() ? books[i] : NHUIBook(), look.fg(), bestCap);
+            c->setBook(i < books.size() ? books[i] : NHUIBook(), look.fg(), look.mark(), bestCap);
             c->show();
         }
         update();
@@ -394,7 +395,7 @@ protected:
             top += nhui_draw_header(p, in, heading, grid.size() == 1 ? QStringLiteral("1 book")
                                                     : QStringLiteral("%1 books").arg(grid.size()), fg) + 12;
         NHUIHits hits;
-        nhui_paint_bookcase(p, QRect(in.left(), top, in.width(), in.bottom() - top), grid.bookList(), grid.artList(), fg, &hits);
+        nhui_paint_bookcase(p, QRect(in.left(), top, in.width(), in.bottom() - top), grid.bookList(), grid.artList(), look.mark(), &hits);
         grid.setRects(hits);
     }
 
@@ -460,7 +461,7 @@ protected:
     void paintFolders() {
         QPainter p(this);
         const QRect in = paintFrame(p, rect(), look, qBound(16, qMin(width(), height()) / 12, 26));
-        const QColor fg = look.fg();
+        const QColor fg = look.fg(), mk = look.mark();
         const bool dark = look.kind == NHUILook::Inverted;
         int top = in.top();
         if (!heading.isEmpty())
@@ -489,6 +490,12 @@ protected:
             p.setPen(QPen(fg, 2));
             p.setBrush(back);
             p.drawPath(shape);
+            if (mk != fg) { // the tab takes the colour; without one it stays as it was
+                QPainterPath above;
+                above.addRect(QRectF(f.left(), f.top(), f.width(), tabH));
+                p.fillPath(tab.intersected(above), mk);
+                p.strokePath(shape, QPen(fg, 2));
+            }
             p.restore();
             const int frontTop = f.top() + tabH + (f.height() - tabH) * 45 / 100;
             const int ch = qMax(24, (frontTop - f.top() - tabH - 6) + (f.bottom() - frontTop) / 2), cw = ch * 2 / 3;

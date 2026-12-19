@@ -162,7 +162,7 @@ protected:
     void paintRoute() {
         QPainter p(this);
         const QRect in = paintFrame(p, rect(), look, qBound(16, qMin(width(), height()) / 10, 28));
-        const QColor fg = look.fg(), bg = look.kind == NHUILook::Inverted ? Qt::black : Qt::white;
+        const QColor fg = look.fg(), mk = look.mark(), bg = look.kind == NHUILook::Inverted ? Qt::black : Qt::white;
         const int kh = nhui_draw_header(p, in, QStringLiteral("Chapter %1 of %2").arg(c.index).arg(c.count),
                                         QStringLiteral("%1%").arg(c.book.percent), fg);
         const QFont cf = nhui_font(false, NHUI_SMALL);
@@ -184,7 +184,7 @@ protected:
         p.setRenderHint(QPainter::Antialiasing);
         p.setPen(QPen(fg, 2, Qt::DashLine));
         p.drawLine(QPointF(here, cy), QPointF(x1, cy));
-        p.setPen(QPen(fg, qMax(4, rb / 7), Qt::SolidLine, Qt::RoundCap));
+        p.setPen(QPen(mk, qMax(4, rb / 7), Qt::SolidLine, Qt::RoundCap));
         p.drawLine(QPointF(x0, cy), QPointF(here, cy));
         const int n = c.starts.size();
         const qreal stop = qBound(3.0, (x1 - x0) / qMax(1, n) / 4, rb / 5.0);
@@ -192,7 +192,7 @@ protected:
         for (int i = 0; i < n; i += every) {
             const qreal x = x0 + (x1 - x0) * c.starts[i] / 100.0;
             p.setPen(QPen(fg, 2));
-            p.setBrush(c.starts[i] <= c.book.percent ? QBrush(fg) : QBrush(bg));
+            p.setBrush(c.starts[i] <= c.book.percent ? QBrush(mk) : QBrush(bg));
             p.drawEllipse(QPointF(x, cy), stop, stop);
         }
         // The end: a small flag.
@@ -202,11 +202,11 @@ protected:
         p.drawPolygon(QPolygonF() << QPointF(x1, cy - rb / 2.0) << QPointF(x1 + rb / 3.0, cy - rb / 2.0 + rb / 8.0)
                                   << QPointF(x1, cy - rb / 4.0));
         const qreal hr = rb / 2.6;
-        p.setPen(QPen(fg, 3));
+        p.setPen(QPen(mk, 3));
         p.setBrush(bg);
         p.drawEllipse(QPointF(here, cy), hr, hr);
         p.setPen(Qt::NoPen);
-        p.setBrush(fg);
+        p.setBrush(mk);
         p.drawEllipse(QPointF(here, cy), hr / 2.2, hr / 2.2);
         p.restore();
     }
@@ -287,7 +287,7 @@ protected:
         p.drawText(QRect(in.left(), y, in.width(), ch), Qt::AlignLeft | Qt::AlignVCenter,
                    QFontMetrics(cf).elidedText(caption, Qt::ElideRight, in.width()));
         y -= 8 + barH;
-        nhui_draw_bar(p, QRectF(in.left() + 1, y, in.width() - 2, barH), c.percent, fg, bg);
+        nhui_draw_bar(p, QRectF(in.left() + 1, y, in.width() - 2, barH), c.percent, look.fg(), bg, look.mark());
         y -= 12 + mapH;
         const bool map = y > in.top() + kh + 40;
         if (map)
@@ -325,19 +325,20 @@ private:
         const int n = c.starts.size();
         const int gap = 3;
         const qreal w = (r.width() - gap * (n - 1)) / qreal(qMax(1, n));
+        const QColor mk = look.mark();
         p.save();
         p.setRenderHint(QPainter::Antialiasing);
         if (w < 5) { // too many chapters for segments: a plain bar with this one marked
-            nhui_draw_bar(p, QRectF(r).adjusted(1, 0, -1, 0), c.book.percent, fg,
-                          look.kind == NHUILook::Inverted ? Qt::black : Qt::white);
+            nhui_draw_bar(p, QRectF(r).adjusted(1, 0, -1, 0), c.book.percent, look.fg(),
+                          look.kind == NHUILook::Inverted ? Qt::black : Qt::white, mk);
             p.restore();
             return;
         }
         for (int i = 0; i < n; i++) {
             const QRectF s(r.left() + i * (w + gap), r.top(), w, r.height());
             p.setPen(QPen(fg, i + 1 == c.index ? 2.5 : 1.5));
-            if (i + 1 < c.index)       p.setBrush(fg);
-            else if (i + 1 == c.index) p.setBrush(QBrush(fg, Qt::BDiagPattern));
+            if (i + 1 < c.index)       p.setBrush(mk);
+            else if (i + 1 == c.index) p.setBrush(QBrush(mk, Qt::BDiagPattern));
             else                       p.setBrush(Qt::NoBrush);
             p.drawRoundedRect(s.adjusted(0.75, 0.75, -0.75, -0.75), 3, 3);
         }
@@ -394,9 +395,10 @@ protected:
         const int blockH = wm.height() + (!oneLine && !book.isEmpty() ? bkh : 0) + (when.isEmpty() ? 0 : sh + 4);
         const int top = in.top() + qMax(0, (in.height() - blockH) / 2);
         const int base = top + wm.ascent();
-        p.setPen(fg);
+        p.setPen(look.mark());
         p.setFont(wf);
         p.drawText(QPoint(in.left(), base), w.text);
+        p.setPen(fg);
         int y = top + wm.height();
         if (oneLine) {
             p.setFont(bk);
@@ -432,6 +434,7 @@ protected:
         p.setPen(fg);
         if (!flipped) {
             p.setFont(nhui_font(true, nhui_fit(w.text, nhui_font(true, 0, true), body.width(), qMin(body.height() * 10 / 14, 110), 18), true));
+            p.setPen(look.mark());
             p.drawText(body, Qt::AlignCenter, w.text);
         } else {
             const QString book = w.book.id.isEmpty() ? QStringLiteral("a book no longer here") : w.book.title;
@@ -487,7 +490,9 @@ protected:
         const int sh = where.isEmpty() ? 0 : QFontMetrics(sf).height();
         const QRect big(in.left(), top, in.width(), in.bottom() - top - sh - (sh ? 8 : 0));
         p.setFont(nhui_font(true, nhui_fit(w.text, nhui_font(true, 0, true), big.width(), qMin(big.height() * 10 / 12, 96), 18), true));
+        p.setPen(look.mark());
         p.drawText(big, Qt::AlignLeft | Qt::AlignVCenter, w.text);
+        p.setPen(fg);
         if (sh) {
             p.setFont(sf);
             p.drawText(QRect(in.left(), in.bottom() - sh, in.width(), sh), Qt::AlignLeft | Qt::AlignVCenter,

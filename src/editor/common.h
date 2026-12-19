@@ -31,6 +31,7 @@
 #include <QPointer>
 #include <QTimer>
 #include <QtMath>
+#include <functional>
 #include <NickelHook.h>
 
 extern QDialog   *(*NHUI_CfmFactory_showTextEditDialog)(const QString &);
@@ -761,6 +762,49 @@ inline QPixmap nhui_render(QWidget *host, const QJsonObject &o, const QSize &siz
     w->render(&pm, QPoint(), QRegion(), QWidget::DrawChildren);
     delete w;
     return pm;
+}
+
+// Asks for a line of text in Nickel's own dialog, with Nickel's keyboard;
+// done gets the text when Save is tapped. False when this firmware lacks the
+// dialog (nothing is shown then). The editor's layers step aside while it is
+// open, since they sit above Nickel's dialog.
+inline bool nhui_nickel_text(NHUIEditor *ed, const QString &title, const QString &cur, const QString &placeholder,
+                             std::function<void(const QString &)> done) {
+    if (!NHUI_CfmFactory_showTextEditDialog || !NHUI_TextEditField_ctor || !NHUI_TextEditField_textEdit)
+        return false;
+    QDialog *dlg = NHUI_CfmFactory_showTextEditDialog(QString());
+    if (!dlg) return false;
+    dlg->hide();
+    // The field is a QWidget Nickel sizes itself; allocate generously
+    // (NickelDBus uses 128 bytes) and let the dialog own it.
+    void *tef = ::operator new(1024);
+    std::memset(tef, 0, 1024);
+    NHUI_TextEditField_ctor(tef, dlg, 1 /* Latin */);
+    QLineEdit *le = NHUI_TextEditField_textEdit(tef);
+    if (!le) { dlg->deleteLater(); return false; }
+    if (NHUI_Cfm_setTitle) NHUI_Cfm_setTitle(dlg, title);
+    if (NHUI_Cfm_setAcceptButtonText) NHUI_Cfm_setAcceptButtonText(dlg, QStringLiteral("Save"));
+    if (NHUI_Cfm_setRejectButtonText) NHUI_Cfm_setRejectButtonText(dlg, QStringLiteral("Cancel"));
+    le->setText(cur);
+    if (!placeholder.isEmpty()) le->setPlaceholderText(placeholder);
+    // Nickel's Go key commits.
+    QObject::connect(reinterpret_cast<QObject*>(tef), SIGNAL(commitRequested()), dlg, SLOT(accept()));
+    QPointer<QLineEdit> lep = le;
+    QObject::connect(dlg, &QDialog::accepted, dlg, [lep, done] { if (lep) done(lep->text()); });
+    QObject::connect(dlg, &QDialog::finished, dlg, &QObject::deleteLater);
+    QList<QPointer<QWidget>> hidden;
+    for (QWidget *w : ed->uiWidgets())
+        if (w && w->isVisible() && w != dlg) { hidden << w; w->hide(); }
+    QObject::connect(dlg, &QDialog::finished, dlg, [hidden] {
+        for (const QPointer<QWidget> &w : hidden) if (w) w->show();
+    });
+    dlg->setModal(true);
+    dlg->open();
+    le->setFocus();
+    // Bring up Nickel's keyboard in the dialog's keyboard frame.
+    if (NHUI_TextEditField_onLoadKeyboard)
+        NHUI_TextEditField_onLoadKeyboard(tef, 1);
+    return true;
 }
 
 // The sheets, one maker each (sheet_*.cc).

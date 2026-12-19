@@ -4,7 +4,25 @@
 
 // --- looks
 
+QColor NHUILook::tintColour() const { return nhui_named_colour(tint); }
+
+QColor NHUILook::fg() const {
+    if (cardTinted()) {
+        // Black on light colours (amber, sky), white on the rest.
+        const QColor t = tintColour();
+        return (0.299 * t.red() + 0.587 * t.green() + 0.114 * t.blue()) > 165 ? Qt::black : Qt::white;
+    }
+    return kind == Inverted ? Qt::white : Qt::black;
+}
+
+QColor NHUILook::mark() const {
+    const QColor t = tintColour();
+    return t.isValid() && !cardTinted() ? t : fg();
+}
+
 QColor NHUILook::bg() const {
+    if (cardTinted())
+        return tintColour();
     switch (kind) {
     case Card: case Badge: return Qt::white;
     case Inverted:         return Qt::black;

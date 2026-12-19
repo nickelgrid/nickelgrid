@@ -29,6 +29,13 @@ const NHUIAccent nhui_accents[] = {
     { "purple", "Purple",   "#6a3d9a" },
     { "pink",   "Pink",     "#c2185b" },
     { "orange", "Orange",   "#d9620b" },
+    { "navy",   "Navy",     "#1a2f6b" },
+    { "sky",    "Sky",      "#3b8fd9" },
+    { "olive",  "Olive",    "#6b7a1f" },
+    { "brown",  "Brown",    "#7a4a1f" },
+    { "amber",  "Amber",    "#e0a106" },
+    { "wine",   "Wine",     "#7d1f3a" },
+    { "slate",  "Slate",    "#4a5a6a" },
 };
 const int nhui_accent_count = int(sizeof(nhui_accents) / sizeof(nhui_accents[0]));
 
@@ -113,6 +120,20 @@ QString accented(const QString &qss) {
 } // namespace
 
 QColor nhui_accent() { return cur().accent; }
+
+QColor nhui_named_colour(const QString &name) {
+    const QString n = name.trimmed().toLower();
+    if (n.isEmpty() || n == QLatin1String("none"))
+        return QColor();
+    if (n == QLatin1String("accent"))
+        return cur().accent;
+    for (int i = 0; i < nhui_accent_count; i++)
+        if (n == QLatin1String(nhui_accents[i].name))
+            return QColor(QLatin1String(nhui_accents[i].hex));
+    if (n.startsWith(QLatin1Char('#')) && QColor::isValidColorName(n))
+        return QColor(n);
+    return QColor();
+}
 QString nhui_accent_name() { return cur().accentName; }
 int nhui_text_pct() { return cur().textPct; }
 QStringList nhui_status_hidden() { return cur().hidden; }

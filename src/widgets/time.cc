@@ -38,7 +38,7 @@ protected:
     void paintAnalog() {
         QPainter p(this);
         const QRect r = paintFrame(p, rect(), look, qBound(10, height() / 10, 24));
-        const QColor fg = look.fg();
+        const QColor fg = look.fg(), mk = look.mark();
         const QTime now = QTime::currentTime();
         const QFont df = nhui_font(false, NHUI_HEAD), wf = nhui_font(true, NHUI_TITLE, true);
         const int dh = QFontMetrics(df).height();
@@ -61,12 +61,12 @@ protected:
             p.drawLine(c + dir * (R * 0.9), c + dir * (R * 0.9 - len));
         }
         const qreal ha = qDegreesToRadians((now.hour() % 12 + now.minute() / 60.0) * 30), ma = qDegreesToRadians(now.minute() * 6.0);
-        p.setPen(QPen(fg, qMax(3.0, dia / 18.0), Qt::SolidLine, Qt::RoundCap));
+        p.setPen(QPen(mk, qMax(3.0, dia / 18.0), Qt::SolidLine, Qt::RoundCap));
         p.drawLine(c, c + QPointF(qSin(ha), -qCos(ha)) * (R * 0.5));
-        p.setPen(QPen(fg, qMax(2.0, dia / 30.0), Qt::SolidLine, Qt::RoundCap));
+        p.setPen(QPen(mk, qMax(2.0, dia / 30.0), Qt::SolidLine, Qt::RoundCap));
         p.drawLine(c, c + QPointF(qSin(ma), -qCos(ma)) * (R * 0.76));
         p.setPen(Qt::NoPen);
-        p.setBrush(fg);
+        p.setBrush(mk);
         p.drawEllipse(c, qMax(3.0, dia / 26.0), qMax(3.0, dia / 26.0));
         p.restore();
         p.setPen(fg);
@@ -116,10 +116,11 @@ protected:
         // The words and the date as one group, centred.
         const QRect need = QFontMetrics(f).boundingRect(t, int(Qt::TextWordWrap | align), text);
         const int y = t.top() + qMax(0, (t.height() - need.height()) / 2) + dh / 2;
-        p.setPen(look.fg());
+        p.setPen(look.mark());
         p.setFont(f);
         p.drawText(QRect(t.left(), y - dh / 2 + (dh ? 0 : 0), t.width(), need.height()), int(Qt::TextWordWrap | align), text);
         if (dh) {
+            p.setPen(look.fg());
             p.setFont(df);
             p.drawText(QRect(r.left(), y - dh / 2 + need.height() + 6, r.width(), dh - 6), align | Qt::AlignVCenter,
                        dateFor(df, r.width()));
@@ -143,7 +144,9 @@ protected:
         ch = qMin(ch, cw * 13 / 10);
         const int x0 = r.left() + (r.width() - 2 * cw - gap - apW) / 2, y0 = r.top() + (r.height() - ch - dh) / 2;
         const bool dark = look.kind == NHUILook::Inverted;
-        const QColor card = dark ? Qt::white : QColor(0x1e, 0x1e, 0x1e), ink = dark ? Qt::black : Qt::white;
+        // The digits take the widget's own mark colour when it has one; else they stay knocked out of the card.
+        const bool ownMark = look.tintColour().isValid() && !look.cardTinted();
+        const QColor card = dark ? Qt::white : QColor(0x1e, 0x1e, 0x1e), ink = ownMark ? look.mark() : dark ? Qt::black : Qt::white;
         const QColor split = dark ? QColor(Qt::black) : (look.bg().alpha() ? look.bg() : QColor(Qt::white));
         p.save();
         p.setRenderHint(QPainter::Antialiasing);
@@ -185,7 +188,7 @@ protected:
 
         QPainter p(this);
         const QRect r = paintFrame(p, rect(), look, qBound(10, height() / 10, 24));
-        p.setPen(look.fg());
+        p.setPen(look.mark());
         if (!showTime) {
             // Date only: as large as fits, wrapping if it must.
             const int px = nhui_fit_wrapped(d, nhui_font(true, 0), r, qMin(r.height() * 10 / 24, 72), 16);
@@ -215,6 +218,7 @@ protected:
         p.setFont(tf);
         p.drawText(QRect(r.left(), top, r.width(), th), align | Qt::AlignVCenter, t);
         if (showDate) {
+            p.setPen(look.fg());
             p.setFont(df);
             p.drawText(QRect(r.left(), top + th + 2, r.width(), dh), align | Qt::AlignTop, date);
         }
@@ -335,10 +339,12 @@ protected:
         const bool weekday = body.height() > wh * 3;
         const QRectF num = body.adjusted(0, 0, 0, weekday ? -wh : 0);
         const QString day = QString::number(today.day());
-        p.setPen(ink);
+        // The sheet is always paper, so the day takes the mark colour only when it is the widget's own.
+        p.setPen(look.tintColour().isValid() && !look.cardTinted() ? look.mark() : ink);
         p.setFont(nhui_font(false, nhui_fit(day, nhui_font(false, 0, true), int(num.width()), qBound(20, int(num.height() * 0.92), 220), 18), true));
         p.drawText(num, Qt::AlignCenter, day);
         if (weekday) {
+            p.setPen(ink);
             p.setFont(wf);
             p.drawText(QRectF(body.left(), body.bottom() - wh, body.width(), wh), Qt::AlignCenter,
                        loc.dayName(today.dayOfWeek(), QLocale::LongFormat));
@@ -396,7 +402,9 @@ protected:
             p.drawText(QRect(in.left(), y, in.width(), sh), Qt::AlignHCenter | Qt::AlignVCenter,
                        QFontMetrics(sf).elidedText(loc.dayName(today.dayOfWeek(), QLocale::LongFormat), Qt::ElideRight, in.width()));
             p.setFont(nf);
+            p.setPen(look.mark());
             p.drawText(QRect(in.left(), y + sh, in.width(), nh), Qt::AlignHCenter | Qt::AlignVCenter, day);
+            p.setPen(fg);
             p.setFont(sf);
             p.drawText(QRect(in.left(), y + sh + nh, in.width(), sh), Qt::AlignHCenter | Qt::AlignVCenter,
                        QFontMetrics(sf).elidedText(loc.monthName(today.month(), QLocale::LongFormat), Qt::ElideRight, in.width()));
@@ -414,7 +422,7 @@ protected:
     // A day's number in cell, circled when it is today, with a mark under it
     // when you read that day (solid when you met goal_minutes).
     void paintDay(QPainter &p, const QRect &cell, const QDate &date, const QFont &df, const QColor &fg) {
-        const QColor bg = look.kind == NHUILook::Inverted ? Qt::black : Qt::white;
+        const QColor mk = look.mark(), bg = nhui_ink_on(mk); // bg: what reads on today's circle
         const QDate today = QDate::currentDate();
         const bool isToday = date == today;
         const int s = qMin(cell.width(), cell.height()) - 4;
@@ -422,7 +430,7 @@ protected:
         p.setRenderHint(QPainter::Antialiasing);
         if (isToday) {
             p.setPen(Qt::NoPen);
-            p.setBrush(fg);
+            p.setBrush(mk);
             p.drawEllipse(QRectF(cell.center().x() - s / 2.0, cell.center().y() - s / 2.0, s, s));
         }
         p.setPen(isToday ? bg : fg);
@@ -436,8 +444,8 @@ protected:
         if (secs > 0) {
             const qreal w = s * 0.4;
             const QRectF m(cell.center().x() - w / 2, cell.center().y() + fm.ascent() / 2.0 - markH / 2.0 + 2, w, markH);
-            p.setPen(secs >= goalMin * 60 ? Qt::NoPen : QPen(isToday ? bg : fg, 1.5));
-            p.setBrush(secs >= goalMin * 60 ? QBrush(isToday ? bg : fg) : QBrush(Qt::NoBrush));
+            p.setPen(secs >= goalMin * 60 ? Qt::NoPen : QPen(isToday ? bg : mk, 1.5));
+            p.setBrush(secs >= goalMin * 60 ? QBrush(isToday ? bg : mk) : QBrush(Qt::NoBrush));
             p.drawRoundedRect(m, markH / 2.0, markH / 2.0);
         }
         p.restore();
@@ -499,9 +507,10 @@ protected:
                                                    qMin((text.height() - chh) * 10 / 12, 72), 14), true);
         const int vh = QFontMetrics(vf).height();
         const int y = text.top() + qMax(0, (text.height() - vh - chh) / 2);
-        p.setPen(fg);
+        p.setPen(look.mark());
         p.setFont(vf);
         p.drawText(QRect(text.left(), y, text.width(), vh), Qt::AlignLeft | Qt::AlignVCenter, value);
+        p.setPen(fg);
         p.setFont(cf);
         p.drawText(QRect(text.left(), y + vh, text.width(), chh), Qt::AlignLeft | Qt::AlignVCenter,
                    QFontMetrics(cf).elidedText(caption, Qt::ElideRight, text.width()));
@@ -509,6 +518,7 @@ protected:
 
 private:
     void paintGlyph(QPainter &p, const QRect &r, const QColor &fg) {
+        const QColor mk = look.mark();
         if (variant == QLatin1String("segments")) {
             // Five bars rising like a signal meter, one for each fifth.
             p.save();
@@ -518,8 +528,8 @@ private:
             for (int i = 0; i < 5; i++) {
                 const qreal bh = r.height() * (0.36 + 0.16 * i);
                 const QRectF b(r.left() + i * (bw + g), r.bottom() - bh, bw, bh);
-                p.setPen(QPen(fg, 2));
-                p.setBrush(i < on ? QBrush(fg) : QBrush(Qt::NoBrush));
+                p.setPen(QPen(i < on ? mk : fg, 2));
+                p.setBrush(i < on ? QBrush(mk) : QBrush(Qt::NoBrush));
                 p.drawRoundedRect(b.adjusted(1, 1, -1, -1), 3, 3);
             }
             p.restore();
@@ -540,6 +550,7 @@ private:
             const qreal in = lw * 1.5;
             QRectF fill = body.adjusted(in, in, -in, -in);
             fill.setWidth(fill.width() * qMin(level, 100) / 100.0);
+            p.setBrush(mk);
             p.drawRoundedRect(fill, lw, lw);
         }
         if (charging) { // a bolt, knocked out of the fill
@@ -549,7 +560,7 @@ private:
                  << QPointF(b.left() + b.width() * 0.48, b.top() + b.height() * 0.56) << QPointF(b.left() + b.width() * 0.38, b.bottom())
                  << QPointF(b.left() + b.width() * 0.8, b.top() + b.height() * 0.44) << QPointF(b.left() + b.width() * 0.52, b.top() + b.height() * 0.44);
             p.setPen(QPen(look.kind == NHUILook::Inverted ? Qt::black : Qt::white, lw));
-            p.setBrush(fg);
+            p.setBrush(mk);
             p.drawPolygon(bolt);
         }
         p.restore();

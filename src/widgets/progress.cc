@@ -79,12 +79,13 @@ private:
             // Too short for three lines: the label on the left, the number on
             // the right, on one line.
             const QRect in = paintFrame(p, c, l, 0, true).adjusted(pad, 2, -pad, -2);
-            p.setPen(l.fg());
             const QFont vf = nhui_font(false, nhui_fit(value, nhui_font(false, 0, true), in.width() / 2,
                                                        qBound(14, in.height() * 10 / 12, 40), 14), true);
             const int vw = QFontMetrics(vf).horizontalAdvance(value);
             p.setFont(vf);
+            p.setPen(l.mark());
             p.drawText(in, Qt::AlignRight | Qt::AlignVCenter, value);
+            p.setPen(l.fg());
             const QFont lf = nhui_font(false, qMin(NHUI_HEAD, qMax(14, in.height() * 10 / 12)));
             p.setFont(lf);
             p.drawText(in, Qt::AlignLeft | Qt::AlignVCenter,
@@ -104,6 +105,7 @@ private:
         const QRect mid(in.left(), in.top() + lh, in.width(), in.height() - 2 * lh);
         const int px = nhui_fit(value, nhui_font(false, 0, true), in.width(), qMin(mid.height() * 10 / 12, 72), 14);
         p.setFont(nhui_font(false, px, true));
+        p.setPen(l.mark());
         p.drawText(mid, Qt::AlignLeft | Qt::AlignVCenter, value);
     }
 
@@ -141,7 +143,9 @@ protected:
     void paintMarks() {
         QPainter p(this);
         const QRect in = paintFrame(p, rect(), look, qBound(14, qMin(width(), height()) / 10, 26));
-        const QColor fg = look.fg();
+        const QColor fg = look.fg(), mk = look.mark();
+        // Spines keep their mixed colours unless the widget has a colour of its own for its marks.
+        const bool ownMark = look.tintColour().isValid() && !look.cardTinted();
         const QDate t = QDate::currentDate();
         const QString period = monthly ? QLocale::system().toString(t, QStringLiteral("MMMM")) : QString::number(t.year());
         const int kh = nhui_draw_header(p, in, QStringLiteral("%1 of %2").arg(done).arg(goal),
@@ -171,7 +175,7 @@ protected:
                 const int hh = sh - int((uint(i) * 7) % 4) * sh / 20;
                 const QRectF r(x0 + col * (w + g), base - hh, w, hh);
                 if (i < done) {
-                    nhui_draw_spine(p, r, QString(), nhui_palette(uint(i)), uint(i) * 3);
+                    nhui_draw_spine(p, r, QString(), ownMark ? mk : nhui_palette(uint(i)), uint(i) * 3);
                 } else {
                     p.setPen(QPen(fg, 1.5, Qt::DashLine));
                     p.setBrush(Qt::NoBrush);
@@ -197,7 +201,7 @@ protected:
                 const qreal gx = x0 + (g % per) * gw, gy = y0 + (g / per) * mh * 1.25;
                 // A little wobble, the same every time, so it looks drawn by hand.
                 const qreal j1 = ((i * 37) % 7 - 3) * mh / 90.0, j2 = ((i * 53) % 7 - 3) * mh / 90.0;
-                if (i < done) p.setPen(QPen(fg, qMax(2.5, mh / 14.0), Qt::SolidLine, Qt::RoundCap));
+                if (i < done) p.setPen(QPen(mk, qMax(2.5, mh / 14.0), Qt::SolidLine, Qt::RoundCap));
                 else          p.setPen(QPen(QColor(120, 120, 120), 2, Qt::DotLine, Qt::RoundCap));
                 if (k < 4) {
                     const qreal x = gx + k * mh * 0.16;
@@ -213,7 +217,7 @@ protected:
     void paintDefault() {
         QPainter p(this);
         const QRect in = paintFrame(p, rect(), look, qBound(14, qMin(width(), height()) / 10, 26));
-        const QColor fg = look.fg(), bg = look.kind == NHUILook::Inverted ? Qt::black : Qt::white;
+        const QColor fg = look.fg(), mk = look.mark(), bg = look.kind == NHUILook::Inverted ? Qt::black : Qt::white;
         const QDate t = QDate::currentDate();
         const QString period = monthly ? QLocale::system().toString(t, QStringLiteral("MMMM")) : QString::number(t.year());
         const QString value = QStringLiteral("%1 of %2").arg(done).arg(goal);
@@ -241,7 +245,7 @@ protected:
             p.drawEllipse(arc.adjusted(-w / 2.0, -w / 2.0, w / 2.0, w / 2.0));
             p.drawEllipse(arc.adjusted(w / 2.0, w / 2.0, -w / 2.0, -w / 2.0));
             if (pct > 0) {
-                p.setPen(QPen(fg, w, Qt::SolidLine, Qt::FlatCap));
+                p.setPen(QPen(mk, w, Qt::SolidLine, Qt::FlatCap));
                 p.drawArc(arc, 90 * 16, -pct * 360 * 16 / 100);
             }
             p.restore();
@@ -255,7 +259,7 @@ protected:
                 p.drawText(QRect(in.left(), circle.bottom() + 12, in.width(), uh), Qt::AlignHCenter | Qt::AlignTop,
                            QFontMetrics(uf).elidedText(caption, Qt::ElideRight, in.width()));
             }
-            p.setPen(fg);
+            p.setPen(mk);
             const QFont bf = nhui_font(false, nhui_fit(big, nhui_font(false, 0, true), int(inner.width() * 0.8),
                                                        int(inner.height() * (besides ? 0.45 : 0.36)), 12), true);
             p.setFont(bf);
@@ -267,6 +271,7 @@ protected:
                 const int bh = QFontMetrics(bf).height(), oh = QFontMetrics(of).height();
                 const qreal top = inner.center().y() - (bh + oh) / 2.0;
                 p.drawText(QRectF(inner.left(), top, inner.width(), bh), Qt::AlignCenter, big);
+                p.setPen(fg);
                 p.setFont(of);
                 p.drawText(QRectF(inner.left(), top + bh, inner.width(), oh), Qt::AlignHCenter | Qt::AlignTop,
                            QStringLiteral("of %1").arg(goal));
@@ -278,6 +283,7 @@ protected:
                 p.setFont(vf);
                 p.drawText(QRect(side.left(), side.center().y() - lh, side.width(), lh), Qt::AlignLeft | Qt::AlignBottom, value);
                 const QFont cf = nhui_font(false, NHUI_BODY);
+                p.setPen(fg);
                 p.setFont(cf);
                 p.drawText(QRect(side.left(), side.center().y() + 6, side.width(), QFontMetrics(cf).height()),
                            Qt::AlignLeft | Qt::AlignTop, QFontMetrics(cf).elidedText(caption, Qt::ElideRight, side.width()));
@@ -287,7 +293,7 @@ protected:
             const QRect mid(in.left(), in.top(), in.width(), in.height() - 34);
             const QFont vf = nhui_font(false, nhui_fit(value, nhui_font(false, 0, true), in.width() * 3 / 5,
                                                        qMin(mid.height() * 10 / 12, 64), 14), true);
-            p.setPen(fg);
+            p.setPen(mk);
             p.setFont(vf);
             const QFontMetrics vm(vf);
             // The count and the bar as one group, centred top to bottom.
@@ -296,10 +302,12 @@ protected:
             p.drawText(QPoint(mid.left(), baseline), value);
             const int vw = vm.horizontalAdvance(value) + 14;
             const QFont cf = nhui_font(false, NHUI_BODY);
+            p.setPen(fg);
             p.setFont(cf);
             p.drawText(QPoint(mid.left() + vw, baseline), // on the count's baseline
                        QFontMetrics(cf).elidedText(caption, Qt::ElideRight, qMax(0, mid.width() - vw)));
-            nhui_draw_bar(p, QRectF(in.left() + 1, qMin(in.bottom() - 22, top + vm.height() + 12), in.width() - 2, 22), pct, fg, bg);
+            const QRectF br(in.left() + 1, qMin(in.bottom() - 22, top + vm.height() + 12), in.width() - 2, 22);
+            nhui_draw_bar(p, br, pct, fg, bg, mk);
         }
     }
 
@@ -342,7 +350,7 @@ protected:
     void paintChain() {
         QPainter p(this);
         const QRect in = paintFrame(p, rect(), look, qBound(14, qMin(width(), height()) / 10, 24));
-        const QColor fg = look.fg();
+        const QColor fg = look.fg(), mk = look.mark();
         const int streak = nhui_streak(days);
         const QDate today = QDate::currentDate();
         const int n = in.width() >= 600 ? 14 : 7;
@@ -370,7 +378,7 @@ protected:
                 p.setPen(QPen(fg, 1.5, Qt::DotLine));
                 p.drawEllipse(ring);
             } else if (secs > 0) {
-                p.setPen(QPen(fg, secs >= goalMin * 60 ? lw : lw / 2));
+                p.setPen(QPen(mk, secs >= goalMin * 60 ? lw : lw / 2));
                 p.drawEllipse(ring);
             } else {
                 p.setPen(QPen(fg, 2, Qt::SolidLine, Qt::RoundCap));
@@ -388,7 +396,7 @@ protected:
     void paintBars() {
         QPainter p(this);
         const QRect in = paintFrame(p, rect(), look, qBound(14, qMin(width(), height()) / 10, 24));
-        const QColor fg = look.fg();
+        const QColor fg = look.fg(), mk = look.mark();
         const QDate today = QDate::currentDate();
         const int n = in.width() >= 600 ? 14 : 7;
         qint64 total = 0;
@@ -415,8 +423,8 @@ protected:
             const qreal x = area.left() + i * slot + (slot - bw) / 2;
             const qreal bh = area.height() * v / top;
             if (v > 0) {
-                p.setPen(QPen(fg, 2));
-                p.setBrush(v >= goalMin * 60 ? QBrush(fg) : QBrush(fg, Qt::BDiagPattern));
+                p.setPen(QPen(mk, 2));
+                p.setBrush(v >= goalMin * 60 ? QBrush(mk) : QBrush(mk, Qt::BDiagPattern));
                 p.drawRoundedRect(QRectF(x, area.bottom() - qMax(4.0, bh), bw, qMax(4.0, bh)), 3, 3);
             }
             p.setPen(fg);
@@ -458,7 +466,7 @@ protected:
             if (d > today) break;
             const QRectF c(x0 + (i / 7) * (cell + g), y0 + (i % 7) * (cell + g), cell, cell);
             const int v = days.value(d);
-            if (v >= goalMin * 60) { p.setPen(Qt::NoPen); p.setBrush(fg); }
+            if (v >= goalMin * 60) { p.setPen(Qt::NoPen); p.setBrush(look.mark()); }
             else if (v > 0)        { p.setPen(Qt::NoPen); p.setBrush(QColor(150, 150, 150)); }
             else                   { p.setPen(QPen(QColor(185, 185, 185), 1)); p.setBrush(Qt::NoBrush); }
             p.drawRoundedRect(c.adjusted(0.5, 0.5, -0.5, -0.5), cell / 5.0, cell / 5.0);
@@ -487,10 +495,11 @@ protected:
             const QFont cf = nhui_font(false, NHUI_HEAD);
             const int ch = QFontMetrics(cf).height();
             const QRect num(in.left(), in.top(), in.width(), in.bottom() - dot - 10 - ch - in.top());
-            p.setPen(fg);
+            p.setPen(look.mark());
             p.setFont(nhui_font(false, nhui_fit(QString::number(streak), nhui_font(false, 0, true), in.width(),
                                                 qBound(20, num.height() * 10 / 12, 72), 20), true));
             p.drawText(num, Qt::AlignLeft | Qt::AlignBottom, QString::number(streak));
+            p.setPen(fg);
             p.setFont(cf);
             p.drawText(QRect(in.left(), num.bottom() + 2, in.width(), ch), Qt::AlignLeft | Qt::AlignVCenter,
                        heading.isEmpty() ? (streak == 1 ? QStringLiteral("day streak") : QStringLiteral("day streak"))
@@ -544,6 +553,7 @@ protected:
     void paintDays(QPainter &p, const QDate &start, int weeks, int left, int top, int side, int gap,
                    const QColor &fg, bool) {
         const QDate today = QDate::currentDate();
+        const QColor mk = look.mark();
         p.save();
         p.setRenderHint(QPainter::Antialiasing);
         const qreal radius = qMin(4.0, side / 5.0);
@@ -555,9 +565,10 @@ protected:
                 p.setBrush(Qt::NoBrush);
             } else {
                 const int secs = days.value(d);
-                p.setPen(QPen(fg, d == today ? qMin(4, qMax(2, side / 8)) : (side < 16 ? 1.5 : 2)));
-                if (secs >= goalMin * 60) p.setBrush(fg);
-                else if (secs > 0)        p.setBrush(QBrush(fg, Qt::BDiagPattern));
+                // Days read are drawn in the mark colour, outline included; empty days stay fg.
+                p.setPen(QPen(secs > 0 ? mk : fg, d == today ? qMin(4, qMax(2, side / 8)) : (side < 16 ? 1.5 : 2)));
+                if (secs >= goalMin * 60) p.setBrush(mk);
+                else if (secs > 0)        p.setBrush(QBrush(mk, Qt::BDiagPattern));
                 else                      p.setBrush(Qt::NoBrush);
             }
             p.drawRoundedRect(box, radius, radius);

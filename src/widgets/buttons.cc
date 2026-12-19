@@ -134,7 +134,7 @@ protected:
         const QList<QRect> rs = dockSlots();
         for (int i = 0; i < rs.size(); i++) {
             const int s = qMin(qMin(rs[i].width(), rs[i].height()) * 6 / 10, 88);
-            paintIcon(p, actions[i], QRect(rs[i].center().x() - s / 2, rs[i].center().y() - s / 2, s, s), fg);
+            paintIcon(p, actions[i], QRect(rs[i].center().x() - s / 2, rs[i].center().y() - s / 2, s, s), look.mark());
         }
     }
 
@@ -144,6 +144,8 @@ protected:
         const QList<QRect> rs = chipRects(&label);
         const bool dark = look.kind == NHUILook::Inverted;
         const QColor fg = dark ? Qt::white : Qt::black, bg = dark ? Qt::black : Qt::white;
+        // Chips draw their own fill, so a card colour does not reach them.
+        const QColor mk = look.cardTinted() ? fg : look.mark();
         const QFont bf = nhui_font(false, NHUI_BODY);
         for (int i = 0; i < rs.size(); i++) {
             const QRect c = rs[i];
@@ -155,10 +157,10 @@ protected:
             p.restore();
             const int s = c.height() * 55 / 100;
             if (!label) {
-                paintIcon(p, actions[i], QRect(c.center().x() - s / 2, c.center().y() - s / 2, s, s), fg);
+                paintIcon(p, actions[i], QRect(c.center().x() - s / 2, c.center().y() - s / 2, s, s), mk);
                 continue;
             }
-            paintIcon(p, actions[i], QRect(c.left() + c.height() / 2 - 4, c.center().y() - s / 2, s, s), fg);
+            paintIcon(p, actions[i], QRect(c.left() + c.height() / 2 - 4, c.center().y() - s / 2, s, s), mk);
             const QRect tr = c.adjusted(c.height() / 2 - 4 + s + 10, 0, -c.height() / 2 + 4, 0);
             p.setPen(fg);
             p.setFont(bf);
@@ -176,7 +178,7 @@ protected:
             // A wide, short button: the icon on the left, its name beside it.
             if (labels && in.width() >= in.height() * 2 && in.height() >= 40) {
                 const int s = qMin(in.height() * 7 / 10, 56);
-                paintIcon(p, actions[i], QRect(in.left(), in.center().y() - s / 2, s, s), fg);
+                paintIcon(p, actions[i], QRect(in.left(), in.center().y() - s / 2, s, s), look.mark());
                 const QFont bf = nhui_font(false, NHUI_BODY);
                 p.setPen(fg);
                 p.setFont(bf);
@@ -193,7 +195,7 @@ protected:
             // Without a name the icon can take more of the button.
             const int s = qMin(qMin(in.width(), in.height() - lh - (lh ? 6 : 0)) * (label ? 7 : 9) / 10, 88);
             const QRect icon(in.center().x() - s / 2, in.top() + (in.height() - lh - (lh ? 6 : 0) - s) / 2, s, s);
-            paintIcon(p, actions[i], icon, fg);
+            paintIcon(p, actions[i], icon, look.mark());
             if (label) {
                 p.setPen(fg);
                 p.setFont(lf);

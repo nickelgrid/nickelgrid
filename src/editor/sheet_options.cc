@@ -246,71 +246,26 @@ protected:
     // Types in Nickel's own dialog, with Nickel's keyboard. False when this
     // firmware lacks it; the sheet's own keyboard is used then.
     bool nickelInput(int ri) {
-        if (!NHUI_CfmFactory_showTextEditDialog || !NHUI_TextEditField_ctor || !NHUI_TextEditField_textEdit)
-            return false;
         const NHUIOptSpec &spec = *rows[ri].spec;
         const QString key = QLatin1String(spec.key);
         const bool heading = key == QLatin1String("title");
         const QJsonObject o = ed->widgetAt(ed->sel);
         const QString cur = o.contains(key) ? o.value(key).toString() : (heading ? QString() : QLatin1String(spec.def));
-
-        QDialog *dlg = NHUI_CfmFactory_showTextEditDialog(QString());
-        if (!dlg) return false;
-        dlg->hide();
-        // The field is a QWidget Nickel sizes itself; allocate generously
-        // (NickelDBus uses 128 bytes) and let the dialog own it.
-        void *tef = ::operator new(1024);
-        std::memset(tef, 0, 1024);
-        NHUI_TextEditField_ctor(tef, dlg, 1 /* Latin */);
-        QLineEdit *le = NHUI_TextEditField_textEdit(tef);
-        if (!le) { dlg->deleteLater(); return false; }
-        if (NHUI_Cfm_setTitle) NHUI_Cfm_setTitle(dlg, heading ? QStringLiteral("Heading") : QStringLiteral("Text"));
-        if (NHUI_Cfm_setAcceptButtonText) NHUI_Cfm_setAcceptButtonText(dlg, QStringLiteral("Save"));
-        if (NHUI_Cfm_setRejectButtonText) NHUI_Cfm_setRejectButtonText(dlg, QStringLiteral("Cancel"));
-        le->setText(cur);
-        if (heading) le->setPlaceholderText(QStringLiteral("Empty for the automatic heading"));
-        // Nickel's Go key commits.
-        QObject::connect(reinterpret_cast<QObject*>(tef), SIGNAL(commitRequested()), dlg, SLOT(accept()));
-
         QPointer<NHUIEditor> edp = ed;
         QPointer<NHUISheet> self = this;
-        QPointer<QLineEdit> lep = le;
         const int sel = ed->sel;
-        QObject::connect(dlg, &QDialog::accepted, dlg, [edp, self, lep, sel, key, heading] {
-            if (!edp || !lep || sel < 0) return;
+        return nhui_nickel_text(ed, heading ? QStringLiteral("Heading") : QStringLiteral("Text"), cur,
+                                heading ? QStringLiteral("Empty for the automatic heading") : QString(),
+                                [edp, self, sel, key, heading](const QString &text) {
+            if (!edp || sel < 0) return;
             QJsonObject w = edp->widgetAt(sel);
-            const QString t = lep->text().trimmed().left(60);
+            const QString t = text.trimmed().left(60);
             if (t.isEmpty()) { if (heading) w.remove(key); }
             else w[key] = t;
             edp->setWidget(sel, w);
             if (self) self->update();
             nh_log("editor: typed %s in Nickel's dialog", qPrintable(key));
         });
-        QObject::connect(dlg, &QDialog::finished, dlg, &QObject::deleteLater);
-        // The editor's own layers sit above Nickel's dialog when it is a
-        // child of the main window: step aside until it closes.
-        QList<QPointer<QWidget>> hidden;
-        for (QWidget *w : ed->uiWidgets())
-            if (w && w->isVisible() && w != dlg) { hidden << w; w->hide(); }
-        QObject::connect(dlg, &QDialog::finished, dlg, [hidden] {
-            for (const QPointer<QWidget> &w : hidden) if (w) w->show();
-        });
-        dlg->setModal(true);
-        dlg->open();
-        le->setFocus();
-        // Bring up Nickel's keyboard in the dialog's keyboard frame.
-        if (NHUI_TextEditField_onLoadKeyboard)
-            NHUI_TextEditField_onLoadKeyboard(tef, 1);
-        QTimer::singleShot(1500, dlg, [dlg] {
-            nh_log("editor: dialog %s top=%d geo %d,%d %dx%d parent %s",
-                   dlg->metaObject()->className(), dlg->isWindow(), dlg->x(), dlg->y(), dlg->width(), dlg->height(),
-                   dlg->parentWidget() ? dlg->parentWidget()->metaObject()->className() : "-");
-            for (QWidget *c : dlg->findChildren<QWidget*>())
-                if (QByteArray(c->metaObject()->className()).contains("Keyboard"))
-                    nh_log("editor:   %s '%s' vis %d geo %d,%d %dx%d", c->metaObject()->className(),
-                           qPrintable(c->objectName()), c->isVisible(), c->x(), c->y(), c->width(), c->height());
-        });
-        return true;
     }
 
     void startTyping(int ri) {
