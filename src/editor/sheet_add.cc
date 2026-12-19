@@ -91,7 +91,7 @@ private:
 // Style: the selected widget in each look.
 class NHUIStyleSheet : public NHUISheet {
 public:
-    explicit NHUIStyleSheet(NHUIEditor *ed) : NHUISheet(ed, 268 + variantRows(ed) * 96 + 132) { render(); }
+    explicit NHUIStyleSheet(NHUIEditor *ed) : NHUISheet(ed, 268 + variantRows(ed) * 96 + (nhui_colour_screen() ? 132 : 0)) { render(); }
 
 protected:
     static int variantRows(NHUIEditor *ed) {
@@ -183,7 +183,8 @@ protected:
                        QLatin1String(nhui_styles[i].label));
             hit(cell.adjusted(0, 0, 0, label), i);
         }
-        paintColour(p, QRectF(body.left(), body.top() + ((previews.size() + 2) / 3) * 96 * s() + 2 * s(), body.width(), 120 * s()));
+        if (nhui_colour_screen())
+            paintColour(p, QRectF(body.left(), body.top() + ((previews.size() + 2) / 3) * 96 * s() + 2 * s(), body.width(), 120 * s()));
     }
 
     // The widget's colour: none, the accent, or one of the palette's first

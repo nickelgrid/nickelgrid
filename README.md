@@ -40,6 +40,7 @@ hide=                ; status bar parts to hide, comma-separated: clock, light,
 [debug]
 dump_tree=false      ; true writes home-tree.txt each time Home is built
 rescan_books=false   ; emulator only: import books copied in without USB
+screen=              ; bw or colour pretends to be that kind of Kobo; empty detects it
 gallery=false        ; true renders every widget at nine sizes into gallery/
 ```
 
@@ -131,6 +132,13 @@ button icons, a label's text. Headings, captions, outlines and empty tracks
 stay black (or white on a dark card), so the colour reads as emphasis. On a
 coloured card the text turns white, or black on light colours like amber and
 sky. Book covers always keep their own colours.
+
+On black-and-white Kobos (Clara BW, Libra 2 and older) the colours would only
+be greys, so the Style sheet has no colour row, `color` is ignored, and the
+Look sheet has no Accent row: Nickel keeps its own. An accent in `config` is
+kept but not applied. The mod asks Nickel whether the screen is colour
+(`Device::hasColorDisplay`), or reads the model from `.kobo/version` if that
+is missing.
 
 **Variants.** Many widgets can also be drawn a different way with `variant`.
 The style still decides the box around it; the variant changes what's inside.

@@ -3,6 +3,7 @@
 #include <QAnyStringView>
 #include <QApplication>
 #include <QEvent>
+#include <QFile>
 #include <QHash>
 #include <QImage>
 #include <QLabel>
@@ -16,6 +17,7 @@
 
 #include <NickelHook.h>
 
+#include "books.h"
 #include "layouts.h"
 #include "look.h"
 #include "safety.h"
@@ -85,6 +87,12 @@ void load() {
         nh_log("look: unknown accent '%s', using red", qPrintable(a));
     }
 
+    if (!nhui_colour_screen() && l.accentName != QLatin1String("red")) {
+        nh_log("look: black-and-white screen, accent '%s' left as Nickel's own", qPrintable(l.accentName));
+        l.accentName = QStringLiteral("red");
+        l.accent = QColor(0xbf, 0x00, 0x00);
+    }
+
     bool ok = false;
     const int t = nhui_config_get(QStringLiteral("look"), QStringLiteral("text_size")).toInt(&ok);
     l.textPct = ok ? qBound(100, t, 150) : 100;
@@ -121,9 +129,33 @@ QString accented(const QString &qss) {
 
 QColor nhui_accent() { return cur().accent; }
 
+bool (*NHUI_Device_hasColorDisplay)(const void *) = nullptr;
+
+bool nhui_colour_screen() {
+    static int known = -1;
+    if (known >= 0) return known;
+    const QString force = nhui_config_get(QStringLiteral("debug"), QStringLiteral("screen")).trimmed().toLower();
+    if (force == QLatin1String("bw")) {
+        known = 0;
+    } else if (force == QLatin1String("colour") || force == QLatin1String("color")) {
+        known = 1;
+    } else if (NHUI_Device_hasColorDisplay && NHUI_Device_getCurrentDevice) {
+        const void *d = NHUI_Device_getCurrentDevice();
+        known = d && NHUI_Device_hasColorDisplay(d) ? 1 : 0;
+    } else {
+        // The model id ends .kobo/version: ...0390 Libra Colour, ...0393 Clara Colour.
+        QFile f(QStringLiteral("/mnt/onboard/.kobo/version"));
+        const QString v = f.open(QIODevice::ReadOnly) ? QString::fromLatin1(f.readAll()).trimmed() : QString();
+        const QString id = v.section(QLatin1Char(','), 5, 5).trimmed();
+        known = id.endsWith(QLatin1String("0390")) || id.endsWith(QLatin1String("0393")) ? 1 : 0;
+    }
+    nh_log("look: %s screen%s", known ? "colour" : "black-and-white", force.isEmpty() ? "" : " (debug/screen)");
+    return known;
+}
+
 QColor nhui_named_colour(const QString &name) {
     const QString n = name.trimmed().toLower();
-    if (n.isEmpty() || n == QLatin1String("none"))
+    if (n.isEmpty() || n == QLatin1String("none") || !nhui_colour_screen())
         return QColor();
     if (n == QLatin1String("accent"))
         return cur().accent;

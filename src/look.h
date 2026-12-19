@@ -29,6 +29,12 @@ struct NHUIStatusItem { const char *name, *label, *widget; };
 extern const NHUIStatusItem nhui_status_items[];
 extern const int nhui_status_item_count;
 
+// Whether this Kobo has a colour screen: Nickel's Device::hasColorDisplay(),
+// else the model id in .kobo/version (Libra and Clara Colour). [debug]
+// screen=bw or screen=colour overrides it. On black-and-white Kobos the
+// accent is always Nickel's own (no Accent row) and widgets have no colour.
+bool nhui_colour_screen();
+
 QColor nhui_accent();          // the accent colour (Nickel's red unless set)
 // A colour by name: "accent", a name from nhui_accents, or #rrggbb. Invalid
 // for anything else (and for "" or "none").
