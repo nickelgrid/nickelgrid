@@ -120,6 +120,7 @@ inline const struct NHUIOptSpec {
 } nhui_opts[] = {
     { "clock",      "",        NHUI_OPT_CLOCK,     "both|Time + date;time|Time;date|Date", "both", 0, 0, 0 },
     { "clock",      "align",   NHUI_OPT_CHOICE,    "left|Left;center|Centre;right|Right", "center", 0, 0, 0 },
+    { "clock",      "hours",   NHUI_OPT_CHOICE,    "|Auto;12|12-hour;24|24-hour", "", 0, 0, 0 },
     { "stats",      "metrics", NHUI_OPT_MULTI,     "finished|Finished;in_progress|Reading;time|Time read;library|Library;year|This year;streak|Streak;today|Today",
                                                    "finished,in_progress,time", 0, 0, 0 },
     { "current",    "cover",   NHUI_OPT_BOOL,      "|Auto;true|Cover;false|No cover", "", 0, 0, 0 },

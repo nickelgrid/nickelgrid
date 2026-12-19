@@ -12,6 +12,9 @@ public:
         showDate = o.value(QStringLiteral("date")).toBool(true);
         showTime = o.value(QStringLiteral("time")).toBool(true);
         align    = nhui_align(o, Qt::AlignHCenter);
+        // "hours": "12" or "24"; anything else follows the Kobo's language.
+        const QString hrs = o.value(QStringLiteral("hours")).toVariant().toString();
+        hours = hrs == QLatin1String("12") ? 12 : hrs == QLatin1String("24") ? 24 : 0;
         timer.setSingleShot(true);
         QObject::connect(&timer, &QTimer::timeout, this, [this] { tick(); });
     }
@@ -19,6 +22,11 @@ public:
 protected:
     void showEvent(QShowEvent *ev) override { NHUIWidget::showEvent(ev); tick(); }
     void hideEvent(QHideEvent *ev) override { NHUIWidget::hideEvent(ev); timer.stop(); }
+
+    bool twelveHour() const {
+        if (hours) return hours == 12;
+        return QLocale::system().timeFormat(QLocale::ShortFormat).contains(QLatin1Char('a'), Qt::CaseInsensitive);
+    }
 
     void paintEvent(QPaintEvent*) override {
         if (showTime && variant == QLatin1String("analog")) { paintAnalog(); return; }
@@ -133,7 +141,7 @@ protected:
         const QRect r = paintFrame(p, rect(), look, qBound(10, height() / 10, 24));
         const QLocale loc = QLocale::system();
         const QTime now = QTime::currentTime();
-        const bool h12 = loc.timeFormat(QLocale::ShortFormat).contains(QLatin1Char('a'), Qt::CaseInsensitive);
+        const bool h12 = twelveHour();
         const QString hh = h12 ? QString::number(now.hour() % 12 == 0 ? 12 : now.hour() % 12) : now.toString(QStringLiteral("HH"));
         const QString mm = now.toString(QStringLiteral("mm"));
         const QFont df = nhui_font(false, NHUI_HEAD);
@@ -183,7 +191,9 @@ protected:
     void paintDefault() {
         const QDateTime now = QDateTime::currentDateTime();
         const QLocale loc = QLocale::system();
-        const QString t = loc.toString(now.time(), loc.timeFormat(QLocale::ShortFormat));
+        const QString t = !hours ? loc.toString(now.time(), loc.timeFormat(QLocale::ShortFormat))
+                        : hours == 12 ? loc.toString(now.time(), QStringLiteral("h:mm AP"))
+                                      : now.time().toString(QStringLiteral("HH:mm"));
         const QString d = loc.toString(now.date(), QStringLiteral("dddd, d MMMM yyyy"));
 
         QPainter p(this);
@@ -232,6 +242,7 @@ private:
     }
 
     bool showDate, showTime;
+    int hours = 0; // 12, 24, or 0 to follow the Kobo
     Qt::Alignment align;
     QTimer timer;
 };
