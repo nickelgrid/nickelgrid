@@ -187,7 +187,7 @@ protected:
         p.setPen(QPen(mk, qMax(4, rb / 7), Qt::SolidLine, Qt::RoundCap));
         p.drawLine(QPointF(x0, cy), QPointF(here, cy));
         const int n = c.starts.size();
-        const qreal stop = qBound(3.0, (x1 - x0) / qMax(1, n) / 4, rb / 5.0);
+        const qreal stop = qBound(3.0, (x1 - x0) / qMax(1, n) / 4, qMax(3.0, rb / 5.0));
         const int every = qMax(1, int(n * stop * 3 / (x1 - x0)) + 1);
         for (int i = 0; i < n; i += every) {
             const qreal x = x0 + (x1 - x0) * c.starts[i] / 100.0;

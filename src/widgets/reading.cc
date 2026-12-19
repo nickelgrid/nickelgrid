@@ -459,10 +459,22 @@ protected:
         if (r.hasCurrent && perDay >= 60 && left > 0)
             in = nhui_place_cover(p, art, in, coverMode, pad, 220);
         const QColor fg = look.fg();
-        const int kh = nhui_draw_kicker(p, in, QStringLiteral("At your pace"), fg);
-        const QRect body = in.adjusted(0, kh + 8, 0, 0);
+        const bool ready = r.hasCurrent && left > 0 && perDay >= 60;
+        const QFont sf = nhui_font(false, NHUI_BODY);
+        const int sh = QFontMetrics(sf).height(), minBig = 30;
+        // As many lines under the date as fit: two, one, or none; on the
+        // smallest sizes the heading goes too, the date and one line left.
+        int lines = 2;
+        bool kicker = true;
+        if (ready) {
+            const int kh0 = QFontMetrics(nhui_font(false, NHUI_HEAD)).height() + 8;
+            while (lines > 0 && in.height() - kh0 - lines * (sh + 4) < minBig) lines--;
+            if (lines == 0 && in.height() - sh - 4 >= minBig) { kicker = false; lines = 1; }
+        }
+        const int kh = kicker ? nhui_draw_kicker(p, in, QStringLiteral("At your pace"), fg) + 8 : 0;
+        const QRect body = in.adjusted(0, kh, 0, 0);
         p.setPen(fg);
-        if (!r.hasCurrent || left <= 0 || perDay < 60) {
+        if (!ready) {
             p.setFont(nhui_font(false, NHUI_BODY));
             nhui_draw_wrapped(p, body, !r.hasCurrent ? QStringLiteral("Start a book to see when you will finish it.")
                                                      : QStringLiteral("Read for a few days, and the day you will finish %1 will show here.").arg(r.current.title));
@@ -474,20 +486,20 @@ protected:
                            : need < 7  ? QLocale::system().toString(finish, QStringLiteral("dddd"))
                            : need < 300 ? QLocale::system().toString(finish, QStringLiteral("ddd d MMM"))
                                         : QLocale::system().toString(finish, QStringLiteral("MMM yyyy"));
-        const QFont sf = nhui_font(false, NHUI_BODY);
-        const int sh = QFontMetrics(sf).height();
-        const QRect big(body.left(), body.top(), body.width(), qMax(0, body.height() - 2 * sh - 8));
+        const QRect big(body.left(), body.top(), body.width(), qMax(0, body.height() - lines * (sh + 4)));
         p.setFont(nhui_font(true, nhui_fit(when, nhui_font(true, 0, true), big.width(), qMin(big.height() * 10 / 12, 72), 18), true));
         p.setPen(look.mark());
         p.drawText(big, Qt::AlignLeft | Qt::AlignVCenter, when);
         p.setPen(fg);
         p.setFont(sf);
         const QFontMetrics fm(sf);
-        p.drawText(QRect(body.left(), body.bottom() - 2 * sh, body.width(), sh), Qt::AlignLeft | Qt::AlignVCenter,
-                   fm.elidedText(QStringLiteral("to finish %1").arg(r.current.title), Qt::ElideRight, body.width()));
-        p.drawText(QRect(body.left(), body.bottom() - sh, body.width(), sh), Qt::AlignLeft | Qt::AlignVCenter,
-                   fm.elidedText(QStringLiteral("%1 a day \u00b7 %2 left").arg(nhui_duration(perDay), nhui_duration(left)),
-                                 Qt::ElideRight, body.width()));
+        if (lines >= 1)
+            p.drawText(QRect(body.left(), body.bottom() - lines * sh, body.width(), sh), Qt::AlignLeft | Qt::AlignVCenter,
+                       fm.elidedText(QStringLiteral("to finish %1").arg(r.current.title), Qt::ElideRight, body.width()));
+        if (lines >= 2)
+            p.drawText(QRect(body.left(), body.bottom() - sh, body.width(), sh), Qt::AlignLeft | Qt::AlignVCenter,
+                       fm.elidedText(QStringLiteral("%1 a day \u00b7 %2 left").arg(nhui_duration(perDay), nhui_duration(left)),
+                                     Qt::ElideRight, body.width()));
     }
 
 private:

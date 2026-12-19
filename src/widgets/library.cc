@@ -182,7 +182,7 @@ private:
                 const QRect c(x, top, cw, ch);
                 arts[i]->paint(p, c);
                 hits.add(c, books[i].id);
-                if (books[i].status == 1) { // a ribbon at the percentage along the top
+                if (books[i].status == 1 && c.width() >= 24) { // a ribbon at the percentage along the top; none on tiny covers
                     const qreal rx = c.left() + qBound(4.0, c.width() * books[i].percent / 100.0 - 7, c.width() - 18.0);
                     QPolygonF ribbon;
                     const qreal rt = top - rib + 2, rb = top + ch * 0.2;
@@ -468,8 +468,8 @@ protected:
             top += nhui_draw_kicker(p, in, heading, fg) + 10;
         const QRect area(in.left(), top, in.width(), in.bottom() - top);
         const int gap = 16, n = list.size();
-        int cols = qBound(1, (area.width() + gap) / (180 + gap), n);
-        const int rows = qBound(1, (area.height() + gap) / (120 + gap), (n + cols - 1) / cols);
+        int cols = qBound(1, (area.width() + gap) / (180 + gap), qMax(1, n));
+        const int rows = qBound(1, (area.height() + gap) / (120 + gap), qMax(1, (n + cols - 1) / cols));
         cols = qMin(cols, (n + rows - 1) / rows);
         const int fw = (area.width() - gap * (cols - 1)) / cols;
         const int fh = qMin((area.height() - gap * (rows - 1)) / rows, fw * 6 / 5);
