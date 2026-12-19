@@ -274,6 +274,40 @@ void hidePart(QWidget *w) {
     w->hide();
 }
 
+// The home views on screen; parts are hidden only while there is one.
+QList<QPointer<QWidget>> &homes() { static QList<QPointer<QWidget>> h; return h; }
+
+bool homeShowing() {
+    for (const QPointer<QWidget> &h : homes())
+        if (h && h->isVisible()) return true;
+    return false;
+}
+
+// Hides the chosen parts, or shows the ones we hid, in every status bar.
+void applyStatusParts() {
+    const bool home = homeShowing();
+    for (QWidget *w : QApplication::allWidgets()) {
+        if (!isStatusPart(w)) continue;
+        if (home && cur().hiddenWidgets.contains(w->objectName())) {
+            if (w->isVisible()) hidePart(w);
+        } else if (w->property("_nhuiHid").toBool()) {
+            w->setProperty("_nhuiHid", QVariant());
+            w->show();
+        }
+    }
+}
+
+class HomeWatcher : public QObject {
+public:
+    using QObject::QObject;
+protected:
+    bool eventFilter(QObject *, QEvent *ev) override {
+        if (ev->type() == QEvent::Show || ev->type() == QEvent::Hide)
+            QTimer::singleShot(0, this, [] { applyStatusParts(); });
+        return false;
+    }
+};
+
 class StatusFilter : public QObject {
 public:
     using QObject::QObject;
@@ -285,7 +319,7 @@ protected:
             if (!names.isEmpty() && names.contains(w->objectName()) && isStatusPart(w)) {
                 QPointer<QWidget> p = w;
                 QTimer::singleShot(0, this, [p] {
-                    if (p && cur().hiddenWidgets.contains(p->objectName())) hidePart(p);
+                    if (p && homeShowing() && cur().hiddenWidgets.contains(p->objectName())) hidePart(p);
                 });
             }
         }
@@ -300,6 +334,13 @@ void nhui_look_install() {
     installed = true;
     qApp->installEventFilter(new StatusFilter(qApp));
     nhui_look_reload();
+}
+
+void nhui_look_watch_home(QWidget *home) {
+    if (!home) return;
+    homes().removeAll(QPointer<QWidget>());
+    homes().append(home);
+    home->installEventFilter(new HomeWatcher(home));
 }
 
 void nhui_look_reload() {
@@ -334,13 +375,7 @@ void nhui_look_reload() {
                 }
             }
         }
-        if (!isStatusPart(w)) continue;
-        if (l.hiddenWidgets.contains(w->objectName())) {
-            if (w->isVisible()) hidePart(w);
-        } else if (w->property("_nhuiHid").toBool()) {
-            w->setProperty("_nhuiHid", QVariant());
-            w->show();
-        }
     }
+    applyStatusParts();
     nh_log("look: restyled %d widgets", restyled);
 }

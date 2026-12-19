@@ -245,8 +245,10 @@ Nickel's text hard to read; `opacity=50`-`70` helps. Changes apply after a reboo
   stay red until that screen is rebuilt, or after a restart.
 - **Text size** scales headings, body text and captions in the mod's widgets.
   Nickel's own screens keep their size (use Nickel's own font settings there).
-- **Hidden status bar parts** keep their space for the clock, so the icons stay
-  on the right. Hiding brightness or search also removes that shortcut.
+- **Hidden status bar parts** are hidden on Home only; My Books, the reader and
+  every other screen show the full status bar. On Home they keep their space for
+  the clock, so the icons stay on the right, and hiding brightness or search also
+  removes that shortcut there.
 
 ### KOReader and custom buttons
 The buttons widget uses Nickel's own icons. When KOReader is installed

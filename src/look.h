@@ -19,6 +19,8 @@
 #include <QString>
 #include <QStringList>
 
+class QWidget;
+
 struct NHUIAccent { const char *name, *label, *hex; };
 extern const NHUIAccent nhui_accents[];
 extern const int nhui_accent_count;
@@ -41,5 +43,9 @@ void nhui_look_reload();
 
 // Once, when Home first appears: starts watching for status bars.
 void nhui_look_install();
+
+// Watches a home view: the chosen status bar parts are hidden only while a
+// home view is on screen, and shown again everywhere else.
+void nhui_look_watch_home(QWidget *home);
 
 #endif

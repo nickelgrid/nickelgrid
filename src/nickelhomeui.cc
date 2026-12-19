@@ -697,6 +697,7 @@ void _nhui_homepageview_hook(HomePageView *_this, QWidget *parent) {
     t.start();
     const NHUIConfig c = nhui_load_config();
     nhui_look_install();
+    nhui_look_watch_home(_this);
     NHUIHome::attach(_this, c.layoutStyle, c.layoutFile);
     const qint64 layoutMs = t.elapsed();
     nhui_add_wallpaper(_this, c);
