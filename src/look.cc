@@ -1,0 +1,321 @@
+// Accent colour, widget text size and status bar icons. See look.h.
+
+#include <QAnyStringView>
+#include <QApplication>
+#include <QEvent>
+#include <QHash>
+#include <QImage>
+#include <QLabel>
+#include <QPixmap>
+#include <QPointer>
+#include <QRegularExpression>
+#include <QSizePolicy>
+#include <QTimer>
+#include <QVariant>
+#include <QWidget>
+
+#include <NickelHook.h>
+
+#include "layouts.h"
+#include "look.h"
+#include "safety.h"
+
+const NHUIAccent nhui_accents[] = {
+    { "red",    "Kobo red", "#bf0000" },
+    { "black",  "Black",    "#000000" },
+    { "blue",   "Blue",     "#1f5fbf" },
+    { "teal",   "Teal",     "#00796b" },
+    { "green",  "Green",    "#2e7d32" },
+    { "purple", "Purple",   "#6a3d9a" },
+    { "pink",   "Pink",     "#c2185b" },
+    { "orange", "Orange",   "#d9620b" },
+};
+const int nhui_accent_count = int(sizeof(nhui_accents) / sizeof(nhui_accents[0]));
+
+const NHUIStatusItem nhui_status_items[] = {
+    { "clock",     "Clock",      "timeLabel" },
+    { "light",     "Light",      "lightIcon" },
+    { "wifi",      "Wi-Fi",      "wifiIcon" },
+    { "bluetooth", "Bluetooth",  "bluetoothIcon" },
+    { "battery",   "Battery",    "batteryIcon" },
+    { "sync",      "Sync",       "syncIcon" },
+    { "search",    "Search",     "searchIcon" },
+};
+const int nhui_status_item_count = int(sizeof(nhui_status_items) / sizeof(nhui_status_items[0]));
+
+static const QLatin1String NHUI_NICKEL_RED("#bf0000");
+
+// --- settings
+
+namespace {
+struct Look {
+    bool loaded = false;
+    QString accentName = QStringLiteral("red");
+    QColor accent = QColor(0xbf, 0x00, 0x00);
+    int textPct = 100;
+    QStringList hidden;          // nhui_status_items names
+    QStringList hiddenWidgets;   // their widget object names
+};
+Look &look() { static Look l; return l; }
+
+void load() {
+    Look &l = look();
+    l.loaded = true;
+
+    QString a = nhui_config_get(QStringLiteral("look"), QStringLiteral("accent")).trimmed().toLower();
+    l.accentName = QStringLiteral("red");
+    l.accent = QColor(0xbf, 0x00, 0x00);
+    for (int i = 0; i < nhui_accent_count; i++) {
+        if (a == QLatin1String(nhui_accents[i].name)) {
+            l.accentName = a;
+            l.accent = QColor(QLatin1String(nhui_accents[i].hex));
+        }
+    }
+    if (a.startsWith(QLatin1Char('#')) && QColor::isValidColorName(a)) {
+        l.accentName = a;
+        l.accent = QColor(a);
+    } else if (!a.isEmpty() && l.accentName != a) {
+        nh_log("look: unknown accent '%s', using red", qPrintable(a));
+    }
+
+    bool ok = false;
+    const int t = nhui_config_get(QStringLiteral("look"), QStringLiteral("text_size")).toInt(&ok);
+    l.textPct = ok ? qBound(100, t, 150) : 100;
+
+    l.hidden.clear();
+    l.hiddenWidgets.clear();
+    const QStringList want = nhui_config_get(QStringLiteral("statusbar"), QStringLiteral("hide"))
+                                 .toLower().split(QLatin1Char(','), Qt::SkipEmptyParts);
+    for (QString n : want) {
+        n = n.trimmed();
+        for (int i = 0; i < nhui_status_item_count; i++) {
+            if (n == QLatin1String(nhui_status_items[i].name)) {
+                l.hidden << n;
+                l.hiddenWidgets << QLatin1String(nhui_status_items[i].widget);
+            }
+        }
+    }
+}
+
+const Look &cur() {
+    if (!look().loaded) load();
+    return look();
+}
+
+bool isDefaultAccent() { return cur().accent == QColor(0xbf, 0x00, 0x00); }
+
+QString accented(const QString &qss) {
+    static const QRegularExpression red(QStringLiteral("#bf0000\\b"), QRegularExpression::CaseInsensitiveOption);
+    QString out = qss;
+    out.replace(red, cur().accent.name());
+    return out;
+}
+} // namespace
+
+QColor nhui_accent() { return cur().accent; }
+QString nhui_accent_name() { return cur().accentName; }
+int nhui_text_pct() { return cur().textPct; }
+QStringList nhui_status_hidden() { return cur().hidden; }
+
+// --- hooks (registered in nickelhomeui.cc)
+
+void (*NHUI_QWidget_setStyleSheet)(QWidget *, const QString &);
+void (*NHUI_QApplication_setStyleSheet)(QApplication *, const QString &);
+QColor (*NHUI_QColor_fromString)(QAnyStringView);
+
+static const char NHUI_QSS_PROP[] = "_nhuiQss"; // Nickel's own sheet, before the accent
+static QString nhui_app_qss;
+static bool nhui_app_qss_set = false;
+
+extern "C" __attribute__((visibility("default")))
+void _nhui_qwidget_setstylesheet(QWidget *w, const QString &qss) {
+    if (nhui_off)
+        return NHUI_QWidget_setStyleSheet(w, qss);
+    if (qss.contains(NHUI_NICKEL_RED, Qt::CaseInsensitive)) {
+        // Keep Nickel's version, so a later accent change can start from it.
+        w->setProperty(NHUI_QSS_PROP, qss);
+        NHUI_QWidget_setStyleSheet(w, isDefaultAccent() ? qss : accented(qss));
+        return;
+    }
+    if (w->property(NHUI_QSS_PROP).isValid())
+        w->setProperty(NHUI_QSS_PROP, QVariant());
+    NHUI_QWidget_setStyleSheet(w, qss);
+}
+
+extern "C" __attribute__((visibility("default")))
+void _nhui_qapplication_setstylesheet(QApplication *app, const QString &qss) {
+    if (nhui_off)
+        return NHUI_QApplication_setStyleSheet(app, qss);
+    nhui_app_qss = qss;
+    nhui_app_qss_set = true;
+    NHUI_QApplication_setStyleSheet(app, isDefaultAccent() ? qss : accented(qss));
+}
+
+extern "C" __attribute__((visibility("default")))
+QColor _nhui_qcolor_fromstring(QAnyStringView name) {
+    if (nhui_off)
+        return NHUI_QColor_fromString(name);
+    if (name.size() == 7 && QAnyStringView::compare(name, NHUI_NICKEL_RED, Qt::CaseInsensitive) == 0)
+        return cur().accent;
+    return NHUI_QColor_fromString(name);
+}
+
+// Icons: Nickel's active tab icons are red pictures. Small pictures with
+// red in them get the red turned into the accent; covers and other large
+// pictures are left alone.
+void (*NHUI_QLabel_setPixmap)(QLabel *, const QPixmap &);
+static const char NHUI_PIX_PROP[] = "_nhuiPix"; // Nickel's own picture, before the accent
+
+static bool nhui_is_icon(const QPixmap &pm) {
+    return !pm.isNull() && pm.width() <= 160 && pm.height() <= 160;
+}
+
+// The picture with its red turned into the accent, or a null pixmap when it
+// has no red.
+static QPixmap nhui_recolour(const QPixmap &pm) {
+    static QHash<qint64, QPixmap> cache;
+    static QRgb cachedFor = 0;
+    const QColor a = cur().accent;
+    if (cachedFor != a.rgb()) { cache.clear(); cachedFor = a.rgb(); }
+    auto it = cache.constFind(pm.cacheKey());
+    if (it != cache.constEnd()) return *it;
+
+    QImage img = pm.toImage().convertToFormat(QImage::Format_ARGB32);
+    bool any = false;
+    for (int y = 0; y < img.height(); y++) {
+        QRgb *line = reinterpret_cast<QRgb*>(img.scanLine(y));
+        for (int x = 0; x < img.width(); x++) {
+            const QRgb c = line[x];
+            const int al = qAlpha(c);
+            if (al == 0) continue;
+            // Un-premultiply is not needed: ARGB32 is straight alpha.
+            const int r = qRed(c), g = qGreen(c), b = qBlue(c), mx = qMax(g, b);
+            if (r - mx < 40) continue;
+            any = true;
+            // How much of Nickel's red is in the pixel, over grey of mx.
+            const qreal t = qBound(0.0, (r - mx) / 191.0, 1.0);
+            const int nr = qRound(a.red() * t + mx * (1 - t));
+            const int ng = qRound(a.green() * t + mx * (1 - t));
+            const int nb = qRound(a.blue() * t + mx * (1 - t));
+            line[x] = qRgba(nr, ng, nb, al);
+        }
+    }
+    QPixmap out;
+    if (any) {
+        out = QPixmap::fromImage(img);
+        out.setDevicePixelRatio(pm.devicePixelRatio());
+    }
+    cache.insert(pm.cacheKey(), out);
+    return out;
+}
+
+extern "C" __attribute__((visibility("default")))
+void _nhui_qlabel_setpixmap(QLabel *l, const QPixmap &pm) {
+    if (nhui_off)
+        return NHUI_QLabel_setPixmap(l, pm);
+    if (!isDefaultAccent() && nhui_is_icon(pm)) {
+        const QPixmap re = nhui_recolour(pm);
+        if (!re.isNull()) {
+            l->setProperty(NHUI_PIX_PROP, pm);
+            NHUI_QLabel_setPixmap(l, re);
+            return;
+        }
+    }
+    if (l->property(NHUI_PIX_PROP).isValid())
+        l->setProperty(NHUI_PIX_PROP, QVariant());
+    NHUI_QLabel_setPixmap(l, pm);
+}
+
+// --- status bar
+
+// Hides the chosen status bar parts whenever Nickel shows them. The clock
+// keeps its space, so the icons stay on the right.
+namespace {
+bool isStatusPart(QWidget *w) {
+    const QWidget *p = w->parentWidget();
+    if (!p) return false;
+    return p->objectName() == QLatin1String("iconContainer") || p->objectName() == QLatin1String("statusbarContainer");
+}
+
+void hidePart(QWidget *w) {
+    if (w->objectName() == QLatin1String("timeLabel")) {
+        QSizePolicy sp = w->sizePolicy();
+        if (!sp.retainSizeWhenHidden()) {
+            sp.setRetainSizeWhenHidden(true);
+            w->setSizePolicy(sp);
+        }
+    }
+    w->setProperty("_nhuiHid", true);
+    w->hide();
+}
+
+class StatusFilter : public QObject {
+public:
+    using QObject::QObject;
+protected:
+    bool eventFilter(QObject *obj, QEvent *ev) override {
+        if (ev->type() == QEvent::Show && obj->isWidgetType()) {
+            QWidget *w = static_cast<QWidget*>(obj);
+            const QStringList &names = cur().hiddenWidgets;
+            if (!names.isEmpty() && names.contains(w->objectName()) && isStatusPart(w)) {
+                QPointer<QWidget> p = w;
+                QTimer::singleShot(0, this, [p] {
+                    if (p && cur().hiddenWidgets.contains(p->objectName())) hidePart(p);
+                });
+            }
+        }
+        return false;
+    }
+};
+} // namespace
+
+void nhui_look_install() {
+    static bool installed = false;
+    if (installed || !qApp) return;
+    installed = true;
+    qApp->installEventFilter(new StatusFilter(qApp));
+    nhui_look_reload();
+}
+
+void nhui_look_reload() {
+    load();
+    const Look &l = cur();
+    nh_log("look: accent %s, text %d%%, hidden status parts '%s'", qPrintable(l.accent.name()), l.textPct,
+           qPrintable(l.hidden.join(QLatin1Char(','))));
+
+    if (nhui_app_qss_set && NHUI_QApplication_setStyleSheet && qApp)
+        NHUI_QApplication_setStyleSheet(qobject_cast<QApplication*>(qApp),
+                                        isDefaultAccent() ? nhui_app_qss : accented(nhui_app_qss));
+
+    int restyled = 0;
+    for (QWidget *w : QApplication::allWidgets()) {
+        const QVariant orig = w->property(NHUI_QSS_PROP);
+        if (orig.isValid() && NHUI_QWidget_setStyleSheet) {
+            const QString q = orig.toString();
+            NHUI_QWidget_setStyleSheet(w, isDefaultAccent() ? q : accented(q));
+            restyled++;
+        }
+        if (NHUI_QLabel_setPixmap) {
+            if (QLabel *lab = qobject_cast<QLabel*>(w)) {
+                const QVariant o = lab->property(NHUI_PIX_PROP);
+                if (o.isValid()) {
+                    // Picked earlier with another accent: start from Nickel's.
+                    const QPixmap pm = o.value<QPixmap>();
+                    lab->setProperty(NHUI_PIX_PROP, QVariant());
+                    _nhui_qlabel_setpixmap(lab, pm);
+                } else if (!isDefaultAccent() && lab->pixmap().width() <= 160 && !lab->pixmap().isNull()) {
+                    const QPixmap pm = lab->pixmap();
+                    _nhui_qlabel_setpixmap(lab, pm);
+                }
+            }
+        }
+        if (!isStatusPart(w)) continue;
+        if (l.hiddenWidgets.contains(w->objectName())) {
+            if (w->isVisible()) hidePart(w);
+        } else if (w->property("_nhuiHid").toBool()) {
+            w->setProperty("_nhuiHid", QVariant());
+            w->show();
+        }
+    }
+    nh_log("look: restyled %d widgets", restyled);
+}

@@ -1,0 +1,18 @@
+# Build output (build.sh, Makefile)
+*.o
+*.d
+*.so
+*.moc
+NickelHook/nhplugin.json
+dist/
+
+# Emulator snapshots, galleries and logs
+emu/logs/
+__pycache__/
+
+# Firmware and toolchain downloads (large, not ours to redistribute)
+*.zip
+aqtinstall.log
+
+# Local Claude Code settings
+.claude/settings.local.json

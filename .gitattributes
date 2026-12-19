@@ -1,0 +1,5 @@
+# Everything is built and run in WSL/on the Kobo: keep LF line endings.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary

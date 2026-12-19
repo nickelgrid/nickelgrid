@@ -1,0 +1,164 @@
+#ifndef NHUI_WIDGETS_H
+#define NHUI_WIDGETS_H
+
+// The mod's own Home widgets. Each one draws itself to whatever rectangle the
+// grid gives it, so any widget can be placed at any size, in any look.
+
+#include <QColor>
+#include <QDate>
+#include <QDateTime>
+#include <QJsonObject>
+#include <QList>
+#include <QMap>
+#include <QSqlDatabase>
+#include <QString>
+#include <QWidget>
+
+struct NHUIBook {
+    QString id, title, author, imageId;
+    int     status = 0; // 0 unread, 1 reading, 2 finished
+    int     percent = 0;
+    int     words = 0; // the book's length; 0 when unknown (books() fills it)
+};
+
+// The ways a widget type can be drawn ("variant" in home.json), the default
+// first, with a short label for the editor. Empty for types with only one.
+struct NHUIVariant { const char *value, *label; };
+QList<NHUIVariant> nhui_variants(const QString &type);
+
+struct NHUIReading {
+    bool     ok = false;
+    bool     hasCurrent = false;
+    NHUIBook current;
+    int      secondsLeft = 0;
+    int      chapterSecondsLeft = 0;
+    int      currentSpent = 0; // seconds spent in the current book
+    int      finished = 0, inProgress = 0, library = 0;
+    qint64   secondsRead = 0;
+};
+
+struct NHUIHighlight {
+    QString  text;
+    NHUIBook book;
+};
+
+struct NHUISeriesNext {
+    QString  series, number; // number as Nickel stores it ("3", "2.5")
+    NHUIBook book;
+};
+
+// Where the current book is, by its table of contents.
+struct NHUIChapter {
+    NHUIBook book;
+    QString  title;           // the chapter's name in the contents, if any
+    int      index = 0;       // 1-based
+    int      count = 0;
+    int      percent = 0;     // through this chapter
+    int      secondsLeft = 0; // Nickel's estimate for the chapter
+    QList<qreal> starts;      // where each chapter starts, 0..100 of the book
+};
+
+// A book picked for you, with the date that explains why.
+struct NHUIPick {
+    NHUIBook  book;
+    QDateTime when; // when it arrived (unread) or was last opened
+};
+
+struct NHUICollection {
+    QString name;
+    int     count = 0;
+    QList<NHUIBook> books; // the first few, for covers
+};
+
+struct NHUIWord {
+    QString   text;
+    QDateTime when;
+    NHUIBook  book; // id empty when the book is gone
+};
+
+struct NHUIAuthor {
+    QString name;
+    int     total = 0, finished = 0, reading = 0;
+};
+
+// One short-lived, read-only session on Nickel's database, shared by every
+// widget during a refresh. Nickel owns the database, and nothing on
+// /mnt/onboard may stay open (USB mass storage), so it closes on destruction.
+class NHUIData {
+public:
+    NHUIData();
+    ~NHUIData();
+    NHUIData(const NHUIData&) = delete;
+    NHUIData &operator=(const NHUIData&) = delete;
+
+    bool isOpen() const { return open; }
+    const NHUIReading &reading();
+    // source: recent, reading, new, unread, finished, year (finished this
+    // year), forgotten (in progress, untouched for a month), collection or
+    // author; arg is the collection or author name.
+    QList<NHUIBook> books(const QString &source, const QString &arg, int limit);
+    // The current book's chapter.
+    bool chapter(NHUIChapter &out);
+    // One book from source (unread, forgotten or unfinished); pick is daily,
+    // random or oldest.
+    bool pickBook(const QString &source, const QString &pick, NHUIPick &out);
+    QList<NHUICollection> collections(int limit, int coversEach);
+    // A word you looked up; pick is daily, random or latest.
+    bool word(const QString &pick, NHUIWord &out);
+    // name: an author, "current" (the current book's) or "top" (most books).
+    bool author(const QString &name, NHUIAuthor &out);
+    int  finishedSince(const QDate &from);
+    // pick: daily (one per day), random, or latest.
+    bool highlight(const QString &pick, int maxLength, NHUIHighlight &out);
+    // The next unfinished book after the most recently read one in a series.
+    bool seriesNext(NHUISeriesNext &out);
+    // Seconds read per day, kept by the mod itself (see recordHistory).
+    const QMap<QDate, int> &history();
+    // Credits growth in Nickel's total reading time since the last call to today.
+    void recordHistory();
+
+private:
+    QSqlDatabase db;
+    bool open = false;
+    bool haveReading = false, haveHistory = false;
+    NHUIReading r;
+    QMap<QDate, int> days;
+};
+
+// How a widget is framed. Every widget accepts "style" (bare, card, inverted,
+// outline, paper, badge), "radius" and "border"; each type has its own default.
+struct NHUILook {
+    enum Kind { Bare, Card, Inverted, Outline, Paper, Badge } kind = Card;
+    int radius = 14;
+    int border = 2;
+
+    QColor fg() const { return kind == Inverted ? Qt::white : Qt::black; }
+    QColor bg() const; // the fill, or transparent
+    bool   framed() const { return kind != Bare; }
+    NHUILook inverted() const;
+};
+
+class NHUIWidget : public QWidget {
+public:
+    explicit NHUIWidget(QWidget *parent) : QWidget(parent) {}
+    // Called each time Home is shown (at most every few seconds).
+    virtual void refresh(NHUIData &) {}
+    void setLook(const NHUILook &l) { look = l; update(); }
+    // How the widget draws itself ("variant" in home.json); empty for its usual look.
+    void setVariant(const QString &v) { variant = v; update(); }
+
+protected:
+    // Draws the frame for look into r and returns the area inside it,
+    // inset by pad when framed.
+    // Draws the frame and returns the content box. Framed widgets all get the
+    // same inset (tighter in small boxes); exact keeps pad as given.
+    static QRect paintFrame(class QPainter &p, const QRect &r, const NHUILook &look, int pad, bool exact = false);
+    NHUILook look;
+    QString variant;
+};
+
+// Creates a widget of the given type, configured from its home.json entry.
+// Returns null for an unknown type.
+NHUIWidget *nhui_create_widget(const QString &type, const QJsonObject &options, QWidget *parent);
+
+#endif

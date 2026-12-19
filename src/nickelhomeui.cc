@@ -1,0 +1,679 @@
+// NickelHomeUI: home-screen customization for Kobo Nickel (Qt 6 firmware).
+//
+// Hooks the HomePageView constructor and, for each home view:
+//  - adds a wallpaper layer at the bottom of its child stack, so Nickel's own
+//    widgets draw on top of it (milestone 2);
+//  - optionally dumps its widget tree to the syslog and to home-tree.txt
+//    (milestone 1, `dump_tree=true`).
+//
+// Settings come from /mnt/onboard/.adds/nickelhomeui/config (INI format):
+//
+//   [wallpaper]
+//   file=wallpaper.png     ; relative to .adds/nickelhomeui, or absolute
+//   mode=fill              ; fill (crop to cover), fit, stretch, center or tile
+//   opacity=100            ; 0-100; lower values fade the image towards white
+//   statusbar=true         ; let the wallpaper show through the status bar
+//   tabbar=false           ; also continue it under the bottom tab bar
+//   [layout]
+//   style=classic          ; classic (Nickel's), clock, focus, shelf or custom (see layouts.cc)
+//   file=home.json         ; the grid for style=custom, relative to .adds/nickelhomeui
+//   [debug]
+//   dump_tree=false
+//   rescan_books=false     ; import books copied in without USB (emulator)
+//
+// With no config, a file named wallpaper.png or wallpaper.jpg in that folder
+// is used with the defaults above. Changes apply the next time Nickel builds
+// the home view, which means after a reboot.
+//
+// Keep to Qt and libc here: NickelHook advises against C++ standard library
+// features, whose ABI is not guaranteed to match the firmware's libstdc++.
+
+#include <QDir>
+#include <QEvent>
+#include <QFile>
+#include <QImage>
+#include <QImageReader>
+#include <QLayout>
+#include <QMargins>
+#include <QList>
+#include <QVariant>
+#include <QObject>
+#include <QPainter>
+#include <QPixmap>
+#include <QPointer>
+#include <QRect>
+#include <QSettings>
+#include <QString>
+#include <QTimer>
+#include <QWidget>
+
+#include <NickelHook.h>
+
+#include "actions.h"
+#include "books.h"
+#include "look.h"
+#include "layouts.h"
+#include "safety.h"
+
+#define NHUI_DIR "/mnt/onboard/.adds/nickelhomeui"
+
+// HomePageView is a private Nickel class; we only ever treat it as a QWidget.
+typedef QWidget HomePageView;
+static void (*HomePageView_HomePageView)(HomePageView *_this, QWidget *parent);
+
+static struct nh_info NickelHomeUI = {
+    .name           = "NickelHomeUI",
+    .desc           = "Home-screen customization for Nickel (Qt 6).",
+    .uninstall_flag = NHUI_DIR "/uninstall-now",
+    .failsafe_delay = 3,
+};
+
+class QApplication;
+class QAnyStringView;
+extern void (*NHUI_QWidget_setStyleSheet)(QWidget *, const QString &);
+class QDialog;
+class QLineEdit;
+extern QDialog   *(*NHUI_CfmFactory_showTextEditDialog)(const QString &);
+extern void       (*NHUI_TextEditField_ctor)(void *self, QDialog *dlg, int keyboardScript);
+extern QLineEdit *(*NHUI_TextEditField_textEdit)(void *self);
+extern void       (*NHUI_Cfm_setTitle)(QDialog *self, const QString &);
+extern void       (*NHUI_Cfm_setAcceptButtonText)(QDialog *self, const QString &);
+extern void       (*NHUI_Cfm_setRejectButtonText)(QDialog *self, const QString &);
+extern void       (*NHUI_TextEditField_onLoadKeyboard)(void *self, int keyboardScript);
+extern void (*NHUI_QApplication_setStyleSheet)(QApplication *, const QString &);
+extern QColor (*NHUI_QColor_fromString)(QAnyStringView);
+class QLabel;
+class QPixmap;
+extern void (*NHUI_QLabel_setPixmap)(QLabel *, const QPixmap &);
+
+static struct nh_hook NickelHomeUIHook[] = {
+    {
+        .sym      = "_ZN12HomePageViewC1EP7QWidget",
+        .sym_new  = "_nhui_homepageview_hook",
+        .lib      = "libnickel.so.1.0.0",
+        .out      = nh_symoutptr(HomePageView_HomePageView),
+        .desc     = "home page view construction",
+        .optional = false,
+    }, // libnickel 6.1.286258 * _ZN12HomePageViewC1EP7QWidget
+    // The accent colour (look.cc): Nickel's red in its style sheets and colours.
+    {
+        .sym      = "_ZN7QWidget13setStyleSheetERK7QString",
+        .sym_new  = "_nhui_qwidget_setstylesheet",
+        .lib      = "libnickel.so.1.0.0",
+        .out      = nh_symoutptr(NHUI_QWidget_setStyleSheet),
+        .desc     = "accent colour (widget style sheets)",
+        .optional = true,
+    }, // libnickel 6.1.286258 * _ZN7QWidget13setStyleSheetERK7QString
+    {
+        .sym      = "_ZN12QApplication13setStyleSheetERK7QString",
+        .sym_new  = "_nhui_qapplication_setstylesheet",
+        .lib      = "libnickel.so.1.0.0",
+        .out      = nh_symoutptr(NHUI_QApplication_setStyleSheet),
+        .desc     = "accent colour (application style sheet)",
+        .optional = true,
+    }, // libnickel 6.1.286258 * _ZN12QApplication13setStyleSheetERK7QString
+    {
+        .sym      = "_ZN6QColor10fromStringE14QAnyStringView",
+        .sym_new  = "_nhui_qcolor_fromstring",
+        .lib      = "libnickel.so.1.0.0",
+        .out      = nh_symoutptr(NHUI_QColor_fromString),
+        .desc     = "accent colour (named colours)",
+        .optional = true,
+    }, // libnickel 6.1.286258 * _ZN6QColor10fromStringE14QAnyStringView
+    {
+        .sym      = "_ZN6QLabel9setPixmapERK7QPixmap",
+        .sym_new  = "_nhui_qlabel_setpixmap",
+        .lib      = "libnickel.so.1.0.0",
+        .out      = nh_symoutptr(NHUI_QLabel_setPixmap),
+        .desc     = "accent colour (icons)",
+        .optional = true,
+    }, // libnickel 6.1.286258 * _ZN6QLabel9setPixmapERK7QPixmap
+    {0},
+};
+
+static void *(*PlugWorkflowManager_sharedInstance)();
+static void (*PlugWorkflowManager_sync)(void *_this);
+
+static struct nh_dlsym NickelHomeUIDlsym[] = {
+    {
+        .name     = "_ZN19PlugWorkflowManager14sharedInstanceEv",
+        .out      = nh_symoutptr(PlugWorkflowManager_sharedInstance),
+        .desc     = "book rescan (debug/rescan_books)",
+        .optional = true,
+    }, // libnickel 6.1.286258 * _ZN19PlugWorkflowManager14sharedInstanceEv
+    {
+        .name     = "_ZN19PlugWorkflowManager4syncEv",
+        .out      = nh_symoutptr(PlugWorkflowManager_sync),
+        .desc     = "book rescan (debug/rescan_books)",
+        .optional = true,
+    }, // libnickel 6.1.286258 * _ZN19PlugWorkflowManager4syncEv
+#define NHUI_BOOK_SYM(sym, ptr) { .name = sym, .out = nh_symoutptr(ptr), .desc = "open books from shelf tiles", .optional = true }
+    NHUI_BOOK_SYM("_ZN6Device16getCurrentDeviceEv", NHUI_Device_getCurrentDevice),                  // libnickel 6.1.286258
+    NHUI_BOOK_SYM("_ZNK6Device9getDbNameEv", NHUI_Device_getDbName),                                // libnickel 6.1.286258
+    NHUI_BOOK_SYM("_ZN13VolumeManager7getByIdERK7QStringS2_", NHUI_VolumeManager_getById),          // libnickel 6.1.286258
+    NHUI_BOOK_SYM("_ZNK6Volume7isValidEv", NHUI_Volume_isValid),                                    // libnickel 6.1.286258
+    NHUI_BOOK_SYM("_ZN6VolumeD1Ev", NHUI_Volume_dtor),                                              // libnickel 6.1.286258
+    NHUI_BOOK_SYM("_ZN19ReadBookActionProxyC1EP7QObjectRK6Volume", NHUI_ReadBookActionProxy_ctor),  // libnickel 6.1.286258
+    NHUI_BOOK_SYM("_ZN19ReadBookActionProxy10onSelectedEv", NHUI_ReadBookActionProxy_onSelected),   // libnickel 6.1.286258
+    NHUI_BOOK_SYM("_ZN22ThisBookMenuControllerC1EP7QWidgetRK6VolumeRK3Tabb", NHUI_ThisBookMenu_ctor), // libnickel 6.1.286258
+    NHUI_BOOK_SYM("_ZN3TabC1Ev", NHUI_Tab_ctor),                                                    // libnickel 6.1.286258
+    NHUI_BOOK_SYM("_ZN18AbstractController12forceCleanupEv", NHUI_AbstractController_forceCleanup),  // libnickel 6.1.286258
+#undef NHUI_BOOK_SYM
+#define NHUI_ACTION_SYM(sym, ptr) { .name = sym, .out = nh_symoutptr(ptr), .desc = "quick action buttons", .optional = true }
+    NHUI_ACTION_SYM("_ZN13N3SyncManager14sharedInstanceEv", NHUI_N3SyncManager_sharedInstance),                     // libnickel 6.1.286258
+    NHUI_ACTION_SYM("_ZN13N3SyncManager4syncEv", NHUI_N3SyncManager_sync),                                          // libnickel 6.1.286258
+    NHUI_ACTION_SYM("_ZN22N3PowerWorkflowManager14sharedInstanceEv", NHUI_N3PowerWorkflowManager_sharedInstance),   // libnickel 6.1.286258
+    NHUI_ACTION_SYM("_ZN22N3PowerWorkflowManager13showSleepViewEv", NHUI_N3PowerWorkflowManager_showSleepView),     // libnickel 6.1.286258
+    NHUI_ACTION_SYM("_ZN23WirelessWorkflowManager14sharedInstanceEv", NHUI_WirelessWorkflowManager_sharedInstance), // libnickel 6.1.286258
+    NHUI_ACTION_SYM("_ZN23WirelessWorkflowManager14isAirplaneModeEv", NHUI_WirelessWorkflowManager_isAirplaneMode), // libnickel 6.1.286258
+    NHUI_ACTION_SYM("_ZN23WirelessWorkflowManager15setAirplaneModeEb", NHUI_WirelessWorkflowManager_setAirplaneMode), // libnickel 6.1.286258
+#undef NHUI_ACTION_SYM
+#define NHUI_TEXT_SYM(sym, ptr) { .name = sym, .out = nh_symoutptr(ptr), .desc = "Nickel's keyboard in the editor", .optional = true }
+    NHUI_TEXT_SYM("_ZN25ConfirmationDialogFactory18showTextEditDialogERK7QString", NHUI_CfmFactory_showTextEditDialog),   // libnickel 6.1.286258
+    NHUI_TEXT_SYM("_ZN27N3ConfirmationTextEditFieldC1EP18ConfirmationDialog14KeyboardScript", NHUI_TextEditField_ctor), // libnickel 6.1.286258
+    NHUI_TEXT_SYM("_ZNK27N3ConfirmationTextEditField8textEditEv", NHUI_TextEditField_textEdit),                         // libnickel 6.1.286258
+    NHUI_TEXT_SYM("_ZN18ConfirmationDialog8setTitleERK7QString", NHUI_Cfm_setTitle),                                     // libnickel 6.1.286258
+    NHUI_TEXT_SYM("_ZN18ConfirmationDialog19setAcceptButtonTextERK7QString", NHUI_Cfm_setAcceptButtonText),               // libnickel 6.1.286258
+    NHUI_TEXT_SYM("_ZN18ConfirmationDialog19setRejectButtonTextERK7QString", NHUI_Cfm_setRejectButtonText),               // libnickel 6.1.286258
+    NHUI_TEXT_SYM("_ZN27N3ConfirmationTextEditField14onLoadKeyboardE14KeyboardScript", NHUI_TextEditField_onLoadKeyboard),  // libnickel 6.1.286258
+#undef NHUI_TEXT_SYM
+    {0},
+};
+
+static int nhui_init() {
+    nhui_safety_init();
+    return 0; // never fail: off still keeps the hooks, passing through
+}
+
+NickelHook(
+    .init  = nhui_init,
+    .info  = &NickelHomeUI,
+    .hook  = NickelHomeUIHook,
+    .dlsym = NickelHomeUIDlsym,
+)
+
+// --- config
+
+// Reads the config file through nhui_config_get, with QSettings' value() shape.
+struct NHUIIni {
+    QVariant value(const QString &path, const QVariant &def = QVariant()) const {
+        const int slash = path.indexOf(QLatin1Char('/'));
+        const QString v = nhui_config_get(path.left(slash), path.mid(slash + 1));
+        return v.isNull() ? def : QVariant(v);
+    }
+};
+
+enum NHUIMode { NHUI_FILL, NHUI_FIT, NHUI_STRETCH, NHUI_CENTER, NHUI_TILE };
+
+struct NHUIConfig {
+    QString  wallpaper; // absolute path, empty for none
+    NHUIMode mode     = NHUI_FILL;
+    int      opacity  = 100;
+    bool     statusBar = true; // let the wallpaper show through the status bar
+    bool     tabBar    = false; // continue the wallpaper under the bottom tab bar
+    bool     dumpTree = false;
+    bool     rescanBooks = false; // debug: ask Nickel to import new books once
+    QString  layoutStyle = QStringLiteral("classic");
+    QString  layoutFile = QStringLiteral(NHUI_DIR "/home.json"); // for layoutStyle "custom"
+};
+
+static bool nhui_bool(const QVariant &v, bool def) {
+    const QString s = v.toString().trimmed().toLower();
+    if (s == QLatin1String("true") || s == QLatin1String("1")) return true;
+    if (s == QLatin1String("false") || s == QLatin1String("0")) return false;
+    return def;
+}
+
+static NHUIConfig nhui_load_config() {
+    NHUIConfig c;
+    const QString dir = QString::fromLatin1(NHUI_DIR);
+    QString file;
+
+    if (QFile::exists(dir + QLatin1String("/config"))) {
+        const NHUIIni s;
+        file = s.value(QStringLiteral("wallpaper/file")).toString().trimmed();
+
+        const QString mode = s.value(QStringLiteral("wallpaper/mode"), QStringLiteral("fill")).toString().trimmed().toLower();
+        if      (mode == QLatin1String("fit"))     c.mode = NHUI_FIT;
+        else if (mode == QLatin1String("stretch")) c.mode = NHUI_STRETCH;
+        else if (mode == QLatin1String("center"))  c.mode = NHUI_CENTER;
+        else if (mode == QLatin1String("tile"))    c.mode = NHUI_TILE;
+        else if (mode != QLatin1String("fill"))    nh_log("config: unknown wallpaper/mode '%s', using fill", qPrintable(mode));
+
+        bool ok = false;
+        const int op = s.value(QStringLiteral("wallpaper/opacity"), 100).toInt(&ok);
+        c.opacity = ok ? qBound(0, op, 100) : 100;
+
+        c.statusBar = nhui_bool(s.value(QStringLiteral("wallpaper/statusbar")), true);
+        c.tabBar    = nhui_bool(s.value(QStringLiteral("wallpaper/tabbar")), false);
+        c.dumpTree  = nhui_bool(s.value(QStringLiteral("debug/dump_tree")), false);
+        c.rescanBooks = nhui_bool(s.value(QStringLiteral("debug/rescan_books")), false);
+
+        c.layoutStyle = s.value(QStringLiteral("layout/style"), QStringLiteral("classic")).toString().trimmed().toLower();
+        const QString lf = s.value(QStringLiteral("layout/file"), QStringLiteral("home.json")).toString().trimmed();
+        c.layoutFile = QDir::isAbsolutePath(lf) ? lf : dir + QLatin1Char('/') + lf;
+    }
+
+    if (file.isEmpty()) {
+        for (const char *name : {"wallpaper.png", "wallpaper.jpg", "wallpaper.jpeg"}) {
+            if (QFile::exists(dir + QLatin1Char('/') + QLatin1String(name))) {
+                file = QLatin1String(name);
+                break;
+            }
+        }
+    }
+    if (file.toLower() == QLatin1String("none"))
+        file.clear(); // chosen in the editor: no wallpaper
+    else if (!file.isEmpty())
+        c.wallpaper = QDir::isAbsolutePath(file) ? file : dir + QLatin1Char('/') + file;
+    return c;
+}
+
+// --- wallpaper
+
+// Appended to each StatusBarView's own stylesheet while Home is showing.
+// Nickel's 6.1 rule is `#StatusBarView[showIndicators=true]{background-color:#fff}`
+// (ID + property); adding the type selector makes ours more specific.
+static const char nhui_statusbar_qss[] =
+    "\nStatusBarView#StatusBarView,"
+    " StatusBarView#StatusBarView[showIndicators=\"true\"],"
+    " StatusBarView#StatusBarView[showIndicators=\"false\"]"
+    " { background-color: transparent; background-image: none; }\n";
+
+class NHUIWallpaper;
+
+// NHUIWallpaperSlice paints the part of the wallpaper canvas that falls under
+// another widget (the tab bar), from the bottom of that widget's child stack.
+class NHUIWallpaperSlice : public QWidget {
+public:
+    NHUIWallpaperSlice(NHUIWallpaper *owner, QWidget *host);
+    bool eventFilter(QObject *obj, QEvent *ev) override;
+protected:
+    void paintEvent(QPaintEvent*) override;
+private:
+    NHUIWallpaper *owner;
+};
+
+// NHUIWallpaper sits behind every other child of the home view and paints the
+// image. The image is laid out once on a canvas anchored at the main window's
+// top-left, so the home view, the status bar above it and (optionally) the
+// tab bar below it show one continuous picture; each layer blits its slice.
+//
+// HomePageView spans the window from y=0 down to the tab bar; the status bar
+// is a sibling laid over its top edge with an opaque stylesheet background.
+// With statusBar set, that background is made transparent while Home is
+// shown and restored when it is hidden, since every other view shares the
+// status bar. With tabBar set, a slice is added under the tab bar's buttons
+// (which have no background of their own) and shown only while Home is.
+class NHUIWallpaper : public QWidget {
+public:
+    NHUIWallpaper(QWidget *view, const QImage &image, NHUIMode mode, int opacity, bool statusBar, bool tabBar)
+        : QWidget(view), view(view), image(image), mode(mode), opacity(opacity), statusBar(statusBar), tabBar(tabBar) {
+        setObjectName(QStringLiteral("nhuiWallpaper"));
+        setAttribute(Qt::WA_TransparentForMouseEvents); // taps go to Nickel
+        setFocusPolicy(Qt::NoFocus);
+        view->installEventFilter(this);
+        setGeometry(view->rect());
+        lower();
+        show();
+        // Rebuilt by the editor while Home is on screen: act as if shown.
+        if (view->isVisible())
+            QTimer::singleShot(0, this, [this] { if (this->view->isVisible()) onShow(); });
+    }
+
+    ~NHUIWallpaper() override {
+        restoreStatusBars();
+        delete slice; // lives in the tab bar, not in our view
+    }
+
+    // Draw the part of the canvas under `w` into its painter `p`.
+    void paintSlice(QWidget *w, QPainter &p) {
+        QWidget *win = view->window();
+        const QSize size = canvasSize();
+        if (canvas.isNull() || canvas.size() != size)
+            render(size);
+        p.drawPixmap(-w->mapTo(win, QPoint(0, 0)), canvas);
+    }
+
+    bool eventFilter(QObject *obj, QEvent *ev) override {
+        // Nickel adds a second StatusBarView to the main window shortly after
+        // Home first shows. ChildAdded arrives while the child is still being
+        // constructed (its class is not StatusBarView yet), so look on the
+        // next event loop pass.
+        if (obj == mainWindow && ev->type() == QEvent::ChildAdded && statusBar && view->isVisible()) {
+            QTimer::singleShot(0, this, [this] { if (view->isVisible()) clearStatusBars(); });
+            return false;
+        }
+        if (obj != view)
+            return false;
+        switch (ev->type()) {
+        case QEvent::Resize:
+            setGeometry(view->rect());
+            lower();
+            break;
+        case QEvent::Show:
+            onShow();
+            break;
+        case QEvent::Hide:
+            restoreStatusBars();
+            if (slice)
+                slice->hide();
+            break;
+        default:
+            break;
+        }
+        return false; // never swallow Nickel's events
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter p(this);
+        paintSlice(this, p);
+    }
+
+private:
+    void onShow() {
+        if (statusBar) {
+            QWidget *win = view->window();
+            if (win && win != view && win != mainWindow) {
+                if (mainWindow) mainWindow->removeEventFilter(this);
+                mainWindow = win;
+                mainWindow->installEventFilter(this);
+            }
+            clearStatusBars();
+        }
+        if (tabBar)
+            showTabBarSlice();
+    }
+
+    // The canvas covers the window from its top-left: down to the bottom of
+    // the home view, or the whole window when the tab bar shares it.
+    QSize canvasSize() const {
+        QWidget *win = view->window();
+        if (!win || win == view)
+            return view->size();
+        if (tabBar && slice)
+            return win->size();
+        return QSize(win->width(), view->mapTo(win, QPoint(0, view->height())).y());
+    }
+
+    // Put a slice at the bottom of the tab bar (MainNavView, found by class
+    // name) the first time Home shows, and show it again on later visits.
+    void showTabBarSlice() {
+        if (!slice) {
+            QWidget *win = view->window();
+            if (!win || win == view)
+                return;
+            for (QWidget *w : win->findChildren<QWidget*>()) {
+                if (qstrcmp(w->metaObject()->className(), "MainNavView") == 0) {
+                    slice = new NHUIWallpaperSlice(this, w);
+                    break;
+                }
+            }
+            if (!slice) {
+                nh_log("tabbar: MainNavView not found, leaving the tab bar alone");
+                tabBar = false;
+                return;
+            }
+            canvas = QPixmap(); // the canvas grows to the whole window
+            update();
+            nh_log("tabbar: added wallpaper under %p", (void*)slice->parentWidget());
+        }
+        slice->setGeometry(slice->parentWidget()->rect());
+        slice->lower();
+        slice->show();
+    }
+
+    // Make every visible StatusBarView in the window see-through. They are
+    // found by class name, since StatusBarView is private to libnickel.
+    void clearStatusBars() {
+        QWidget *win = view->window();
+        if (!win || win == view)
+            return;
+        for (QWidget *w : win->findChildren<QWidget*>()) {
+            if (qstrcmp(w->metaObject()->className(), "StatusBarView") != 0)
+                continue;
+            bool known = false;
+            for (const NHUIStatusBar &sb : cleared)
+                known = known || sb.widget == w;
+            if (known)
+                continue;
+            const QString orig = w->styleSheet();
+            cleared.append({QPointer<QWidget>(w), orig});
+            w->setStyleSheet(orig + QLatin1String(nhui_statusbar_qss));
+            nh_log("statusbar: cleared %p (%d total)", (void*)w, (int)cleared.size());
+        }
+    }
+
+    // Put back the stylesheets we changed, unless Nickel replaced them since.
+    void restoreStatusBars() {
+        for (const NHUIStatusBar &sb : cleared) {
+            if (!sb.widget)
+                continue;
+            if (sb.widget->styleSheet() == sb.original + QLatin1String(nhui_statusbar_qss))
+                sb.widget->setStyleSheet(sb.original);
+            else
+                nh_log("statusbar: stylesheet changed by Nickel, leaving it");
+        }
+        cleared.clear();
+    }
+
+    // Compose the image onto white at the canvas size, once per size.
+    void render(const QSize &area) {
+        QImage out(area, QImage::Format_RGB32);
+        out.fill(Qt::white);
+        QPainter p(&out);
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        p.setOpacity(opacity / 100.0);
+
+        const QRect all(QPoint(0, 0), area);
+        switch (mode) {
+        case NHUI_TILE:
+            p.drawTiledPixmap(all, QPixmap::fromImage(image));
+            break;
+        case NHUI_STRETCH:
+            p.drawImage(all, image);
+            break;
+        case NHUI_CENTER:
+        case NHUI_FIT:
+        case NHUI_FILL: {
+            QSize s = image.size();
+            if (mode == NHUI_FIT)  s.scale(area, Qt::KeepAspectRatio);
+            if (mode == NHUI_FILL) s.scale(area, Qt::KeepAspectRatioByExpanding);
+            const QRect target((area.width() - s.width()) / 2, (area.height() - s.height()) / 2, s.width(), s.height());
+            p.drawImage(target, image);
+            break;
+        }
+        }
+        p.end();
+        canvas = QPixmap::fromImage(out);
+    }
+
+    QWidget  *view;
+    QImage    image;
+    NHUIMode  mode;
+    int       opacity;
+    bool      statusBar;
+    bool      tabBar;
+    QPointer<QWidget> mainWindow; // main window, watched for new status bars
+    QPointer<NHUIWallpaperSlice> slice; // under the tab bar, when tabBar is set
+    QPixmap   canvas;
+
+    struct NHUIStatusBar {
+        QPointer<QWidget> widget;
+        QString           original;
+    };
+    QList<NHUIStatusBar> cleared;
+};
+
+NHUIWallpaperSlice::NHUIWallpaperSlice(NHUIWallpaper *owner, QWidget *host)
+    : QWidget(host), owner(owner) {
+    setObjectName(QStringLiteral("nhuiWallpaperSlice"));
+    setAttribute(Qt::WA_TransparentForMouseEvents); // taps go to the tab bar
+    setFocusPolicy(Qt::NoFocus);
+    // The tab bar may still be mid-layout when Home first shows; follow it.
+    host->installEventFilter(this);
+}
+
+bool NHUIWallpaperSlice::eventFilter(QObject *obj, QEvent *ev) {
+    if (obj == parentWidget() && ev->type() == QEvent::Resize) {
+        setGeometry(parentWidget()->rect());
+        lower();
+    }
+    return false;
+}
+
+void NHUIWallpaperSlice::paintEvent(QPaintEvent*) {
+    QPainter p(this);
+    owner->paintSlice(this, p);
+}
+
+static void nhui_add_wallpaper(QWidget *view, const NHUIConfig &c) {
+    if (c.wallpaper.isEmpty())
+        return;
+
+    // Read in one go; QImageReader closes the file when it is destroyed.
+    QImage image;
+    {
+        QImageReader reader(c.wallpaper);
+        reader.setAutoTransform(true);
+        image = reader.read();
+        if (image.isNull()) {
+            nh_log("wallpaper: could not read %s: %s", qPrintable(c.wallpaper), qPrintable(reader.errorString()));
+            return;
+        }
+    }
+    // Bound memory use: nothing needs more than a few panel-sized images.
+    if (image.width() > 2 * 1680 || image.height() > 2 * 1680)
+        image = image.scaled(2 * 1680, 2 * 1680, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+
+    new NHUIWallpaper(view, image, c.mode, c.opacity, c.statusBar, c.tabBar);
+    nh_log("wallpaper: %s (%dx%d, mode %d, opacity %d, statusbar %d, tabbar %d)", qPrintable(c.wallpaper),
+           image.width(), image.height(), (int)c.mode, c.opacity, c.statusBar, c.tabBar);
+}
+
+void nhui_reload_wallpaper(QWidget *view) {
+    for (QObject *o : view->children())
+        if (o->objectName() == QLatin1String("nhuiWallpaper"))
+            delete o;
+    nhui_add_wallpaper(view, nhui_load_config());
+}
+
+// --- widget tree dump
+
+static void nhui_dump_widget(QWidget *w, int depth, QString &out) {
+    const QRect g = w->geometry();
+    const QString line = QString::fromLatin1("%1%2 \"%3\" %4x%5+%6+%7%8%9")
+        .arg(QString(depth * 2, QLatin1Char(' ')))
+        .arg(QString::fromLatin1(w->metaObject()->className()))
+        .arg(w->objectName())
+        .arg(g.width()).arg(g.height()).arg(g.x()).arg(g.y())
+        .arg(w->isVisible() ? QString() : QString::fromLatin1(" [hidden]"))
+        .arg(w->styleSheet().isEmpty() ? QString() : QString::fromLatin1(" [qss]"));
+    out += line;
+    if (QLayout *l = w->layout()) {
+        const QMargins m = l->contentsMargins();
+        out += QString::fromLatin1(" {%1 spacing=%2 margins=%3,%4,%5,%6}")
+            .arg(QString::fromLatin1(l->metaObject()->className())).arg(l->spacing())
+            .arg(m.left()).arg(m.top()).arg(m.right()).arg(m.bottom());
+    }
+    out += QLatin1Char('\n');
+
+    for (QObject *child : w->children())
+        if (child->isWidgetType())
+            nhui_dump_widget(static_cast<QWidget*>(child), depth + 1, out);
+}
+
+static void nhui_dump_tree(QWidget *view) {
+    // The view's ancestors first, then the whole window, so siblings such as
+    // the status bar and tab bar show up too.
+    QString out = QString::fromLatin1("# ancestors of HomePageView\n");
+    for (QWidget *w = view->parentWidget(); w; w = w->parentWidget()) {
+        const QRect g = w->geometry();
+        out += QString::fromLatin1("%1 \"%2\" %3x%4+%5+%6\n")
+            .arg(QString::fromLatin1(w->metaObject()->className())).arg(w->objectName())
+            .arg(g.width()).arg(g.height()).arg(g.x()).arg(g.y());
+    }
+    out += QString::fromLatin1("# window\n");
+    nhui_dump_widget(view->window(), 0, out);
+
+    // Each distinct stylesheet once, keyed by class and object name: these
+    // are the rules any restyling has to outrank.
+    out += QString::fromLatin1("\n# stylesheets\n");
+    QList<QString> seen;
+    for (QWidget *w : view->window()->findChildren<QWidget*>()) {
+        if (w->styleSheet().isEmpty())
+            continue;
+        const QString key = QString::fromLatin1(w->metaObject()->className()) + QLatin1Char('#') + w->objectName();
+        if (seen.contains(key))
+            continue;
+        seen.append(key);
+        out += QString::fromLatin1("## %1\n%2\n\n").arg(key, w->styleSheet().trimmed());
+    }
+
+    // Write and close straight away: never hold files open on /mnt/onboard,
+    // which is exported over USB mass storage.
+    if (!QDir().mkpath(QString::fromLatin1(NHUI_DIR))) {
+        nh_log("could not create %s", NHUI_DIR);
+        return;
+    }
+    QFile f(QString::fromLatin1(NHUI_DIR "/home-tree.txt"));
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+        nh_log("could not write home-tree.txt");
+        return;
+    }
+    f.write(out.toUtf8());
+    f.close();
+    nh_log("wrote %s/home-tree.txt", NHUI_DIR);
+}
+
+// Waits for the first Show event, then dumps once the event loop has laid the
+// view out. Owned by the view, so it goes away with it.
+class NHUIShowWatcher : public QObject {
+public:
+    explicit NHUIShowWatcher(QWidget *view) : QObject(view), view(view) {}
+
+    bool eventFilter(QObject *obj, QEvent *ev) override {
+        if (obj == view && ev->type() == QEvent::Show && !dumped) {
+            dumped = true;
+            QPointer<QWidget> v = view;
+            QTimer::singleShot(0, this, [v] {
+                if (v) nhui_dump_tree(v);
+            });
+        }
+        return false; // never swallow Nickel's events
+    }
+
+private:
+    QWidget *view;
+    bool dumped = false;
+};
+
+// --- hook
+
+extern "C" __attribute__((visibility("default")))
+void _nhui_homepageview_hook(HomePageView *_this, QWidget *parent) {
+    HomePageView_HomePageView(_this, parent);
+    if (nhui_off)
+        return; // disabled or in safe mode: Nickel's own Home
+    nh_log("HomePageView constructed (%p)", (void*)_this);
+    nhui_safety_home_shown();
+
+    const NHUIConfig c = nhui_load_config();
+    nhui_look_install();
+    NHUIHome::attach(_this, c.layoutStyle, c.layoutFile);
+    nhui_add_wallpaper(_this, c);
+    if (c.dumpTree)
+        _this->installEventFilter(new NHUIShowWatcher(_this));
+
+    // Debug: import books copied in without a USB session (the emulator has
+    // none). Once per Nickel run, after Home has had time to settle.
+    static bool rescanned = false;
+    if (c.rescanBooks && !rescanned && PlugWorkflowManager_sharedInstance && PlugWorkflowManager_sync) {
+        rescanned = true;
+        QTimer::singleShot(5000, _this, [] {
+            nh_log("debug: rescanning books");
+            PlugWorkflowManager_sync(PlugWorkflowManager_sharedInstance());
+        });
+    }
+}

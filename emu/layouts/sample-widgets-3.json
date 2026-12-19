@@ -1,0 +1,13 @@
+{
+  "columns": 4, "rows": 6, "gap": 24,
+  "widgets": [
+    { "type": "chapter", "x": 0, "y": 0, "w": 2, "h": 2 },
+    { "type": "pace", "x": 2, "y": 0, "w": 2, "h": 1 },
+    { "type": "battery", "x": 2, "y": 1, "w": 1, "h": 1, "path": "/mnt/onboard/.adds/nickelhomeui/fake-battery" },
+    { "type": "word", "x": 3, "y": 1, "w": 1, "h": 1 },
+    { "type": "mosaic", "x": 0, "y": 2, "w": 2, "h": 2, "style": "card" },
+    { "type": "author", "x": 2, "y": 2, "w": 2, "h": 2 },
+    { "type": "actions", "x": 0, "y": 4, "w": 4, "h": 1, "actions": ["books", "sync", "wifi", "sleep"] },
+    { "type": "rediscover", "x": 0, "y": 5, "w": 4, "h": 1 }
+  ]
+}

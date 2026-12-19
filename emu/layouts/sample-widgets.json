@@ -1,0 +1,12 @@
+{
+  "columns": 4, "rows": 6, "gap": 24,
+  "widgets": [
+    { "type": "clock", "x": 0, "y": 0, "w": 2, "h": 1, "align": "left" },
+    { "type": "goal", "x": 2, "y": 0, "w": 2, "h": 1, "goal": 12, "style": "outline" },
+    { "type": "highlight", "x": 0, "y": 1, "w": 4, "h": 2 },
+    { "type": "series", "x": 0, "y": 3, "w": 2, "h": 2 },
+    { "type": "week", "x": 2, "y": 3, "w": 2, "h": 1, "style": "inverted" },
+    { "type": "stats", "x": 2, "y": 4, "w": 2, "h": 1, "metrics": ["streak", "today"], "style": "badge", "dark_last": false },
+    { "type": "stats", "x": 0, "y": 5, "w": 4, "h": 1, "metrics": ["year", "in_progress", "time"], "style": "paper" }
+  ]
+}
