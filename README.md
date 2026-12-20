@@ -7,8 +7,7 @@ screen. It hooks `HomePageView`'s constructor and:
 - optionally dumps the home view's widget tree to the syslog and to
   `.adds/nickelgrid/home-tree.txt` (milestone 1).
 
-Alternate layouts are next. Tested only in the QEMU emulator (`emu/`, firmware
-6.1.286258), not yet on a device.
+Tested on a real Kobo and in the QEMU emulator (`emu/`), firmware 6.1.286258.
 
 ## Configuration
 Everything lives in `KOBOeReader/.adds/nickelgrid/`. The simplest setup is
@@ -365,11 +364,11 @@ libstdc++ than GLIBCXX_3.4.29.
 
 ## Build and test loop
 ```powershell
-wsl -d Ubuntu-24.04 -u root --cd C:\Users\bronya\Documents\nickelgrid -- bash build.sh
-wsl -d Ubuntu-24.04 -u root --cd C:\Users\bronya\Documents\nickelgrid -- bash emu/stop.sh
-wsl -d Ubuntu-24.04 -u root --cd C:\Users\bronya\Documents\nickelgrid -- bash emu/install-mod.sh
-wsl -d Ubuntu-24.04 -u root --cd C:\Users\bronya\Documents\nickelgrid -- bash emu/run-nickel.sh
-wsl -d Ubuntu-24.04 -u root --cd C:\Users\bronya\Documents\nickelgrid -- bash emu/modlog.sh --wait 120
+wsl -d Ubuntu-24.04 -u root --cd . -- bash build.sh
+wsl -d Ubuntu-24.04 -u root --cd . -- bash emu/stop.sh
+wsl -d Ubuntu-24.04 -u root --cd . -- bash emu/install-mod.sh
+wsl -d Ubuntu-24.04 -u root --cd . -- bash emu/run-nickel.sh
+wsl -d Ubuntu-24.04 -u root --cd . -- bash emu/modlog.sh --wait 120
 ```
 Don't boot with `KOBO_SIDELOADED=1`: sideloaded mode has no Home tab.
 

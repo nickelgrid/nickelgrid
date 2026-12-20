@@ -325,15 +325,17 @@ function done(title, steps) {
     const li = document.createElement('li');
     const s = document.createElement('strong');
     s.textContent = strong;
-    li.append(s, document.createTextNode(text));
+    const t = document.createElement('span');
+    t.textContent = text;
+    li.append(s, t);
     list.append(li);
   }
   show('done');
 }
 
 const RESTART = [
-  ['Eject the Kobo safely', ' in your file manager, then unplug it.'],
-  ['Restart the Kobo', ': hold the power button, choose Power off, then turn it on again.'],
+  ['Eject the Kobo', 'Eject its drive in your file manager, then unplug the cable.'],
+  ['Restart it', 'Hold the power button, choose Power off, then turn it back on.'],
 ];
 
 // Runs work() on the working step; shows what failed, and a way back.
@@ -372,11 +374,7 @@ async function install() {
   const root = state.root;
   const update = !!k.installedVersion;
   const start = document.querySelector('input[name="start"]:checked')?.value || 'custom';
-  const wallpaper = $('wallpaper-on').checked ? state.wallpaper : null;
-  if ($('wallpaper-on').checked && !wallpaper) {
-    setError('device-error', 'Choose a picture for the wallpaper, or untick it.');
-    return;
-  }
+  const wallpaper = state.wallpaper;
 
   const ok = await run(update ? 'Updating' : 'Installing', async (step) => {
     step(`Downloading NickelGrid ${m.version}…`);
@@ -407,15 +405,15 @@ async function install() {
   if (!ok) return;
 
   const steps = [
-    ['Eject the Kobo safely', ' in your file manager, then unplug it.'],
-    ['Wait for it to restart', '. The Kobo installs the mod on its own, which takes about a minute.'],
+    ['Eject the Kobo', 'Eject its drive in your file manager, then unplug the cable.'],
+    ['Let it restart', 'The Kobo installs the mod by itself and restarts. It takes about a minute.'],
   ];
   if (k.disabled || k.safeMode)
-    steps.push(['Turn it back on', ' when you are ready: it is still turned off. Connect the Kobo here again and choose Turn on.']);
+    steps.push(['Turn it back on', 'NickelGrid is still turned off. Connect the Kobo here again and choose Turn on when you\u2019re ready.']);
   else if (update)
-    steps.push(['That\u2019s it', '. Your layout and settings are just as you left them.']);
+    steps.push(['That\u2019s it', 'Your layout and settings are just as you left them.']);
   else
-    steps.push(['Tap the cog', ' in the status bar on Home to add widgets, change their style, pick a wallpaper and choose colours.']);
+    steps.push(['Tap the cog on Home', 'It\u2019s in the status bar. From there you can add widgets, style them, and pick a wallpaper and colours.']);
   done(update ? 'Updated' : 'Almost there', steps);
 }
 
@@ -437,8 +435,8 @@ async function toggle() {
   if (!ok) return;
   done(off ? 'Turned on' : 'Turned off', [
     ...RESTART,
-    off ? ['Your Home is back', ', with your layout and settings.']
-        : ["Kobo's own Home is back", '. Connect the Kobo here again and choose Turn on whenever you like.'],
+    off ? ['Your Home is back', 'With your layout and settings, just as you left them.']
+        : ['Kobo\u2019s own Home is back', 'To turn NickelGrid on again, connect the Kobo here and choose Turn on.'],
   ]);
 }
 
@@ -460,8 +458,8 @@ async function remove() {
   if (!ok) return;
   done('Removed at the next restart', [
     ...RESTART,
-    ["Kobo's own Home is back", wipe ? '. The mod and its settings are gone.'
-      : '. Your layout and settings stay in .adds/nickelgrid, ready if you install it again.'],
+    ['Kobo\u2019s own Home is back', wipe ? 'The mod and its settings are gone.'
+      : 'Your layout and settings stay in .adds/nickelgrid, in case you install it again.'],
   ]);
 }
 
@@ -538,7 +536,6 @@ function wire() {
   $('remove').addEventListener('click', remove);
   $('back').addEventListener('click', refresh);
 
-  $('wallpaper-on').addEventListener('change', (e) => { $('wallpaper-pick').hidden = !e.target.checked; });
   $('wallpaper-file').addEventListener('change', (e) => {
     const f = e.target.files[0] || null;
     state.wallpaper = f && /^image\/(png|jpeg)$/.test(f.type) ? f : null;
@@ -546,6 +543,26 @@ function wire() {
     const img = $('wallpaper-preview');
     if (img.src) URL.revokeObjectURL(img.src);
     img.src = state.wallpaper ? URL.createObjectURL(state.wallpaper) : '';
+    img.hidden = !state.wallpaper;
+    $('wallpaper-pick').classList.toggle('chosen', !!state.wallpaper);
+    $('wallpaper-name').textContent = state.wallpaper ? state.wallpaper.name : 'Choose a picture, or drop one here';
+    $('wallpaper-hint').textContent = state.wallpaper ? 'Click to choose another' : 'PNG or JPEG, ideally 1072 × 1448 on a Clara or 1264 × 1680 on a Libra';
+    $('wallpaper-clear').hidden = !state.wallpaper;
+  });
+  $('wallpaper-clear').addEventListener('click', (e) => {
+    e.preventDefault();
+    $('wallpaper-file').value = '';
+    $('wallpaper-file').dispatchEvent(new Event('change'));
+  });
+  // Dropping a picture on the picker works like choosing it.
+  const pick = $('wallpaper-pick');
+  pick.addEventListener('dragover', (e) => { e.preventDefault(); pick.classList.add('over'); });
+  pick.addEventListener('dragleave', () => pick.classList.remove('over'));
+  pick.addEventListener('drop', (e) => {
+    e.preventDefault(); pick.classList.remove('over');
+    if (!e.dataTransfer.files.length) return;
+    $('wallpaper-file').files = e.dataTransfer.files;
+    $('wallpaper-file').dispatchEvent(new Event('change'));
   });
 }
 
