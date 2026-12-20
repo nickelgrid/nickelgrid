@@ -7,7 +7,7 @@ class NHUIOptionsSheet : public NHUISheet {
 public:
     explicit NHUIOptionsSheet(NHUIEditor *ed) : NHUISheet(ed, nhui_height(ed)) {
         const QString type = ed->typeAt(ed->sel);
-        for (const NHUIOptSpec &spec : nhui_opts) {
+        for (const NHUIOptSpec &spec : nhui_all_opts()) {
             if (type != QLatin1String(spec.type)) continue;
             Row row{ &spec, spec.kind == NHUI_OPT_STEPPER ? QList<NHUIChoice>() : nhui_choices(spec.choices) };
             if (type == QLatin1String("actions") && QLatin1String(spec.key) == QLatin1String("actions")) {
@@ -33,7 +33,7 @@ public:
     static qreal nhui_height(NHUIEditor *ed) {
         qreal h = 90;
         const QString type = ed->typeAt(ed->sel);
-        for (const NHUIOptSpec &spec : nhui_opts) {
+        for (const NHUIOptSpec &spec : nhui_all_opts()) {
             if (type != QLatin1String(spec.type)) continue;
             h += spec.kind == NHUI_OPT_MULTI || spec.kind == NHUI_OPT_SOURCE ? 110
                : spec.kind == NHUI_OPT_IMAGE ? 104 : 58;

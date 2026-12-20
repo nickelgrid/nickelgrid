@@ -28,6 +28,13 @@ NHUIWidget *nhui_create_widget(const QString &type, const QJsonObject &o, QWidge
     else if (type == QLatin1String("quote"))     { w = nhui_new_quote(parent, o);           look = NHUILook::Paper; }
     else if (type == QLatin1String("actions"))   { w = nhui_new_actions(parent, o); }
     else if (type == QLatin1String("image"))     { w = nhui_new_image(parent, o);           look = NHUILook::Bare; }
+    else if (const NHUIUserWidget *u = nhui_user_widget(type)) {
+        w = nhui_new_script(parent, o);
+        const QString st = QString::fromUtf8(u->style);
+        look = st == QLatin1String("bare") ? NHUILook::Bare : st == QLatin1String("inverted") ? NHUILook::Inverted
+             : st == QLatin1String("outline") ? NHUILook::Outline : st == QLatin1String("paper") ? NHUILook::Paper
+             : st == QLatin1String("badge") ? NHUILook::Badge : NHUILook::Card;
+    }
     if (w) {
         w->setVariant(nhui_variant(o));
         w->setLook(nhui_look(o, look));

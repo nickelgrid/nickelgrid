@@ -204,7 +204,7 @@ static void nhui_render_gallery(NHUIHome *home) {
     QStringList only;
     if (want != QLatin1String("true"))
         for (const QString &t : want.split(QLatin1Char(','), Qt::SkipEmptyParts)) only << t.trimmed();
-    for (const NHUIKind &k : nhui_kinds) {
+    for (const NHUIKind &k : nhui_all_kinds()) {
         if (k.group == NHUI_NICKEL) continue;
         if (!only.isEmpty() && !only.contains(QLatin1String(k.type))) continue;
         QList<NHUIVariant> variants = nhui_variants(QLatin1String(k.type));
@@ -240,7 +240,7 @@ static void nhui_render_gallery(NHUIHome *home) {
             p.drawPixmap(pc.second.topLeft(), pm);
         }
         p.end();
-        if (img.save(dir + QLatin1Char('/') + type + (variant.isEmpty() ? QString() : QLatin1Char('-') + variant)
+        if (img.save(dir + QLatin1Char('/') + QString(type).replace(QLatin1Char(':'), QLatin1Char('-')) + (variant.isEmpty() ? QString() : QLatin1Char('-') + variant)
                      + QStringLiteral(".png")))
             n++;
         }

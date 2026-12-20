@@ -79,6 +79,10 @@ QList<NHUIVariant> nhui_variants(const QString &type) {
         { "word", { "", "Word" } }, { "word", { "entry", "Dictionary" } }, { "word", { "flash", "Flash card" } },
     };
     QList<NHUIVariant> out;
+    if (const NHUIUserWidget *u = nhui_user_widget(type)) {
+        for (const auto &v : u->variants) out.append(NHUIVariant{ v.first.constData(), v.second.constData() });
+        return out;
+    }
     for (const auto &t : table)
         if (type == QLatin1String(t.type))
             out.append(t.v);

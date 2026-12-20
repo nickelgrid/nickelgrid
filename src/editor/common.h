@@ -9,6 +9,7 @@
 #include "../layouts.h"
 #include "../widgets.h"
 #include "../actions.h"
+#include "../userwidgets.h"
 #include <QBoxLayout>
 #include <QDialog>
 #include <QLineEdit>
@@ -44,14 +45,14 @@ extern void       (*NHUI_TextEditField_onLoadKeyboard)(void *self, int keyboardS
 
 // --- widget kinds
 
-enum { NHUI_READING, NHUI_LIBRARY, NHUI_DEVICE, NHUI_NICKEL, NHUI_GROUPS };
-static const char *const nhui_group_names[NHUI_GROUPS] = { "Reading", "Library", "Device", "Nickel" };
+enum { NHUI_READING, NHUI_LIBRARY, NHUI_DEVICE, NHUI_NICKEL, NHUI_USER, NHUI_GROUPS };
+static const char *const nhui_group_names[NHUI_GROUPS] = { "Reading", "Library", "Device", "Nickel", "Yours" };
 
 inline const struct NHUIKind {
     const char *type, *label;
     int group, w, h;
     const char *style; // the type's default look
-} nhui_kinds[] = {
+} nhui_builtin_kinds[] = {
     { "current",     "Current read", NHUI_READING, 4, 2, "card" },
     { "chapter",     "Chapter",      NHUI_READING, 2, 2, "card" },
     { "pace",        "Pace",         NHUI_READING, 2, 2, "card" },
@@ -81,8 +82,22 @@ inline const struct NHUIKind {
     { "nickel:smartlink", "Link",         NHUI_NICKEL, 2, 1, nullptr },
 };
 
+// The built-in kinds and the ones people wrote (userwidgets.h), group "Yours".
+inline const QList<NHUIKind> &nhui_all_kinds() {
+    static QList<NHUIKind> all;
+    static int gen = -1;
+    if (gen != nhui_user_generation()) {
+        gen = nhui_user_generation();
+        all.clear();
+        for (const NHUIKind &k : nhui_builtin_kinds) all.append(k);
+        for (const NHUIUserWidget *u : nhui_user_widgets())
+            all.append({ u->typeU.constData(), u->label.constData(), NHUI_USER, u->w, u->h, u->style.constData() });
+    }
+    return all;
+}
+
 inline const NHUIKind *nhui_kind(const QString &type) {
-    for (const NHUIKind &k : nhui_kinds)
+    for (const NHUIKind &k : nhui_all_kinds())
         if (type == QLatin1String(k.type))
             return &k;
     return nullptr;
@@ -117,7 +132,7 @@ inline const struct NHUIOptSpec {
     const char *choices; // or the stepper's format, with %1 for the number
     const char *def;
     int min, max, step;
-} nhui_opts[] = {
+} nhui_builtin_opts[] = {
     { "clock",      "",        NHUI_OPT_CLOCK,     "both|Time + date;time|Time;date|Date", "both", 0, 0, 0 },
     { "clock",      "align",   NHUI_OPT_CHOICE,    "left|Left;center|Centre;right|Right", "center", 0, 0, 0 },
     { "clock",      "hours",   NHUI_OPT_CHOICE,    "|Auto;12|12-hour;24|24-hour", "", 0, 0, 0 },
@@ -166,6 +181,26 @@ inline const struct NHUIOptSpec {
     { "quote",      "title",   NHUI_OPT_TEXT,      "Heading", "", 0, 0, 0 },
 };
 
+// The built-in options and those of people's own widgets. Each rescan builds a
+// new list and leaves the old one be, so an open sheet's pointers stay good.
+inline const QList<NHUIOptSpec> &nhui_all_opts() {
+    static QList<NHUIOptSpec> *all = nullptr;
+    static int gen = -1;
+    if (!all || gen != nhui_user_generation()) {
+        gen = nhui_user_generation();
+        all = new QList<NHUIOptSpec>;
+        for (const NHUIOptSpec &s : nhui_builtin_opts) all->append(s);
+        for (const NHUIUserWidget *u : nhui_user_widgets())
+            for (const NHUIUserWidget::Opt &o : u->opts) {
+                const NHUIOptKind k = o.kind == "bool" ? NHUI_OPT_BOOL : o.kind == "number" ? NHUI_OPT_STEPPER
+                                    : o.kind == "text" ? NHUI_OPT_TEXT : NHUI_OPT_CHOICE;
+                all->append({ u->typeU.constData(), o.key.constData(), k, o.choices.constData(), o.def.constData(),
+                              o.min, o.max, o.step });
+            }
+    }
+    return *all;
+}
+
 struct NHUIChoice { QString value, label; };
 
 inline QList<NHUIChoice> nhui_choices(const char *spec) {
@@ -178,7 +213,7 @@ inline QList<NHUIChoice> nhui_choices(const char *spec) {
 }
 
 inline bool nhui_has_options(const QString &type) {
-    for (const NHUIOptSpec &s : nhui_opts)
+    for (const NHUIOptSpec &s : nhui_all_opts())
         if (type == QLatin1String(s.type))
             return true;
     return false;

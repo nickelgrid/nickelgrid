@@ -2,9 +2,10 @@ NH_QT_MAJOR ?= 6
 NICKELHOOK ?= NickelHook/
 include $(patsubst %/,%,$(NICKELHOOK))/NickelHook.mk
 
-override PKGCONF  += Qt$(NH_QT_MAJOR)Widgets Qt$(NH_QT_MAJOR)Sql
+override PKGCONF  += Qt$(NH_QT_MAJOR)Widgets Qt$(NH_QT_MAJOR)Sql Qt$(NH_QT_MAJOR)Qml
 override LIBRARY  := src/libnickelgrid.so
-override SOURCES  += src/nickelgrid.cc src/layouts.cc src/widgets/common.cc src/widgets/data.cc src/widgets/factory.cc src/widgets/time.cc src/widgets/progress.cc src/widgets/reading.cc src/widgets/notes.cc src/widgets/library.cc src/widgets/buttons.cc src/widgets/decor.cc src/books.cc src/actions.cc src/editor/session.cc src/editor/sheet_add.cc src/editor/sheet_options.cc src/editor/sheet_page.cc src/editor/sheet_look.cc src/look.cc src/safety.cc
+override SOURCES  += src/nickelgrid.cc src/layouts.cc src/widgets/common.cc src/widgets/data.cc src/widgets/factory.cc src/widgets/time.cc src/widgets/progress.cc src/widgets/reading.cc src/widgets/notes.cc src/widgets/library.cc src/widgets/buttons.cc src/widgets/decor.cc src/books.cc src/actions.cc src/editor/session.cc src/editor/sheet_add.cc src/editor/sheet_options.cc src/editor/sheet_page.cc src/editor/sheet_look.cc src/look.cc src/safety.cc src/userwidgets.cc src/widgets/script.cc
+override MOCS     += src/widgets/script.h
 override CFLAGS   += -Wall -Wextra -Werror -fvisibility=hidden
 override CXXFLAGS += -Wall -Wextra -Werror -Wno-missing-field-initializers -fvisibility=hidden -fvisibility-inlines-hidden
 

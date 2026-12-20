@@ -19,6 +19,7 @@ emulator. Tested on a real Kobo and in the QEMU emulator (`emu/`), firmware
 | `src/widgets/library.cc` | shelf, year in books, collections, author |
 | `src/widgets/buttons.cc` | the quick-action buttons |
 | `src/widgets/decor.cc` | quote, image, label |
+| `src/widgets/script.cc` | widgets people write in JavaScript: the engine, its time limit, and painting what scripts draw |
 | `src/books.cc` | opens a book through Nickel, with the per-firmware size table |
 | `src/actions.cc` | the quick actions: Nickel's tab signals, sync, Wi-Fi and sleep |
 | `src/editor/common.h` | shared by the editor: widget kinds and options, drawing helpers, the cog, the editor and the sheet base |
@@ -27,6 +28,7 @@ emulator. Tested on a real Kobo and in the QEMU emulator (`emu/`), firmware
 | `src/editor/sheet_*.cc` | the Add and Style, Options, Page and Look sheets |
 | `src/look.cc` | the accent colour across Nickel, the text size, and hiding status bar parts |
 | `src/safety.cc` | crash protection: the start counter, safe mode and the `disable` switch |
+| `src/userwidgets.cc` | finds the widgets people write in `.adds/nickelgrid/widgets/` and reads their `widget.json` |
 | `NickelHook/` | vendored `nicoverbruggen/NickelHook` qt6-support (commit in `NickelHook/UPSTREAM`) |
 | `build.sh` | cross-compiles and packages `dist/Kobo.tgz` |
 | `emu/install-mod.sh` | installs `dist/Kobo.tgz` into the emulator (`--remove` to take it out) |
@@ -53,7 +55,7 @@ emulator. Tested on a real Kobo and in the QEMU emulator (`emu/`), firmware
 ```sh
 apt-get install g++-arm-linux-gnueabihf python3-venv make
 python3 -m venv /opt/aqt && /opt/aqt/bin/pip install aqtinstall
-/opt/aqt/bin/aqt install-qt -b https://mirrors.ocf.berkeley.edu/qt/ linux desktop 6.5.2 gcc_64 -O /opt/qt --archives qtbase
+/opt/aqt/bin/aqt install-qt -b https://mirrors.ocf.berkeley.edu/qt/ linux desktop 6.5.2 gcc_64 -O /opt/qt --archives qtbase qtdeclarative
 ```
 These are Qt 6.5.2's headers and moc, to match the firmware's Qt. The plugin
 links against the firmware's own Qt libraries in `/opt/kobo/root`

@@ -1,0 +1,14 @@
+{
+  "name": "Countdown",
+  "size": [2, 1],
+  "style": "card",
+  "refresh": "hour",
+  "variants": [
+    { "value": "", "label": "Number" },
+    { "value": "sentence", "label": "Sentence" }
+  ],
+  "options": [
+    { "key": "event", "type": "text", "placeholder": "What's coming", "default": "Holidays" },
+    { "key": "date", "type": "text", "placeholder": "Date, like 2026-12-24", "default": "2026-12-24" }
+  ]
+}

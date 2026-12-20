@@ -17,7 +17,7 @@ SYSROOT=${SYSROOT:-/opt/kobo/root}
 # The firmware's Qt has no unversioned dev symlinks; give the linker some.
 LIBS=$(mktemp -d)
 trap 'rm -rf "$LIBS"' EXIT
-for m in Core Gui Widgets Sql; do ln -s "$SYSROOT/usr/lib/libQt6$m.so.6" "$LIBS/libQt6$m.so"; done
+for m in Core Gui Widgets Sql Qml; do ln -s "$SYSROOT/usr/lib/libQt6$m.so.6" "$LIBS/libQt6$m.so"; done
 
 qtflags() { printf -- "-isystem $QT/include -isystem $QT/include/Qt%s" "$1"; }
 LINK="-L$LIBS -Wl,-rpath-link,$SYSROOT/usr/lib -Wl,-rpath-link,$SYSROOT/lib"
@@ -32,6 +32,7 @@ MAKEVARS=(
   QT6GUI_CFLAGS="$(qtflags Gui)"         QT6GUI_LIBS="-lQt6Gui"
   QT6WIDGETS_CFLAGS="$(qtflags Widgets)" QT6WIDGETS_LIBS="-lQt6Widgets"
   QT6SQL_CFLAGS="$(qtflags Sql)"         QT6SQL_LIBS="-lQt6Sql"
+  QT6QML_CFLAGS="$(qtflags Qml)"         QT6QML_LIBS="-lQt6Qml"
   VERSION="${VERSION:-dev}"
 )
 

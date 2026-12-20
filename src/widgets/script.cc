@@ -1,0 +1,668 @@
+// Widgets people write themselves, in JavaScript (docs/widgets.md).
+//
+// Each widget's widget.js defines draw(g, data, options). It runs in Qt's own
+// JavaScript engine (part of Kobo's firmware), which has no file or network
+// access. draw() only records shapes and text on g; they are painted after it
+// returns, in the widget's style, so a script never touches the painter. A
+// watchdog stops a script that runs too long, and any error turns that widget
+// into a small notice instead of taking Nickel down.
+
+#include "common.h"
+#include "script.h"
+#include "../userwidgets.h"
+#include <QJSEngine>
+#include <QSet>
+#include <chrono>
+#include <condition_variable>
+#include <functional>
+#include <mutex>
+#include <thread>
+
+namespace {
+
+const int NHUI_SCRIPT_COMPILE_MS = 1500;
+const int NHUI_SCRIPT_DRAW_MS    = 300;
+const int NHUI_SCRIPT_MAX_OPS    = 5000;
+
+// Interrupts the engine from another thread when a call overruns. One per
+// engine, alive for as long as the process.
+class Watchdog {
+public:
+    explicit Watchdog(QJSEngine *e) : engine(e) { std::thread([this] { loop(); }).detach(); }
+    void arm(int ms) {
+        std::lock_guard<std::mutex> l(m);
+        deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+        armed = true;
+        cv.notify_one();
+    }
+    void disarm() {
+        std::lock_guard<std::mutex> l(m);
+        armed = false;
+        cv.notify_one();
+    }
+private:
+    void loop() {
+        std::unique_lock<std::mutex> l(m);
+        for (;;) {
+            if (!armed) { cv.wait_for(l, std::chrono::hours(1)); continue; } // not wait(): newer libstdc++ than the firmware has
+            const auto until = deadline;
+            cv.wait_until(l, until);
+            if (armed && deadline == until && std::chrono::steady_clock::now() >= until) {
+                engine->setInterrupted(true);
+                armed = false;
+            }
+        }
+    }
+    QJSEngine *engine;
+    std::mutex m;
+    std::condition_variable cv;
+    std::chrono::steady_clock::time_point deadline;
+    bool armed = false;
+};
+
+// What g offers a script. Everything but measure() and lineHeight() just
+// records; the C++ side reads the list back after draw() returns.
+const char *const prelude = R"JS(
+(function (native, maxOps) {
+  'use strict';
+  function num(v, d) { v = Number(v); return isFinite(v) ? v : d; }
+  function G(w, h, info) {
+    this.width = w; this.height = h;
+    for (var k in info) this[k] = info[k];
+    this._ops = [];
+  }
+  G.prototype._push = function (op, x, y, w, h, s, o) {
+    if (this._ops.length >= maxOps) throw new Error('too many shapes (' + maxOps + ' at most)');
+    this._ops.push({ op: op, x: num(x, 0), y: num(y, 0), w: num(w, 0), h: num(h, 0),
+                     s: s == null ? '' : String(s), o: o || {} });
+    return this;
+  };
+  G.prototype.text   = function (x, y, w, h, s, o) { return this._push('text', x, y, w, h, s, o); };
+  G.prototype.line   = function (x1, y1, x2, y2, o) { return this._push('line', x1, y1, x2, y2, '', o); };
+  G.prototype.rect   = function (x, y, w, h, o) { return this._push('rect', x, y, w, h, '', o); };
+  G.prototype.circle = function (cx, cy, r, o) { return this._push('circle', cx, cy, r, 0, '', o); };
+  G.prototype.arc = function (cx, cy, r, start, sweep, o) {
+    o = Object.assign({}, o || {}); o.start = num(start, 0); o.sweep = num(sweep, 360);
+    return this._push('arc', cx, cy, r, 0, '', o);
+  };
+  G.prototype.path = function (points, o) {
+    o = Object.assign({}, o || {});
+    var flat = [];
+    for (var i = 0; i < (points || []).length; i++) {
+      var p = points[i];
+      flat.push(num(p.x !== undefined ? p.x : p[0], 0), num(p.y !== undefined ? p.y : p[1], 0));
+    }
+    o.points = flat;
+    return this._push('path', 0, 0, 0, 0, '', o);
+  };
+  G.prototype.bar   = function (x, y, w, h, percent, o) { return this._push('bar', x, y, w, h, num(percent, 0), o); };
+  G.prototype.ring  = function (cx, cy, r, percent, o) { return this._push('ring', cx, cy, r, 0, num(percent, 0), o); };
+  G.prototype.image = function (x, y, w, h, file, o) { return this._push('image', x, y, w, h, file, o); };
+  G.prototype.cover = function (x, y, w, h, book, o) {
+    return this._push('cover', x, y, w, h, book && book.id !== undefined ? book.id : book, o);
+  };
+  G.prototype.tap = function (x, y, w, h, action) {
+    if (action && typeof action === 'object' && action.id !== undefined) action = 'book:' + action.id;
+    return this._push('tap', x, y, w, h, action, null);
+  };
+  G.prototype.measure    = function (s, o) { return native.measure(String(s), o || {}); };
+  G.prototype.lineHeight = function (o) { return native.lineHeight(o || {}); };
+  G.prototype.heading = function (s, o) {
+    var h = native.lineHeight({ size: 'head' });
+    this.text(0, 0, this.width, h, s, Object.assign({ size: 'head' }, o || {}));
+    return h;
+  };
+  return function (fn, w, h, info, data, opts) {
+    var g = new G(w, h, info);
+    fn(g, data, opts);
+    return g._ops;
+  };
+})
+)JS";
+
+struct Engine {
+    QJSEngine js;
+    Watchdog dog{ &js };
+    NHUIScriptNative native;
+    QJSValue runner;
+    QHash<const NHUIUserWidget *, QJSValue> compiled; // draw(), or an Error
+    QHash<const NHUIUserWidget *, qint64> compiledAt;  // the script's mtime when compiled
+};
+
+Engine *engine() {
+    static Engine *e = nullptr; // never freed: its watchdog thread outlives everything
+    if (!e) {
+        e = new Engine;
+        e->js.installExtensions(QJSEngine::ConsoleExtension);
+        e->runner = e->js.evaluate(QString::fromUtf8(prelude))
+                        .call({ e->js.newQObject(&e->native), NHUI_SCRIPT_MAX_OPS });
+        if (e->runner.isError())
+            nh_log("widgets: prelude failed: %s", qPrintable(e->runner.toString()));
+    }
+    return e;
+}
+
+// Calls fn with a time limit. A stopped call comes back as an Error.
+QJSValue callLimited(Engine *e, QJSValue fn, const QJSValueList &args, int ms) {
+    e->js.setInterrupted(false);
+    e->dog.arm(ms);
+    QJSValue r = fn.call(args);
+    e->dog.disarm();
+    if (e->js.isInterrupted()) {
+        e->js.setInterrupted(false);
+        return e->js.newErrorObject(QJSValue::GenericError, QStringLiteral("took longer than %1 ms").arg(ms));
+    }
+    return r;
+}
+
+QString describe(const QJSValue &err, const NHUIUserWidget *kind) {
+    QString s = err.toString();
+    if (s.startsWith(QLatin1String("Error: "))) s = s.mid(7);
+    const int line = err.property(QStringLiteral("lineNumber")).toInt();
+    if (line > 0) s = QFileInfo(kind->script).fileName() + QLatin1Char(':') + QString::number(line) + QStringLiteral(": ") + s;
+    return s;
+}
+
+// draw() for kind, compiling it the first time or after the file changed.
+QJSValue drawFunction(Engine *e, const NHUIUserWidget *kind) {
+    const qint64 mtime = QFileInfo(kind->script).lastModified().toMSecsSinceEpoch();
+    auto it = e->compiled.find(kind);
+    if (it != e->compiled.end() && e->compiledAt.value(kind) == mtime)
+        return *it;
+    QFile f(kind->script);
+    QJSValue fn;
+    if (!f.open(QIODevice::ReadOnly) || f.size() > 512 * 1024) {
+        fn = e->js.newErrorObject(QJSValue::GenericError, QStringLiteral("can't read %1").arg(QFileInfo(kind->script).fileName()));
+    } else {
+        // Its own scope, so widgets can't trip over each other's names. The
+        // wrapper's first line is line 0, so errors keep the file's numbering.
+        const QString src = QStringLiteral("(function () {\n") + QString::fromUtf8(f.readAll())
+                          + QStringLiteral("\n;return typeof draw === 'function' ? draw : undefined;\n})");
+        e->js.setInterrupted(false);
+        e->dog.arm(NHUI_SCRIPT_COMPILE_MS);
+        QJSValue factory = e->js.evaluate(src, kind->script, 0);
+        e->dog.disarm();
+        if (e->js.isInterrupted()) {
+            e->js.setInterrupted(false);
+            factory = e->js.newErrorObject(QJSValue::GenericError, QStringLiteral("took too long to load"));
+        }
+        fn = factory.isError() ? factory : callLimited(e, factory, {}, NHUI_SCRIPT_COMPILE_MS);
+        if (!fn.isError() && !fn.isCallable())
+            fn = e->js.newErrorObject(QJSValue::ReferenceError, QStringLiteral("no draw(g, data, options) function"));
+    }
+    e->compiled.insert(kind, fn);
+    e->compiledAt.insert(kind, mtime);
+    return fn;
+}
+
+QFont fontFrom(const QJSValue &o) {
+    const QJSValue sz = o.property(QStringLiteral("size"));
+    const QString name = sz.isString() ? sz.toString() : QString();
+    int px = NHUI_HEAD;
+    bool serif = false, bold = false;
+    if (sz.isNumber())                       px = qBound(8, qRound(sz.toNumber()), 400);
+    else if (name == QLatin1String("small")) px = NHUI_SMALL;
+    else if (name == QLatin1String("body"))  px = NHUI_BODY;
+    else if (name == QLatin1String("title")) { px = NHUI_TITLE; serif = bold = true; }
+    if (o.hasProperty(QStringLiteral("serif"))) serif = o.property(QStringLiteral("serif")).toBool();
+    if (o.hasProperty(QStringLiteral("bold")))  bold  = o.property(QStringLiteral("bold")).toBool();
+    return nhui_font(serif, px, bold);
+}
+
+// Lines of text that fit width, at most maxLines, the last one elided.
+QStringList wrapLines(const QFontMetrics &fm, const QString &text, int width, int maxLines) {
+    QStringList out;
+    for (const QString &para : text.split(QLatin1Char('\n'))) {
+        const QStringList words = para.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        QString cur;
+        for (const QString &w : words) {
+            const QString t = cur.isEmpty() ? w : cur + QLatin1Char(' ') + w;
+            if (cur.isEmpty() || fm.horizontalAdvance(t) <= width) { cur = t; continue; }
+            out << cur;
+            cur = w;
+        }
+        out << cur;
+    }
+    if (out.size() > maxLines) {
+        QStringList rest = out.mid(maxLines - 1);
+        out = out.mid(0, maxLines - 1);
+        out << rest.join(QLatin1Char(' ')) + QStringLiteral(" \u2026");
+    }
+    for (QString &l : out) l = fm.elidedText(l, Qt::ElideRight, width);
+    return out;
+}
+
+} // namespace
+
+double NHUIScriptNative::measure(const QString &text, const QJSValue &opts) const {
+    return QFontMetrics(fontFrom(opts)).horizontalAdvance(text);
+}
+
+double NHUIScriptNative::lineHeight(const QJSValue &opts) const {
+    return QFontMetrics(fontFrom(opts)).height();
+}
+
+namespace {
+
+class NHUIScript : public NHUIWidget {
+public:
+    NHUIScript(QWidget *parent, const QJsonObject &o) : NHUIWidget(parent), entry(o) {
+        type = o.value(QStringLiteral("type")).toString();
+        kind = nhui_user_widget(type);
+        tick.setSingleShot(true);
+        QObject::connect(&tick, &QTimer::timeout, this, [this] { dirty = true; update(); schedule(); });
+    }
+
+    void refresh(NHUIData &d) override {
+        kind = nhui_user_widget(type); // it may have been edited since
+        data = QJsonObject();
+        books.clear();
+        if (kind) collect(d);
+        dirty = true;
+        update();
+    }
+
+protected:
+    void showEvent(QShowEvent *ev) override { NHUIWidget::showEvent(ev); schedule(); }
+    void hideEvent(QHideEvent *ev) override { NHUIWidget::hideEvent(ev); tick.stop(); }
+    void resizeEvent(QResizeEvent *ev) override { NHUIWidget::resizeEvent(ev); dirty = true; }
+
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const QRect in = paintFrame(p, rect(), look, qBound(12, qMin(width(), height()) / 8, 24));
+        if (dirty || lastLook != lookKey() || in.size() != box) {
+            box = in.size();
+            origin = in.topLeft();
+            lastLook = lookKey();
+            run();
+            dirty = false;
+        }
+        if (!error.isEmpty()) {
+            paintError(p, in);
+            return;
+        }
+        p.setClipRect(rect());
+        p.translate(in.topLeft());
+        for (const Op &op : ops) paintOp(p, op);
+    }
+
+    void mousePressEvent(QMouseEvent *ev) override {
+        const QPoint pos = ev->position().toPoint();
+        pressed = -1;
+        for (int i = taps.size() - 1; i >= 0; i--)
+            if (taps[i].first.contains(pos)) { pressed = i; break; }
+        const QRect r = pressed < 0 ? QRect() : taps[pressed].first;
+        tapper.press(r, pos);
+        const QString a = pressed < 0 ? QString() : taps[pressed].second;
+        hold.press(this, a.startsWith(QLatin1String("book:")) ? a.mid(5) : QString(), r);
+        ev->accept();
+    }
+    void mouseReleaseEvent(QMouseEvent *ev) override {
+        ev->accept();
+        const bool held = hold.release();
+        if (!tapper.release(ev->position().toPoint()) || held || pressed < 0 || pressed >= taps.size()) return;
+        const QString a = taps[pressed].second;
+        if (a.startsWith(QLatin1String("book:"))) nhui_open_book(a.mid(5), this);
+        else if (nhui_action_known(a))           nhui_run_action(a, this);
+    }
+
+private:
+    struct Op {
+        QString kind, s;
+        QRectF r;
+        QPolygonF pts;
+        QFont font;
+        QColor colour, fill, stroke;
+        qreal width = 2, radius = 0, start = 0, sweep = 360, opacity = 1;
+        int align = Qt::AlignLeft | Qt::AlignVCenter, lines = 1;
+        bool fit = false, closed = false;
+        QString mode;
+    };
+
+    QString lookKey() const { return QString::number(look.kind) + look.tint + QString::number(look.tintCard) + variant; }
+
+    void schedule() {
+        if (!kind || !kind->tickMinutes || !isVisible()) return;
+        const QTime now = QTime::currentTime();
+        const int periodS = kind->tickMinutes * 60;
+        const int intoS = kind->tickMinutes == 60 ? now.minute() * 60 + now.second() : now.second();
+        tick.start(qMax(1000, (periodS - intoS) * 1000 - now.msec() + 200));
+    }
+
+    static QJsonObject bookJson(const NHUIBook &b) {
+        static const char *const status[] = { "unread", "reading", "finished" };
+        return { { QStringLiteral("id"), b.id }, { QStringLiteral("title"), b.title },
+                 { QStringLiteral("author"), b.author }, { QStringLiteral("percent"), b.percent },
+                 { QStringLiteral("status"), QLatin1String(status[qBound(0, b.status, 2)]) } };
+    }
+
+    QJsonObject keep(const NHUIBook &b) {
+        if (!b.id.isEmpty()) books.insert(b.id, b);
+        return bookJson(b);
+    }
+
+    void collect(NHUIData &d) {
+        const NHUIReading &r = d.reading();
+        if (r.hasCurrent) {
+            QJsonObject b = keep(r.current);
+            b[QStringLiteral("minutesLeft")] = r.secondsLeft / 60;
+            b[QStringLiteral("chapterMinutesLeft")] = r.chapterSecondsLeft / 60;
+            b[QStringLiteral("minutesSpent")] = r.currentSpent / 60;
+            data[QStringLiteral("book")] = b;
+        } else {
+            data[QStringLiteral("book")] = QJsonValue::Null;
+        }
+        const QMap<QDate, int> &hist = d.history();
+        const QDate today = QDate::currentDate();
+        data[QStringLiteral("stats")] = QJsonObject{
+            { QStringLiteral("finished"), r.finished }, { QStringLiteral("reading"), r.inProgress },
+            { QStringLiteral("library"), r.library }, { QStringLiteral("minutesRead"), double(r.secondsRead / 60) },
+            { QStringLiteral("streak"), nhui_streak(hist) }, { QStringLiteral("todayMinutes"), hist.value(today) / 60 },
+            { QStringLiteral("finishedThisYear"), d.finishedSince(QDate(today.year(), 1, 1)) },
+        };
+        QJsonArray days;
+        for (int i = 34; i >= 0; i--) {
+            const QDate day = today.addDays(-i);
+            days.append(QJsonObject{ { QStringLiteral("date"), day.toString(Qt::ISODate) },
+                                     { QStringLiteral("minutes"), hist.value(day) / 60 } });
+        }
+        data[QStringLiteral("days")] = days;
+        data[QStringLiteral("battery")] = battery();
+
+        for (const QString &need : kind->needs) {
+            if (need == QLatin1String("books") || need.startsWith(QLatin1String("books:"))) {
+                const QString source = need.contains(QLatin1Char(':')) ? need.section(QLatin1Char(':'), 1) : QStringLiteral("recent");
+                QJsonArray list;
+                for (const NHUIBook &b : d.books(source, QString(), 24)) list.append(keep(b));
+                data[QStringLiteral("books")] = list;
+            } else if (need == QLatin1String("highlight")) {
+                NHUIHighlight h;
+                data[QStringLiteral("highlight")] = d.highlight(QStringLiteral("daily"), 400, h)
+                    ? QJsonValue(QJsonObject{ { QStringLiteral("text"), h.text }, { QStringLiteral("book"), keep(h.book) } })
+                    : QJsonValue(QJsonValue::Null);
+            } else if (need == QLatin1String("word")) {
+                NHUIWord w;
+                data[QStringLiteral("word")] = d.word(QStringLiteral("daily"), w)
+                    ? QJsonValue(QJsonObject{ { QStringLiteral("text"), w.text }, { QStringLiteral("book"), keep(w.book) } })
+                    : QJsonValue(QJsonValue::Null);
+            }
+        }
+    }
+
+    static QJsonObject battery() {
+        auto readLine = [](const QString &file) {
+            QFile f(file);
+            return f.open(QIODevice::ReadOnly) ? QString::fromLatin1(f.readLine()).trimmed() : QString();
+        };
+        QString dir = QStringLiteral("/sys/class/power_supply/battery");
+        if (readLine(dir + QStringLiteral("/capacity")).isEmpty()) {
+            const QDir ps(QStringLiteral("/sys/class/power_supply"));
+            for (const QString &e : ps.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+                if (readLine(ps.filePath(e) + QStringLiteral("/type")) == QLatin1String("Battery")) { dir = ps.filePath(e); break; }
+        }
+        bool ok = false;
+        const int level = readLine(dir + QStringLiteral("/capacity")).toInt(&ok);
+        return { { QStringLiteral("level"), ok ? QJsonValue(level) : QJsonValue(QJsonValue::Null) },
+                 { QStringLiteral("charging"), readLine(dir + QStringLiteral("/status")) == QLatin1String("Charging") } };
+    }
+
+    // The widget's options, with each declared option's default filled in.
+    QJsonObject options() const {
+        QJsonObject o = entry;
+        for (const NHUIUserWidget::Opt &opt : kind->opts) {
+            const QString key = QString::fromUtf8(opt.key);
+            if (o.contains(key)) continue;
+            if (opt.kind == "bool")        o[key] = opt.def == "true";
+            else if (opt.kind == "number") o[key] = opt.def.toInt();
+            else                           o[key] = QString::fromUtf8(opt.def);
+        }
+        return o;
+    }
+
+    void setError(const QString &e) {
+        if (e == error) return;
+        error = e;
+        if (!kind) return;
+        const QString log = kind->dir + QStringLiteral("/error.log");
+        if (e.isEmpty()) {
+            QFile::remove(log);
+            return;
+        }
+        nh_log("widgets: %s: %s", qPrintable(type), qPrintable(e));
+        QFile f(log);
+        if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            f.write((QDateTime::currentDateTime().toString(Qt::ISODate) + QLatin1Char(' ') + e + QLatin1Char('\n')).toUtf8());
+    }
+
+    void run() {
+        ops.clear();
+        taps.clear();
+        if (!kind) { error = QStringLiteral("This widget's folder is gone"); return; }
+        Engine *e = engine();
+        if (e->runner.isError()) { setError(e->runner.toString()); return; }
+        QJSValue fn = drawFunction(e, kind);
+        if (fn.isError()) { setError(describe(fn, kind)); return; }
+
+        const QColor fg = look.fg();
+        static const char *const styles[] = { "bare", "card", "inverted", "outline", "paper", "badge" };
+        QJSValue info = e->js.newObject();
+        info.setProperty(QStringLiteral("variant"), variant);
+        info.setProperty(QStringLiteral("style"), QLatin1String(styles[look.kind]));
+        info.setProperty(QStringLiteral("dark"), fg.lightness() > 128);
+        info.setProperty(QStringLiteral("colour"), nhui_colour_screen());
+        info.setProperty(QStringLiteral("color"), nhui_colour_screen());
+        const QJSValue result = callLimited(e, e->runner,
+            { fn, box.width(), box.height(), info, e->js.toScriptValue(data), e->js.toScriptValue(options()) },
+            NHUI_SCRIPT_DRAW_MS);
+        if (result.isError()) { setError(describe(result, kind)); return; }
+        const int n = result.property(QStringLiteral("length")).toInt();
+        for (int i = 0; i < n; i++) read(result.property(quint32(i)));
+        setError(QString());
+    }
+
+    QColor colour(const QJSValue &v, const QColor &def) const {
+        if (!v.isString()) return def;
+        const QString s = v.toString().trimmed().toLower();
+        const QColor fg = look.fg();
+        QColor bg = look.bg();
+        if (!bg.isValid() || bg.alpha() == 0) bg = fg.lightness() > 128 ? QColor(Qt::black) : QColor(Qt::white);
+        if (s == QLatin1String("fg"))     return fg;
+        if (s == QLatin1String("bg"))     return bg;
+        if (s == QLatin1String("mark"))   return look.mark();
+        if (s == QLatin1String("muted"))  return QColor((fg.red() + bg.red()) / 2, (fg.green() + bg.green()) / 2, (fg.blue() + bg.blue()) / 2);
+        if (s == QLatin1String("none") || s == QLatin1String("transparent")) return QColor(Qt::transparent);
+        if (s == QLatin1String("accent")) return nhui_colour_screen() ? nhui_accent() : fg;
+        const QColor named = nhui_named_colour(s);
+        if (named.isValid()) return named;
+        const QColor raw = QColor::fromString(s);
+        return raw.isValid() ? raw : def;
+    }
+
+    void read(const QJSValue &v) {
+        Op op;
+        op.kind = v.property(QStringLiteral("op")).toString();
+        const qreal x = v.property(QStringLiteral("x")).toNumber(), y = v.property(QStringLiteral("y")).toNumber();
+        const qreal w = v.property(QStringLiteral("w")).toNumber(), h = v.property(QStringLiteral("h")).toNumber();
+        op.s = v.property(QStringLiteral("s")).toString();
+        const QJSValue o = v.property(QStringLiteral("o"));
+        auto numOr = [&](const char *k, qreal d) {
+            const QJSValue p = o.property(QLatin1String(k));
+            return p.isNumber() ? p.toNumber() : d;
+        };
+        const QColor fg = look.fg(), mark = look.mark();
+        op.colour = colour(o.property(QStringLiteral("color")), op.kind == QLatin1String("arc") || op.kind == QLatin1String("ring")
+                                                                || op.kind == QLatin1String("bar") ? mark : fg);
+        op.fill   = colour(o.property(QStringLiteral("fill")), QColor());
+        op.stroke = colour(o.property(QStringLiteral("stroke")), QColor());
+        op.width  = qBound(0.5, numOr("width", 2), 200.0);
+        op.radius = qMax(0.0, numOr("radius", 0));
+        op.opacity = qBound(0.0, numOr("opacity", 100) / 100.0, 1.0);
+
+        if (op.kind == QLatin1String("text")) {
+            op.r = QRectF(x, y, w, h);
+            op.font = fontFrom(o);
+            const QString a = o.property(QStringLiteral("align")).toString();
+            const QString va = o.property(QStringLiteral("valign")).toString();
+            op.align = (a == QLatin1String("center") || a == QLatin1String("centre") ? Qt::AlignHCenter
+                      : a == QLatin1String("right") ? Qt::AlignRight : Qt::AlignLeft)
+                     | (va == QLatin1String("top") ? Qt::AlignTop : va == QLatin1String("bottom") ? Qt::AlignBottom : Qt::AlignVCenter);
+            op.lines = qBound(1, int(numOr("lines", o.property(QStringLiteral("wrap")).toBool() ? 99 : 1)), 99);
+            op.fit = o.property(QStringLiteral("fit")).toBool();
+        } else if (op.kind == QLatin1String("line")) {
+            op.pts << QPointF(x, y) << QPointF(w, h);
+        } else if (op.kind == QLatin1String("circle") || op.kind == QLatin1String("arc") || op.kind == QLatin1String("ring")) {
+            op.r = QRectF(x - w, y - w, 2 * w, 2 * w);
+            op.start = numOr("start", 0);
+            op.sweep = numOr("sweep", 360);
+            if (op.kind == QLatin1String("ring")) op.width = qBound(1.0, numOr("width", qMax(4.0, w / 7)), w);
+        } else if (op.kind == QLatin1String("path")) {
+            const QJSValue pts = o.property(QStringLiteral("points"));
+            const int n = pts.property(QStringLiteral("length")).toInt();
+            for (int i = 0; i + 1 < n && i < 4000; i += 2)
+                op.pts << QPointF(pts.property(quint32(i)).toNumber(), pts.property(quint32(i + 1)).toNumber());
+            op.closed = o.property(QStringLiteral("closed")).toBool();
+        } else if (op.kind == QLatin1String("tap")) {
+            if (!op.s.isEmpty()) taps.append({ QRectF(x, y, w, h).translated(origin).toAlignedRect(), op.s });
+            return;
+        } else {
+            op.r = QRectF(x, y, w, h);
+            op.mode = o.property(QStringLiteral("mode")).toString();
+        }
+        ops.append(op);
+    }
+
+    void shape(QPainter &p, const Op &op, const std::function<void()> &draw) {
+        // Fill and outline as given; a solid fg shape when neither is.
+        const bool any = op.fill.isValid() || op.stroke.isValid();
+        p.setBrush(op.fill.isValid() ? QBrush(op.fill) : any ? QBrush(Qt::NoBrush) : QBrush(op.colour));
+        p.setPen(op.stroke.isValid() ? QPen(op.stroke, op.width) : QPen(Qt::NoPen));
+        draw();
+    }
+
+    void paintOp(QPainter &p, const Op &op) {
+        p.save();
+        p.setOpacity(op.opacity);
+        if (op.kind == QLatin1String("text")) {
+            QFont f = op.font;
+            const int w = qMax(1, qRound(op.r.width()));
+            if (op.fit) {
+                if (op.lines == 1) f.setPixelSize(nhui_fit(op.s, f, w, f.pixelSize(), qMax(10, f.pixelSize() / 4)));
+                else f.setPixelSize(nhui_fit_wrapped(op.s, f, op.r.toRect(), f.pixelSize(), qMax(10, f.pixelSize() / 4)));
+            }
+            p.setFont(f);
+            p.setPen(op.colour);
+            const QFontMetrics fm(f);
+            const int maxLines = qMax(1, qMin(op.lines, int(op.r.height()) / qMax(1, fm.height())));
+            const QStringList lines = op.lines == 1 ? QStringList{ fm.elidedText(op.s, Qt::ElideRight, w) }
+                                                    : wrapLines(fm, op.s, w, maxLines);
+            const qreal total = lines.size() * fm.height();
+            qreal top = op.align & Qt::AlignTop ? op.r.top() : op.align & Qt::AlignBottom ? op.r.bottom() - total
+                      : op.r.top() + (op.r.height() - total) / 2;
+            for (const QString &l : lines) {
+                p.drawText(QRectF(op.r.left(), top, op.r.width(), fm.height()),
+                           (op.align & Qt::AlignHorizontal_Mask) | Qt::AlignVCenter, l);
+                top += fm.height();
+            }
+        } else if (op.kind == QLatin1String("line")) {
+            p.setPen(QPen(op.colour, op.width, Qt::SolidLine, Qt::RoundCap));
+            p.drawLine(op.pts[0], op.pts[1]);
+        } else if (op.kind == QLatin1String("rect")) {
+            shape(p, op, [&] { p.drawRoundedRect(op.r, op.radius, op.radius); });
+        } else if (op.kind == QLatin1String("circle")) {
+            shape(p, op, [&] { p.drawEllipse(op.r); });
+        } else if (op.kind == QLatin1String("arc")) {
+            p.setPen(QPen(op.colour, op.width, Qt::SolidLine, Qt::RoundCap));
+            p.drawArc(op.r, qRound((90 - op.start) * 16), qRound(-op.sweep * 16));
+        } else if (op.kind == QLatin1String("ring")) {
+            const QRectF r = op.r.adjusted(op.width / 2, op.width / 2, -op.width / 2, -op.width / 2);
+            p.setPen(QPen(look.fg(), qMax(1.5, op.width / 3)));
+            p.setBrush(Qt::NoBrush);
+            p.drawEllipse(r);
+            const qreal pct = qBound(0.0, op.s.toDouble(), 100.0);
+            if (pct > 0) {
+                p.setPen(QPen(op.colour, op.width, Qt::SolidLine, Qt::RoundCap));
+                p.drawArc(r, 90 * 16, qRound(-pct * 3.6 * 16));
+            }
+        } else if (op.kind == QLatin1String("path")) {
+            if (op.pts.size() >= 2) {
+                QPainterPath path;
+                path.addPolygon(op.pts);
+                if (op.closed) path.closeSubpath();
+                if (!op.fill.isValid() && !op.stroke.isValid()) {
+                    p.setPen(QPen(op.colour, op.width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                    p.setBrush(Qt::NoBrush);
+                } else {
+                    p.setPen(op.stroke.isValid() ? QPen(op.stroke, op.width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin) : QPen(Qt::NoPen));
+                    p.setBrush(op.fill.isValid() ? QBrush(op.fill) : QBrush(Qt::NoBrush));
+                }
+                p.drawPath(path);
+            }
+        } else if (op.kind == QLatin1String("bar")) {
+            QColor bg = look.bg();
+            if (!bg.isValid() || bg.alpha() == 0) bg = look.fg().lightness() > 128 ? QColor(Qt::black) : QColor(Qt::white);
+            nhui_draw_bar(p, op.r, qRound(op.s.toDouble()), look.fg(), bg, op.colour);
+        } else if (op.kind == QLatin1String("image")) {
+            paintImage(p, op);
+        } else if (op.kind == QLatin1String("cover")) {
+            const NHUIBook b = books.value(op.s);
+            if (!b.id.isEmpty()) {
+                NHUICoverArt &art = covers[b.id];
+                art.set(b);
+                art.paint(p, op.r.toRect());
+            }
+        }
+        p.restore();
+    }
+
+    void paintImage(QPainter &p, const Op &op) {
+        QImage &img = images[op.s];
+        if (img.isNull()) {
+            const QString path = QDir(kind->dir).absoluteFilePath(op.s);
+            if (QFileInfo(path).canonicalFilePath().startsWith(QFileInfo(kind->dir).canonicalFilePath() + QLatin1Char('/'))) {
+                QImageReader r(path);
+                r.setAutoTransform(true);
+                const QSize s = r.size();
+                if (s.isValid() && s.width() * s.height() > 1600 * 1600) r.setScaledSize(s.scaled(1600, 1600, Qt::KeepAspectRatio));
+                img = r.read();
+            }
+            if (img.isNull()) return;
+        }
+        const QRectF r = op.r;
+        QSizeF s = img.size();
+        if (op.mode == QLatin1String("stretch"))      s = r.size();
+        else if (op.mode == QLatin1String("fill"))    s.scale(r.size(), Qt::KeepAspectRatioByExpanding);
+        else if (op.mode != QLatin1String("center"))  s.scale(r.size(), Qt::KeepAspectRatio);
+        const QRectF target(r.center().x() - s.width() / 2, r.center().y() - s.height() / 2, s.width(), s.height());
+        p.setClipRect(r, Qt::IntersectClip);
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        p.drawImage(target, img);
+    }
+
+    void paintError(QPainter &p, const QRect &in) {
+        p.setPen(look.fg());
+        p.setFont(nhui_font(false, NHUI_SMALL));
+        const QString name = kind ? QString::fromUtf8(kind->label) : type.mid(5);
+        nhui_draw_lines(p, in, name + QStringLiteral(" couldn't draw: ") + error, 12);
+    }
+
+    QJsonObject entry, data;
+    QString type, error, lastLook;
+    const NHUIUserWidget *kind = nullptr;
+    QHash<QString, NHUIBook> books;
+    QHash<QString, NHUICoverArt> covers;
+    QHash<QString, QImage> images;
+    QList<Op> ops;
+    QList<QPair<QRect, QString>> taps;
+    QSize box;
+    QPoint origin;
+    bool dirty = true;
+    int pressed = -1;
+    QTimer tick;
+    NHUITapTracker tapper;
+    NHUIHold hold;
+};
+
+} // namespace
+
+NHUI_MAKER(script) { return new NHUIScript(parent, o); }

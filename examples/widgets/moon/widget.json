@@ -1,0 +1,11 @@
+{
+  "name": "Moon",
+  "size": [2, 2],
+  "style": "card",
+  "refresh": "hour",
+  "options": [
+    { "key": "hemisphere", "type": "choice", "default": "north",
+      "choices": [ { "value": "north", "label": "North" }, { "value": "south", "label": "South" } ] },
+    { "key": "labels", "type": "bool", "default": true, "labels": ["Name", "Moon only"] }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "name": "Reading now",
+  "size": [4, 1],
+  "style": "card",
+  "options": [
+    { "key": "cover", "type": "bool", "default": true, "labels": ["Cover", "No cover"] }
+  ]
+}

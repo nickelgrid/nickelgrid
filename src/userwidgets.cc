@@ -1,0 +1,184 @@
+// Finds the widgets people write themselves in .adds/nickelgrid/widgets/.
+
+#include "userwidgets.h"
+#include "layouts.h"
+#include <QDateTime>
+#include <QDir>
+#include <QRegularExpression>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <NickelHook.h>
+#include <algorithm>
+
+#define NHUI_USER_DIR NHUI_HOME_DIR "/widgets"
+
+namespace {
+
+QList<const NHUIUserWidget *> current;
+QString signature;
+int generation = 0;
+QElapsedTimer sinceScan;
+
+// The folder names and modification times, to notice changes cheaply.
+QString scanSignature() {
+    QString sig;
+    const QDir root(QStringLiteral(NHUI_USER_DIR));
+    for (const QFileInfo &d : root.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
+        sig += d.fileName();
+        for (const char *f : { "widget.json", "widget.js" }) {
+            const QFileInfo fi(d.filePath() + QLatin1Char('/') + QLatin1String(f));
+            sig += QLatin1Char(':') + QString::number(fi.exists() ? fi.lastModified().toMSecsSinceEpoch() : 0)
+                 + QLatin1Char('/') + QString::number(fi.size());
+        }
+        sig += QLatin1Char(';');
+    }
+    return sig;
+}
+
+QByteArray str(const QJsonValue &v, const char *def = "") {
+    if (v.isString()) return v.toString().toUtf8();
+    if (v.isBool())   return v.toBool() ? "true" : "false";
+    if (v.isDouble()) return QByteArray::number(v.toInt());
+    return def;
+}
+
+// "value|Label;..." from [{"value": .., "label": ..}] or ["a", "b"].
+QByteArray choiceList(const QJsonArray &a) {
+    QStringList items;
+    for (const QJsonValue &c : a) {
+        QString value, label;
+        if (c.isObject()) {
+            value = QString::fromUtf8(str(c.toObject().value(QStringLiteral("value"))));
+            label = c.toObject().value(QStringLiteral("label")).toString(value);
+        } else {
+            value = label = QString::fromUtf8(str(c));
+        }
+        value.remove(QLatin1Char('|')).remove(QLatin1Char(';'));
+        label.remove(QLatin1Char('|')).remove(QLatin1Char(';'));
+        items << value + QLatin1Char('|') + label;
+    }
+    return items.join(QLatin1Char(';')).toUtf8();
+}
+
+NHUIUserWidget *load(const QFileInfo &dir) {
+    static const QRegularExpression okName(QStringLiteral("^[A-Za-z0-9_-]{1,40}$"));
+    if (!okName.match(dir.fileName()).hasMatch()) {
+        nh_log("widgets: skipping %s (use letters, digits, - and _ in folder names)", qPrintable(dir.fileName()));
+        return nullptr;
+    }
+    QFile f(dir.filePath() + QStringLiteral("/widget.json"));
+    if (!f.open(QIODevice::ReadOnly)) return nullptr;
+    QJsonParseError err;
+    const QJsonObject j = QJsonDocument::fromJson(f.readAll(), &err).object();
+    if (err.error != QJsonParseError::NoError) {
+        nh_log("widgets: %s/widget.json: %s at %d", qPrintable(dir.fileName()), qPrintable(err.errorString()), err.offset);
+        return nullptr;
+    }
+    auto *w = new NHUIUserWidget;
+    w->type   = QStringLiteral("user:") + dir.fileName();
+    w->dir    = dir.absoluteFilePath();
+    w->script = w->dir + QLatin1Char('/') + j.value(QStringLiteral("script")).toString(QStringLiteral("widget.js"));
+    if (!QFileInfo(w->script).canonicalFilePath().startsWith(QFileInfo(w->dir).canonicalFilePath() + QLatin1Char('/'))) {
+        nh_log("widgets: %s: the script must be inside its folder", qPrintable(dir.fileName()));
+        delete w;
+        return nullptr;
+    }
+    w->typeU = w->type.toUtf8();
+    w->label = j.value(QStringLiteral("name")).toString(dir.fileName()).left(24).toUtf8();
+    w->style = j.value(QStringLiteral("style")).toString(QStringLiteral("card")).toUtf8();
+    const QJsonArray size = j.value(QStringLiteral("size")).toArray();
+    if (size.size() == 2) {
+        w->w = qBound(1, size[0].toInt(2), 4);
+        w->h = qBound(1, size[1].toInt(2), 8);
+    }
+    const QString refresh = j.value(QStringLiteral("refresh")).toString();
+    w->tickMinutes = refresh == QLatin1String("minute") ? 1 : refresh == QLatin1String("hour") ? 60 : 0;
+    for (const QJsonValue &n : j.value(QStringLiteral("data")).toArray())
+        w->needs << n.toString();
+
+    for (const QJsonValue &v : j.value(QStringLiteral("variants")).toArray()) {
+        const QJsonObject o = v.toObject();
+        const QByteArray value = str(o.value(QStringLiteral("value")));
+        w->variants.append({ value, o.value(QStringLiteral("label")).toString(QString::fromUtf8(value)).toUtf8() });
+    }
+    if (!w->variants.isEmpty() && !w->variants.first().first.isEmpty())
+        w->variants.prepend({ QByteArray(), w->variants.first().second }); // the default needs an empty value
+    for (const QJsonValue &v : j.value(QStringLiteral("options")).toArray()) {
+        const QJsonObject o = v.toObject();
+        NHUIUserWidget::Opt opt;
+        opt.key  = o.value(QStringLiteral("key")).toString().toUtf8();
+        opt.kind = o.value(QStringLiteral("type")).toString(QStringLiteral("choice")).toUtf8();
+        if (opt.key.isEmpty()) continue;
+        static const char *const layoutKeys[] = { "type", "x", "y", "w", "h", "style", "variant", "radius", "border", "color", "color_on" };
+        if (std::any_of(std::begin(layoutKeys), std::end(layoutKeys), [&](const char *k) { return opt.key == k; })) {
+            nh_log("widgets: %s: option key %s is taken", qPrintable(dir.fileName()), opt.key.constData());
+            continue;
+        }
+        if (opt.kind == "choice") {
+            opt.choices = choiceList(o.value(QStringLiteral("choices")).toArray());
+            opt.def = str(o.value(QStringLiteral("default")), opt.choices.left(opt.choices.indexOf('|')).constData());
+        } else if (opt.kind == "bool") {
+            const QJsonArray l = o.value(QStringLiteral("labels")).toArray();
+            opt.choices = "true|" + (l.size() == 2 ? l[0].toString() : QStringLiteral("On")).toUtf8()
+                        + ";false|" + (l.size() == 2 ? l[1].toString() : QStringLiteral("Off")).toUtf8();
+            opt.def = o.value(QStringLiteral("default")).toBool(true) ? "true" : "false";
+        } else if (opt.kind == "number") {
+            opt.min  = o.value(QStringLiteral("min")).toInt(0);
+            opt.max  = qMax(opt.min, o.value(QStringLiteral("max")).toInt(100));
+            opt.step = qMax(1, o.value(QStringLiteral("step")).toInt(1));
+            opt.choices = o.value(QStringLiteral("format")).toString(QStringLiteral("%1")).toUtf8();
+            if (!opt.choices.contains("%1")) opt.choices += " %1";
+            opt.def = QByteArray::number(qBound(opt.min, o.value(QStringLiteral("default")).toInt(opt.min), opt.max));
+        } else if (opt.kind == "text") {
+            opt.choices = o.value(QStringLiteral("placeholder")).toString(QStringLiteral("Text")).toUtf8();
+            opt.def = str(o.value(QStringLiteral("default")));
+        } else {
+            nh_log("widgets: %s: option %s has unknown type %s", qPrintable(dir.fileName()), opt.key.constData(), opt.kind.constData());
+            continue;
+        }
+        w->opts.append(opt);
+    }
+    return w;
+}
+
+void rescan() {
+    if (sinceScan.isValid() && sinceScan.elapsed() < 3000) return;
+    sinceScan.start();
+    const QString sig = scanSignature();
+    if (sig == signature) return;
+    signature = sig;
+    QList<const NHUIUserWidget *> found;
+    const QDir root(QStringLiteral(NHUI_USER_DIR));
+    for (const QFileInfo &d : root.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name))
+        if (QFileInfo::exists(d.filePath() + QStringLiteral("/widget.js")))
+            if (const NHUIUserWidget *w = load(d)) found.append(w);
+    std::sort(found.begin(), found.end(), [](const NHUIUserWidget *a, const NHUIUserWidget *b) {
+        return QString::fromUtf8(a->label).compare(QString::fromUtf8(b->label), Qt::CaseInsensitive) < 0;
+    });
+    current = found; // the old entries stay allocated on purpose (see the header)
+    generation++;
+    nh_log("widgets: found %d of your own", int(current.size()));
+}
+
+} // namespace
+
+const QList<const NHUIUserWidget *> &nhui_user_widgets() {
+    rescan();
+    return current;
+}
+
+const NHUIUserWidget *nhui_user_widget(const QString &type) {
+    if (!type.startsWith(QLatin1String("user:"))) return nullptr;
+    for (const NHUIUserWidget *w : nhui_user_widgets())
+        if (w->type == type) return w;
+    return nullptr;
+}
+
+int nhui_user_generation() {
+    rescan();
+    return generation;
+}

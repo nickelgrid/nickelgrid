@@ -10,6 +10,7 @@
 #include "../actions.h"
 #include "../layouts.h"
 #include "../books.h"
+#include "../userwidgets.h"
 #include <QDateTime>
 #include <QBuffer>
 #include <QDir>
@@ -735,6 +736,6 @@ NHUI_MAKER(clock); NHUI_MAKER(stats); NHUI_MAKER(current); NHUI_MAKER(shelf); NH
 NHUI_MAKER(highlight); NHUI_MAKER(goal); NHUI_MAKER(week); NHUI_MAKER(series); NHUI_MAKER(chapter);
 NHUI_MAKER(pace); NHUI_MAKER(mosaic); NHUI_MAKER(rediscover); NHUI_MAKER(collections); NHUI_MAKER(word);
 NHUI_MAKER(author); NHUI_MAKER(battery); NHUI_MAKER(calendar); NHUI_MAKER(quote); NHUI_MAKER(actions);
-NHUI_MAKER(image);
+NHUI_MAKER(image); NHUI_MAKER(script);
 
 #endif

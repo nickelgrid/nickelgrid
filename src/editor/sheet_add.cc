@@ -13,7 +13,7 @@ protected:
         items.clear();
         NHUIData data;
         NHUIGrid *grid = ed->home->grid();
-        for (const NHUIKind &k : nhui_kinds) {
+        for (const NHUIKind &k : nhui_all_kinds()) {
             if (k.group != g) continue;
             const QString type = QLatin1String(k.type);
             QPixmap pm;
@@ -39,6 +39,7 @@ protected:
         qreal x = r.left();
         p.setFont(nhui_ui_font(13 * s()));
         for (int g = 0; g < NHUI_GROUPS; g++) {
+            if (g == NHUI_USER && nhui_user_widgets().isEmpty()) continue;
             const QString name = QString::fromUtf8(nhui_group_names[g]);
             const qreal w = QFontMetrics(nhui_ui_font(13 * s(), true)).horizontalAdvance(name) + 28 * s();
             const QRectF chip(x, r.top() + 5 * s(), w, 34 * s());
