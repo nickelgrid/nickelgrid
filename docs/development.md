@@ -1,0 +1,132 @@
+# Developing NickelGrid
+
+How the mod is put together, how to build it, and how to test it in the
+emulator. Tested on a real Kobo and in the QEMU emulator (`emu/`), firmware
+6.1.286258.
+
+## Layout
+| Path | What |
+|---|---|
+| `src/nickelgrid.cc` | the mod: hook, config, wallpaper |
+| `src/layouts.cc` | the grid: home.json loading, built-in grids, placing widgets and Nickel tiles |
+| `src/widgets/common.h`, `common.cc` | shared by all widgets: looks, the type scale, drawing helpers, covers, tap and hold, the variant list |
+| `src/widgets/data.cc` | what widgets read: Kobo's database, the reading history, quotes |
+| `src/widgets/factory.cc` | creates a widget from its `home.json` entry |
+| `src/widgets/time.cc` | clock, calendar, battery |
+| `src/widgets/progress.cc` | stats, reading goal, week strip |
+| `src/widgets/reading.cc` | current read, series next, pace, rediscover |
+| `src/widgets/notes.cc` | highlight, chapter, word of the day |
+| `src/widgets/library.cc` | shelf, year in books, collections, author |
+| `src/widgets/buttons.cc` | the quick-action buttons |
+| `src/widgets/decor.cc` | quote, image, label |
+| `src/books.cc` | opens a book through Nickel, with the per-firmware size table |
+| `src/actions.cc` | the quick actions: Nickel's tab signals, sync, Wi-Fi and sleep |
+| `src/editor/common.h` | shared by the editor: widget kinds and options, drawing helpers, the cog, the editor and the sheet base |
+| `src/editor/session.cc` | starting and finishing an edit, opening sheets, the cogs, and the debug gallery |
+| `src/editor/overlay.h`, `bar.h` | the edit overlay over Home and the bar over the tab bar |
+| `src/editor/sheet_*.cc` | the Add and Style, Options, Page and Look sheets |
+| `src/look.cc` | the accent colour across Nickel, the text size, and hiding status bar parts |
+| `src/safety.cc` | crash protection: the start counter, safe mode and the `disable` switch |
+| `NickelHook/` | vendored `nicoverbruggen/NickelHook` qt6-support (commit in `NickelHook/UPSTREAM`) |
+| `build.sh` | cross-compiles and packages `dist/Kobo.tgz` |
+| `emu/install-mod.sh` | installs `dist/Kobo.tgz` into the emulator (`--remove` to take it out) |
+| `emu/modlog.sh` | the mod's syslog lines (`--wait N` to wait for the tree dump) |
+| `emu/modcheck.sh` | failsafe state, tree summary and a VNC snapshot after a boot |
+| `emu/rebuild-boot.sh` | builds, stops the emulator and installs the mod in one step |
+| `emu/tab-roundtrip.sh` | snapshots Home, My Books, then Home again (`logs/rt-*.jpg`) |
+| `emu/test-wallpaper.sh` | puts a generated test wallpaper and a config in the emulator (`[mode] [opacity] [tabbar]`; env `LAYOUT=clock\|focus\|shelf`, `RESCAN=true`) |
+| `emu/make-sample-books.py`, `emu/add-sample-books.sh` | six generated EPUBs with covers, copied into the emulator's `Books/` |
+| `emu/set-reading-state.sh` | with Nickel stopped: gives the sample books reading state, a "Favourites" collection, three highlights, a series ("The Orchard Cycle", books 1-3), two weeks of `history.json`, looked-up words, a second collection, a book last opened 45 days ago, a `quotes.txt` and a fake battery folder, and excludes `.adds` from Nickel's book scan |
+| `emu/test-layout.sh` | sets the layout style (`custom` takes an optional JSON file to install as `home.json`) |
+| `emu/snap-layouts.sh` | boots once per style given and snapshots Home to `logs/grid-<style>.jpg` |
+| `emu/make-test-pictures.py` | writes test pictures into `<dir>/Pictures` and `<dir>/Pictures/Trips`, for the wallpaper browser |
+| `emu/window.sh` | opens a scaled, clickable window on the running emulator (`emu/window.sh 1/2`); port 5900 stays full size |
+| `emu/tapseq.sh` | runs taps, drags, waits and snapshots against the running emulator (`"tap X Y"`, `"drag X1 Y1 X2 Y2"`, `"wait N"`, `"snap NAME"`) |
+| `emu/snap-custom.sh` | boots once per custom layout file given and snapshots Home to `logs/<name>.jpg`, without tapping anything |
+| `emu/layouts/sample-custom.json` | a custom grid using the first widget types, a Nickel tile and one deliberate overlap |
+| `emu/layouts/sample-widgets.json`, `sample-widgets-2.json` | custom grids using the highlight, goal, week and series widgets and every style |
+| `emu/make-test-images.py` | writes `emblem.png` and `fade.png`, transparent test images, into a folder (`/opt/kobo/onboard/.adds/nickelgrid`) |
+| `emu/layouts/sample-image.json` | the image widget in every mode and several styles, a missing file and a tap action |
+| `emu/layouts/sample-widgets-3.json`, `sample-widgets-4.json` | custom grids using the chapter, pace, mosaic, rediscover, collections, word, author, battery, calendar, quote and actions widgets |
+
+## Toolchain (WSL Ubuntu 24.04, once)
+```sh
+apt-get install g++-arm-linux-gnueabihf python3-venv make
+python3 -m venv /opt/aqt && /opt/aqt/bin/pip install aqtinstall
+/opt/aqt/bin/aqt install-qt -b https://mirrors.ocf.berkeley.edu/qt/ linux desktop 6.5.2 gcc_64 -O /opt/qt --archives qtbase
+```
+These are Qt 6.5.2's headers and moc, to match the firmware's Qt. The plugin
+links against the firmware's own Qt libraries in `/opt/kobo/root`
+(`emu/setup.sh`). `build.sh` fails a build that needs a newer glibc than 2.35 or
+libstdc++ than GLIBCXX_3.4.29.
+
+## Build and test loop
+```powershell
+wsl -d Ubuntu-24.04 -u root --cd . -- bash build.sh
+wsl -d Ubuntu-24.04 -u root --cd . -- bash emu/stop.sh
+wsl -d Ubuntu-24.04 -u root --cd . -- bash emu/install-mod.sh
+wsl -d Ubuntu-24.04 -u root --cd . -- bash emu/run-nickel.sh
+wsl -d Ubuntu-24.04 -u root --cd . -- bash emu/modlog.sh --wait 120
+```
+Don't boot with `KOBO_SIDELOADED=1`: sideloaded mode has no Home tab.
+
+## On a device
+Copy `dist/Kobo.tgz` to `KOBOeReader/.kobo/` and eject, or use the web
+installer at [nickelgrid.github.io](https://nickelgrid.github.io) (source:
+[nickelgrid/nickelgrid.github.io](https://github.com/nickelgrid/nickelgrid.github.io)),
+which does this from Chrome or Edge and can also turn the mod off or remove it.
+`release.sh` builds a release and puts it in a checkout of the website next to
+this folder (`SITE_DIR` to change that). A firmware update
+removes the mod (it replaces `/usr/local/Kobo`) but keeps its folder in
+`.adds`, so after an update copy `Kobo.tgz` in again, or let NickelModManager
+restore it.
+
+NickelGrid was called NickelHomeUI before. On its first start it deletes
+the old `libnickelhomeui.so` if that is still installed (if the old one
+already loaded, NickelGrid sits that one start out), and moves
+`.adds/nickelhomeui` to `.adds/nickelgrid`, fixing full paths in `config`
+and `home.json`. If both folders exist, it keeps `.adds/nickelgrid`.
+
+### If something goes wrong
+All of these files go in `KOBOeReader/.adds/nickelgrid/`, over USB:
+
+| To | Do |
+|---|---|
+| turn the mod off, keeping it and your settings | create an empty file `disable` and restart; delete it and restart to turn it back on |
+| leave safe mode | delete `safe-mode` and restart, or install a different build |
+| uninstall | create `uninstall-now` and restart |
+
+- **Startup:** NickelHook moves the library out of Qt's plugin folder while it
+  loads, to `/usr/local/Kobo/libnickelgrid.so.failsafe`, and only puts it
+  back 3 seconds later. A crash during that time leaves it out, so the next
+  boot is plain Nickel.
+- **Firmware mismatch:** if Nickel's Home page can't be hooked, NickelHook
+  undoes what it did and leaves the mod parked until a new build is
+  installed. Every other Nickel function the mod uses is optional, and turns
+  off only its own feature if it is missing.
+- **Crash loops:** NickelHook's failsafe ends before Home is built, so the mod
+  guards the rest itself. Each start counts up in `.starts`; once Home has run
+  for 45 seconds, or Nickel shuts down cleanly, the count goes back to 0.
+  After 3 starts in a row that never got that far, the next start goes into
+  safe mode: it writes `safe-mode` saying why and stays off, showing Nickel's
+  own Home, until that file is deleted or a different build is installed
+  (told apart by the library's size and date, in `.safe-mode-build`).
+- **Off** (disabled or safe mode) means loaded but doing nothing: every hook
+  passes straight to Nickel, and nothing is drawn or changed.
+- **Saves:** `home.json`, `config` and the reading history are written to a
+  temporary file and renamed into place, so a crash or flat battery mid-save
+  leaves the old file. A `home.json` that doesn't parse keeps Nickel's Home.
+
+### Memory and speed
+- **Covers** are decoded once and shared by every widget showing them, up to
+  about 12 MB in all; large thumbnails are decoded at most 600 px tall.
+- **Wallpaper and image widget** pictures are decoded no bigger than the
+  screen needs (a 4000x3000 photo as wallpaper: 1931x1448, about 11 MB,
+  instead of being decoded whole and kept at 3360 px).
+- **Timers** run only while Home is on screen: the clock once a minute, the
+  battery every 5 minutes. Nothing runs while the Kobo sleeps.
+- **Timing** is logged on every build and refresh of Home, so a slow library
+  shows up in the syslog of a real device:
+  `timing: Home built in 346 ms (layout and widgets 239, wallpaper 107)` and
+  `timing: refreshed 8 widgets in 170 ms (database and history 32, slowest shelf 81)`
+  (figures from the emulator, which is slower than a Kobo).
