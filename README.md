@@ -374,9 +374,11 @@ Don't boot with `KOBO_SIDELOADED=1`: sideloaded mode has no Home tab.
 
 ## On a device
 Copy `dist/Kobo.tgz` to `KOBOeReader/.kobo/` and eject, or use the web
-installer in [`site/`](site/README.md), which does this from Chrome or Edge
-and can also turn the mod off or remove it. `site/release.sh` puts a build on
-the site. A firmware update
+installer at [nickelgrid.github.io](https://nickelgrid.github.io) (source:
+[nickelgrid/nickelgrid.github.io](https://github.com/nickelgrid/nickelgrid.github.io)),
+which does this from Chrome or Edge and can also turn the mod off or remove it.
+`release.sh` builds a release and puts it in a checkout of the website next to
+this folder (`SITE_DIR` to change that). A firmware update
 removes the mod (it replaces `/usr/local/Kobo`) but keeps its folder in
 `.adds`, so after an update copy `Kobo.tgz` in again, or let NickelModManager
 restore it.

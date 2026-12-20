@@ -1,17 +1,20 @@
 #!/bin/bash
 # Builds a release of NickelGrid and puts it on the website.
 # Run inside WSL from the project folder:
-#   wsl -d Ubuntu-24.04 -u root --cd . -- bash site/release.sh 0.1.0
+#   wsl -d Ubuntu-24.04 -u root --cd . -- bash release.sh 0.1.0
 #
 # It builds with that version (build.sh), copies dist/Kobo.tgz to
-# site/files/Kobo.tgz and writes site/files/manifest.json, which the
-# installer reads for the version, size, checksum and the Kobo software
-# versions the release was tested on. Then commit site/ and publish it, for
-# example with GitHub Pages serving the site/ folder.
+# files/Kobo.tgz in the website's checkout and writes files/manifest.json
+# there, which the installer reads for the version, size, checksum and the
+# Kobo software versions the release was tested on. The website is the
+# nickelgrid/nickelgrid.github.io repo, checked out next to this one (or set
+# SITE_DIR); commit and push it there to publish.
 #
 # --no-build packages the dist/Kobo.tgz already there.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")"
+SITE_DIR="${SITE_DIR:-../nickelgrid.github.io}"
+[ -d "$SITE_DIR" ] || { echo "no website checkout at $SITE_DIR (set SITE_DIR)"; exit 1; }
 
 # Kobo software versions this release was checked on (every feature on).
 TESTED_FIRMWARE=("6.1.286258")
@@ -38,13 +41,13 @@ fi
 contents=$(tar tzf dist/Kobo.tgz)
 [ "$contents" = "imageformats/libnickelgrid.so" ] || { echo "unexpected package contents: $contents"; exit 1; }
 
-mkdir -p site/files
-cp dist/Kobo.tgz site/files/Kobo.tgz
-size=$(stat -c %s site/files/Kobo.tgz)
-sum=$(sha256sum site/files/Kobo.tgz | cut -d' ' -f1)
+mkdir -p "$SITE_DIR"/files
+cp dist/Kobo.tgz "$SITE_DIR"/files/Kobo.tgz
+size=$(stat -c %s "$SITE_DIR"/files/Kobo.tgz)
+sum=$(sha256sum "$SITE_DIR"/files/Kobo.tgz | cut -d' ' -f1)
 tested=$(printf '"%s", ' "${TESTED_FIRMWARE[@]}"); tested="[${tested%, }]"
 
-cat > site/files/manifest.json <<EOF
+cat > "$SITE_DIR"/files/manifest.json <<EOF
 {
   "version": "$version",
   "file": "Kobo.tgz",
@@ -54,4 +57,4 @@ cat > site/files/manifest.json <<EOF
   "released": "$(date -u +%Y-%m-%d)"
 }
 EOF
-echo "site/files: NickelGrid $version, $size bytes, sha256 $sum"
+echo "$SITE_DIR/files: NickelGrid $version, $size bytes, sha256 $sum"
