@@ -157,8 +157,9 @@ QRect NHUIGrid::geometryOf(const QRect &cells) const {
     const qreal cw = qreal(width() - gap * (columns - 1)) / columns;
     const qreal ch = qreal(height() - gap * (rows - 1)) / rows;
     const int x = qRound(cells.x() * (cw + gap)), y = qRound(cells.y() * (ch + gap));
-    const int w = qRound(cells.width() * cw + (cells.width() - 1) * gap);
-    const int h = qRound(cells.height() * ch + (cells.height() - 1) * gap);
+    // From where the last cell ends, so rounding never pushes it past the edge.
+    const int w = qRound((cells.x() + cells.width()) * (cw + gap) - gap) - x;
+    const int h = qRound((cells.y() + cells.height()) * (ch + gap) - gap) - y;
     return QRect(x, y, w, h);
 }
 

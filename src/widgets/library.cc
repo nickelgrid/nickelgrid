@@ -330,8 +330,9 @@ private:
                     const double score = double(c * r) * w * w * (1.0 + 0.06 * (c * r - 1)) * (cap ? 1.45 : 1.0);
                     if (score > best) { best = score; bestC = c; bestR = r; bestW = w; bestCap = cap; }
                 }
-        if (best < 0) { // nothing fits: one cover, as large as it can be
+        if (best < 0) { // too short for all that: one row, as tall as it can be
             bestW = qMax(1, qMin(W, H * 2 / 3));
+            bestC = qBound(1, columns > 0 ? columns : (W + gap) / (bestW + gap), have);
         }
 
         // Cells as wide as the covers, left to right, rows centred top to bottom.

@@ -558,12 +558,16 @@ protected:
             why = b.when.isValid() ? QStringLiteral("Added %1").arg(nhui_ago(b.when)) : QStringLiteral("Not started yet");
         const QFont sf = nhui_font(false, NHUI_BODY);
         const int sh = QFontMetrics(sf).height();
-        const int titlePx = NHUI_TITLE;
-        p.setFont(nhui_font(true, titlePx, true));
-        y = nhui_draw_wrapped(p, QRect(in.left(), y, in.width(), qMax(0, in.bottom() - y - 2 * sh - 12)), b.book.title) + 8;
-        p.setFont(nhui_font(false, NHUI_BODY));
-        y = nhui_draw_wrapped(p, QRect(in.left(), y, in.width(), qMax(0, in.bottom() - y - sh - 4)), b.book.author);
+        // In a short card the title stays, and the other lines give way.
+        const QFont tf = nhui_font(true, NHUI_TITLE, true);
+        const int th = QFontMetrics(tf).height(), room = in.bottom() - y;
+        const bool author = room >= th + sh + 8, reason = room >= th + 2 * sh + 12;
+        p.setFont(tf);
+        y = nhui_draw_wrapped(p, QRect(in.left(), y, in.width(), room - (reason ? 2 * sh + 12 : author ? sh + 8 : 0)), b.book.title) + 8;
         p.setFont(sf);
+        if (author)
+            y = nhui_draw_wrapped(p, QRect(in.left(), y, in.width(), qMax(0, in.bottom() - y - (reason ? sh + 4 : 0))), b.book.author);
+        if (!reason) return;
         p.drawText(QRect(in.left(), in.bottom() - sh, in.width(), sh), Qt::AlignLeft | Qt::AlignVCenter,
                    QFontMetrics(sf).elidedText(why, Qt::ElideRight, in.width()));
     }
