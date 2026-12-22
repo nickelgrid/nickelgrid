@@ -106,9 +106,9 @@ installer at [nickelgrid.github.io](https://nickelgrid.github.io) (source:
 [nickelgrid/nickelgrid.github.io](https://github.com/nickelgrid/nickelgrid.github.io)),
 which does this from Chrome or Edge and can also turn the mod off or remove it.
 `release.sh` builds a release for both versions and puts it in a checkout of the website next to
-this folder (`SITE_DIR` to change that). A firmware update
+this folder (`SITE_DIR` to change that). On version 6 a firmware update
 removes the mod (it replaces `/usr/local/Kobo`) but keeps its folder in
-`.adds`, so after an update copy `Kobo.tgz` in again, or let NickelModManager
+`.adds`; version 4 keeps both. After an update that removed it, copy `Kobo.tgz` in again, or let NickelModManager
 restore it.
 
 NickelGrid was called NickelHomeUI before. On its first start it deletes

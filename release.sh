@@ -3,10 +3,10 @@
 # Run inside WSL from the project folder:
 #   wsl -d Ubuntu-24.04 -u root --cd . -- bash release.sh 0.1.0
 #
-# It builds with that version for Kobo software 6 (build.sh, Kobo.tgz) and 4
-# (build4.sh, KoboRoot.tgz), copies both to files/ in the website's checkout and
+# It builds with that version for Kobo software 6 and 5.18 (build.sh, Kobo.tgz)
+# and 4.23 or later (build4.sh, KoboRoot.tgz), copies both to files/ in the website's checkout and
 # writes files/manifest.json there, which the installer reads for the version
-# and each package's size, checksum and tested software. The website is the
+# and each package's size, checksum, tested software and range (from, below). The website is the
 # nickelgrid/nickelgrid.github.io repo, checked out next to this one (or set
 # SITE_DIR); commit and push it there to publish. The widget packs are copied
 # there too (release-widgets.py).
@@ -58,14 +58,16 @@ cat > "$SITE_DIR"/files/manifest.json <<EOF
   "released": "$(date -u +%Y-%m-%d)",
   "packages": [
     {
-      "software": 6,
+      "from": "5.18.0",
+      "below": "7.0.0",
       "file": "Kobo.tgz",
       "size": $(size Kobo.tgz),
       "sha256": "$(sum Kobo.tgz)",
       "tested_firmware": [$TESTED_6]
     },
     {
-      "software": 4,
+      "from": "4.23.0",
+      "below": "5.0.0",
       "file": "KoboRoot.tgz",
       "size": $(size KoboRoot.tgz),
       "sha256": "$(sum KoboRoot.tgz)",
