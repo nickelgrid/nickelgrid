@@ -118,6 +118,8 @@ public:
     void recordHistory();
 
 private:
+    QString booksFrom(); // " FROM .. WHERE .." for the books, to add conditions to
+    bool triedCopy = false, haveCopy = false;
     QSqlDatabase db;
     bool open = false;
     bool haveReading = false, haveHistory = false;

@@ -80,24 +80,43 @@ inline int nhui_sz(int px) { return (px * nhui_text_pct() + 50) / 100; }
 #define NHUI_SMALL nhui_sz(18) // captions under covers, day letters
 #define NHUI_TITLE nhui_sz(28) // book titles, serif bold
 
+// Fitted sizes already worked out: a widget asks for the same ones on every
+// draw. key says which fit it was; fit measures it the first time.
+template <typename F> inline int nhui_fitted(const QString &key, F fit) {
+    static QHash<QString, int> known;
+    const auto it = known.constFind(key);
+    if (it != known.constEnd()) return *it;
+    if (known.size() >= 256) known.clear();
+    const int px = fit();
+    known.insert(key, px);
+    return px;
+}
+inline QString nhui_fit_key(const QFont &f, int w, int h, int px, int minPx, const QString &text) {
+    return QStringLiteral("%1 %2 %3 %4 ").arg(w).arg(h).arg(px).arg(minPx) + f.key() + QLatin1Char('\n') + text;
+}
+
 // The largest pixel size from px down to minPx at which text fits maxWidth.
 inline int nhui_fit(const QString &text, QFont f, int maxWidth, int px, int minPx) {
+    return nhui_fitted(nhui_fit_key(f, maxWidth, -1, px, minPx, text), [&] {
     for (; px > minPx; px -= 2) {
         f.setPixelSize(px);
         if (QFontMetrics(f).horizontalAdvance(text) <= maxWidth)
             break;
     }
     return qMax(px, minPx);
+    });
 }
 
 // The largest pixel size from px down to minPx at which wrapped text fits r.
 inline int nhui_fit_wrapped(const QString &text, QFont f, const QRect &r, int px, int minPx) {
+    return nhui_fitted(nhui_fit_key(f, r.width(), r.height(), px, minPx, text), [&] {
     for (; px > minPx; px -= 2) {
         f.setPixelSize(px);
         if (QFontMetrics(f).boundingRect(QRect(0, 0, r.width(), 100000), Qt::TextWordWrap, text).height() <= r.height())
             break;
     }
     return qMax(px, minPx);
+    });
 }
 
 // A widget heading: one line of plain text at the heading size, as written. Returns the
@@ -262,18 +281,20 @@ inline QImage nhui_load_cover(const NHUIBook &b) {
 }
 
 // A cover drawn into r: the thumbnail, or the title in a frame when there is none.
+// It is read the first time it is needed, so books that don't fit cost nothing.
 class NHUICoverArt {
 public:
     void set(const NHUIBook &b) {
-        if (b.id == id && !image.isNull())
+        const bool same = b.id == book.id && b.imageId == book.imageId;
+        book = b;
+        if (same && !image.isNull())
             return;
-        id = b.id;
-        title = b.title;
-        toneDone = false;
-        image = b.id.isEmpty() ? QImage() : nhui_load_cover(b);
+        loaded = toneDone = false; // a missing thumbnail is looked for again
+        image = QImage();
         scaled = QPixmap();
     }
     void paint(QPainter &p, const QRect &r) {
+        load();
         p.save();
         if (!image.isNull()) {
             if (scaled.size() != r.size())
@@ -283,7 +304,7 @@ public:
             p.fillRect(r, Qt::white);
             p.setFont(nhui_font(true, qBound(16, r.width() / 8, 28)));
             p.setPen(Qt::black);
-            p.drawText(r.adjusted(14, 14, -14, -14), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, title);
+            p.drawText(r.adjusted(14, 14, -14, -14), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, book.title);
         }
         p.setRenderHint(QPainter::Antialiasing, false);
         p.setPen(QPen(Qt::black, 2));
@@ -293,17 +314,18 @@ public:
     }
 
     // Width over height of the cover; a book's usual 2:3 without one.
-    qreal aspect() const { return image.isNull() || image.height() <= 0 ? 2.0 / 3 : qreal(image.width()) / image.height(); }
+    qreal aspect() { load(); return image.isNull() || image.height() <= 0 ? 2.0 / 3 : qreal(image.width()) / image.height(); }
 
     // The cover's main colour, for spines: its average, a little richer, and
     // never so pale it vanishes. Books without a cover get one from their title.
     QColor tone() {
         if (toneDone)
             return toneColor;
+        load();
         toneDone = true;
         if (image.isNull()) {
             static const QRgb palette[] = { 0x2f4858, 0x6b3e26, 0x33673b, 0x7a2e3a, 0x3b4a8a, 0x8a6d1f, 0x4a4a4a, 0x5b3a6e };
-            toneColor = QColor(palette[qHash(title) % 8]);
+            toneColor = QColor(palette[qHash(book.title) % 8]);
             return toneColor;
         }
         const QImage small = image.scaled(8, 12, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
@@ -323,11 +345,17 @@ public:
     }
 
 private:
-    QString id, title;
+    void load() {
+        if (loaded) return;
+        loaded = true;
+        if (!book.id.isEmpty()) image = nhui_load_cover(book);
+    }
+
+    NHUIBook book;
     QImage  image;
     QPixmap scaled;
     QColor  toneColor;
-    bool    toneDone = false;
+    bool    loaded = false, toneDone = false;
 };
 
 // 2:3, as large as fits in area, centred horizontally and top-aligned.
@@ -626,9 +654,7 @@ class NHUICoverGrid {
 public:
     void setBooks(const QList<NHUIBook> &b) {
         books = b;
-        while (arts.size() > books.size()) arts.removeLast();
-        while (arts.size() < books.size()) arts.append(new NHUICoverArt);
-        for (int i = 0; i < books.size(); i++) arts[i]->set(books[i]);
+        nhui_sync_arts(arts, books);
     }
     ~NHUICoverGrid() { qDeleteAll(arts); }
 

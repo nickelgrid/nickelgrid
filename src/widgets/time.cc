@@ -478,10 +478,10 @@ public:
     NHUIBattery(QWidget *parent, const QJsonObject &o) : NHUIWidget(parent) {
         path = o.value(QStringLiteral("path")).toString();
         timer.setInterval(5 * 60 * 1000);
-        QObject::connect(&timer, &QTimer::timeout, this, [this] { read(); update(); });
+        QObject::connect(&timer, &QTimer::timeout, this, [this] { check(); });
     }
 
-    void refresh(NHUIData &) override { read(); update(); }
+    void refresh(NHUIData &) override { check(); }
 
 protected:
     void showEvent(QShowEvent *ev) override { NHUIWidget::showEvent(ev); timer.start(); }
@@ -575,6 +575,13 @@ private:
             p.drawPolygon(bolt);
         }
         p.restore();
+    }
+
+    void check() {
+        const int l = level;
+        const QString s = status;
+        read();
+        if (level != l || status != s) update();
     }
 
     static QString readLine(const QString &file) {

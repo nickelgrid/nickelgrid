@@ -31,6 +31,33 @@ NHUIData::~NHUIData() {
     QSqlDatabase::removeDatabase(QLatin1String(nhui_conn));
 }
 
+// Every book query reads from here. The content table also holds a row or two
+// for each chapter of each book, and Nickel has no index that skips them, so
+// the first query copies the books into memory and the rest use the copy. It
+// goes when the connection closes. Titles and authors ignore case, as Nickel's do.
+QString NHUIData::booksFrom() {
+    if (!triedCopy) {
+        triedCopy = true;
+        static const char cols[] =
+            "ContentID, Title, Attribution, ImageId, ReadStatus, ___PercentRead, WordCount, ___FileSize, DateLastRead,"
+            " DateCreated, LastTimeFinishedReading, IsDownloaded, TimeSpentReading, RestOfBookEstimate,"
+            " CurrentChapterEstimate, Series, SeriesNumber, SeriesNumberFloat";
+        QSqlQuery q(db);
+        haveCopy = q.exec(QStringLiteral("PRAGMA temp_store = MEMORY"))
+            && q.exec(QStringLiteral(
+                "CREATE TEMP TABLE nhui_books (ContentID TEXT, Title TEXT COLLATE NOCASE, Attribution TEXT COLLATE NOCASE,"
+                " ImageId TEXT, ReadStatus INTEGER, ___PercentRead INTEGER, WordCount INTEGER, ___FileSize INTEGER,"
+                " DateLastRead TEXT, DateCreated TEXT, LastTimeFinishedReading TEXT, IsDownloaded BIT,"
+                " TimeSpentReading INTEGER, RestOfBookEstimate INTEGER, CurrentChapterEstimate INTEGER,"
+                " Series TEXT, SeriesNumber TEXT, SeriesNumberFloat REAL)"))
+            && q.exec(QStringLiteral("INSERT INTO nhui_books (rowid, %1) SELECT rowid, %1").arg(QLatin1String(cols))
+                      + QLatin1String(nhui_books_where));
+        if (!haveCopy) // queries then go to the full table, as before
+            nh_log("data: could not copy the books: %s", qPrintable(q.lastError().text()));
+    }
+    return haveCopy ? QStringLiteral(" FROM nhui_books WHERE 1") : QLatin1String(nhui_books_where);
+}
+
 // Reads the six nhui_book_cols columns starting at first.
 static NHUIBook nhui_book_from(const QSqlQuery &q, int first) {
     NHUIBook b;
@@ -49,7 +76,7 @@ const NHUIReading &NHUIData::reading() {
     haveReading = true;
     QSqlQuery q(db);
     if (q.exec(QStringLiteral("SELECT %1, RestOfBookEstimate, CurrentChapterEstimate, TimeSpentReading").arg(QLatin1String(nhui_book_cols))
-               + QLatin1String(nhui_books_where)
+               + booksFrom()
                + QStringLiteral(" AND ReadStatus = 1 ORDER BY DateLastRead DESC LIMIT 1"))
         && q.next()) {
         r.hasCurrent         = true;
@@ -59,7 +86,7 @@ const NHUIReading &NHUIData::reading() {
         r.currentSpent       = q.value(8).toInt();
     }
     if (q.exec(QStringLiteral("SELECT SUM(ReadStatus = 2), SUM(ReadStatus = 1), COUNT(*), SUM(TimeSpentReading)")
-               + QLatin1String(nhui_books_where)) && q.next()) {
+               + booksFrom()) && q.next()) {
         r.finished    = q.value(0).toInt();
         r.inProgress  = q.value(1).toInt();
         r.library     = q.value(2).toInt();
@@ -124,7 +151,7 @@ QList<NHUIBook> NHUIData::books(const QString &source, const QString &arg, int l
 
     QSqlQuery q(db);
     q.prepare(QStringLiteral("SELECT ") + QLatin1String(nhui_book_cols) + QStringLiteral(", WordCount, ___FileSize")
-              + QLatin1String(nhui_books_where)
+              + booksFrom()
               + QStringLiteral(" AND IsDownloaded IN (1, 'true')") + filter
               + QStringLiteral(" ORDER BY ") + order
               + QStringLiteral(" LIMIT %1").arg(qMax(1, limit)));
@@ -150,7 +177,7 @@ int NHUIData::finishedSince(const QDate &from) {
     if (!open)
         return 0;
     QSqlQuery q(db);
-    q.prepare(QStringLiteral("SELECT COUNT(*)") + QLatin1String(nhui_books_where)
+    q.prepare(QStringLiteral("SELECT COUNT(*)") + booksFrom()
               + QStringLiteral(" AND ReadStatus = 2 AND LastTimeFinishedReading >= :from"));
     q.bindValue(QStringLiteral(":from"), from.toString(Qt::ISODate));
     return q.exec() && q.next() ? q.value(0).toInt() : 0;
@@ -198,7 +225,7 @@ bool NHUIData::seriesNext(NHUISeriesNext &out) {
     // The series of the most recently read book that has one...
     QSqlQuery q(db);
     if (!q.exec(QStringLiteral("SELECT Series, %1").arg(QLatin1String(nhui_series_number))
-                + QLatin1String(nhui_books_where)
+                + booksFrom()
                 + QStringLiteral(" AND Series IS NOT NULL AND Series != '' AND ReadStatus IN (1, 2)"
                                  " AND DateLastRead IS NOT NULL ORDER BY DateLastRead DESC LIMIT 1"))
         || !q.next())
@@ -209,7 +236,7 @@ bool NHUIData::seriesNext(NHUISeriesNext &out) {
 
     // ...and the first unfinished book after it.
     q.prepare(QStringLiteral("SELECT %1, SeriesNumber").arg(QLatin1String(nhui_book_cols))
-              + QLatin1String(nhui_books_where)
+              + booksFrom()
               + QStringLiteral(" AND IsDownloaded IN (1, 'true') AND Series = :series AND ReadStatus != 2"
                                " AND %1 > :number ORDER BY %1 LIMIT 1").arg(QLatin1String(nhui_series_number)));
     q.bindValue(QStringLiteral(":series"), series);
@@ -312,7 +339,7 @@ bool NHUIData::pickBook(const QString &source, const QString &pick, NHUIPick &ou
         filter = QStringLiteral(" AND ReadStatus != 2");
         dateCol = QStringLiteral("COALESCE(DateLastRead, DateCreated)");
     }
-    const QString where = QLatin1String(nhui_books_where) + QStringLiteral(" AND IsDownloaded IN (1, 'true')") + filter;
+    const QString where = booksFrom() + QStringLiteral(" AND IsDownloaded IN (1, 'true')") + filter;
     const bool bindFrom = source == QLatin1String("forgotten");
 
     QSqlQuery q(db);
@@ -406,14 +433,14 @@ bool NHUIData::author(const QString &name, NHUIAuthor &out) {
     QSqlQuery q(db);
     if (who.isEmpty() || who == QLatin1String("top") || who == QLatin1String("current")) {
         // The author with the most books, ties to the one read last.
-        if (!q.exec(QStringLiteral("SELECT Attribution") + QLatin1String(nhui_books_where)
+        if (!q.exec(QStringLiteral("SELECT Attribution") + booksFrom()
                     + QStringLiteral(" AND Attribution IS NOT NULL AND Attribution != ''"
                                      " GROUP BY Attribution ORDER BY COUNT(*) DESC, MAX(DateLastRead) DESC LIMIT 1"))
             || !q.next())
             return false;
         who = q.value(0).toString();
     }
-    q.prepare(QStringLiteral("SELECT COUNT(*), SUM(ReadStatus = 2), SUM(ReadStatus = 1)") + QLatin1String(nhui_books_where)
+    q.prepare(QStringLiteral("SELECT COUNT(*), SUM(ReadStatus = 2), SUM(ReadStatus = 1)") + booksFrom()
               + QStringLiteral(" AND Attribution = :who"));
     q.bindValue(QStringLiteral(":who"), who);
     if (!q.exec() || !q.next() || q.value(0).toInt() == 0)

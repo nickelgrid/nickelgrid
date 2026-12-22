@@ -122,6 +122,10 @@ All of these files go in `KOBOeReader/.adds/nickelgrid/`, over USB:
 ### Memory and speed
 - **Covers** are decoded once and shared by every widget showing them, up to
   about 12 MB in all; large thumbnails are decoded at most 600 px tall.
+  A cover is read when it is first painted, so books that don't fit cost nothing.
+- **The library** is read once per refresh: the first book query copies the
+  books into a table in memory and the rest use that. Nickel's own table also
+  holds every chapter, and each query would go through all of it.
 - **Wallpaper and image widget** pictures are decoded no bigger than the
   screen needs (a 4000x3000 photo as wallpaper: 1931x1448, about 11 MB,
   instead of being decoded whole and kept at 3360 px).
