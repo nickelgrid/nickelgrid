@@ -27,6 +27,23 @@ Start with the short ones: `moon`, `countdown` and `reading-now`.
 NickelGrid notices new and changed widgets within a few seconds of Home
 showing again, so you can edit a script over USB, eject, and look.
 
+## Why JavaScript?
+
+The built-in widgets are C++, compiled into the mod. That suits them: they show
+as soon as Home does, and can read anything in Kobo's library, where a script
+only gets the data listed below. But changing one means setting up a
+cross-compiler, rebuilding the mod and installing it again.
+
+A script is only text. You can write one in any editor, copy it over and share
+the folder. Kobo's software already includes a JavaScript engine, so the mod
+doesn't have to bring its own. It's safer too: a script with a mistake or an
+endless loop is stopped and shows an error in its own card, while a bug in C++
+could take Nickel down with it.
+
+The price is a slower start. The engine takes a moment to load after a restart,
+so scripts start once Home is up. That's why the built-in widgets aren't written
+this way: a Home without scripts never loads the engine.
+
 ## widget.json
 
 ```json
