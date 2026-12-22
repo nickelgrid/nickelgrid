@@ -1,4 +1,4 @@
-// The Page sheet: wallpaper, its strength, the grid size, and the image browser.
+// The Page sheet: wallpaper, its strength, the grid size, Home's pages, and the image browser.
 
 #include "common.h"
 
@@ -16,7 +16,7 @@ public:
 protected:
     enum { IdBrowse = 50, IdBack = 300, IdPrev = 310, IdNext = 311, IdEntry = 400 };
     static constexpr int PerPage = 12;
-    static constexpr qreal ThumbsH = 126, FormH = HeadH + ThumbsH + 3 * RowH + 6;
+    static constexpr qreal ThumbsH = 126, PagesH = 50, FormH = HeadH + ThumbsH + 3 * RowH + PagesH + 4;
     struct Entry { QString path; bool folder; };
 
     // Thumbnails: none, up to four from the mod's folder, the current file if
@@ -235,6 +235,45 @@ protected:
         for (int i = 0; i < 3; i++)
             labels << QStringLiteral("%1 \u00d7 %2").arg(nhui_grid_sizes[i][0]).arg(nhui_grid_sizes[i][1]);
         buttonRow(p, row, QStringLiteral("Grid"), labels, g, 260);
+        rowLine(p, row);
+
+        paintPages(p, body, row.bottom());
+    }
+
+    // Home's pages: arrows to the ones beside this one, with the bin and the
+    // plus at the edges. The name opens a list for moving this page.
+    void paintPages(QPainter &p, const QRectF &body, qreal y) {
+        const int n = ed->home->pageCount(), at = ed->home->page();
+        const qreal h = PagesH * s(), b = 48 * s();
+        const QRectF bin(body.left() - 14 * s(), y, b, h), add(body.right() - b + 14 * s(), y, b, h);
+        nhui_icon_trash(p, QRectF(bin.center().x() - 7.5 * s(), bin.center().y() - 9.5 * s(), 15 * s(), 19 * s()),
+                        n > 1 ? QColor(Qt::black) : NHUI_DIM, 0.6 * s());
+        if (n > 1) hit(bin, 283);
+        const bool canAdd = !ed->widgets().isEmpty() || at < n - 1;
+        nhui_icon_step(p, add.center(), true, canAdd, s());
+        if (canAdd) hit(add, 280);
+
+        const QFont f = nhui_ui_font(12.5 * s());
+        const QString text = QStringLiteral("PAGE %1 OF %2").arg(at + 1).arg(n);
+        const qreal arrow = n > 1 ? 20 * s() : 0; // the list's
+        const qreal w = QFontMetrics(f).horizontalAdvance(text) + arrow + 24 * s(), bh = 35 * s();
+        const QRectF name(body.center().x() - w / 2, y + (h - bh) / 2, w, bh);
+        const bool open = menu && menuId == 284;
+        if (open) p.fillRect(name.toAlignedRect(), Qt::black);
+        p.setPen(open ? Qt::white : Qt::black);
+        p.setFont(f);
+        p.drawText(name.adjusted(0, 0, -arrow, 0), Qt::AlignCenter, text);
+        if (n > 1) {
+            nhui_icon_drop(p, QPointF(name.right() - 17 * s(), name.center().y()), open, s());
+            hit(name, 284);
+            pagesAnchor = name;
+        }
+
+        const QRectF prev(name.left() - b - 6 * s(), y, b, h), next(name.right() + 6 * s(), y, b, h);
+        nhui_icon_chevron(p, prev.center(), true, at > 0, s());
+        nhui_icon_chevron(p, next.center(), false, at < n - 1, s());
+        if (at > 0) hit(prev, 281);
+        if (at < n - 1) hit(next, 282);
     }
 
     void tapped(int id) override {
@@ -266,6 +305,17 @@ protected:
             }
             return;
         }
+        if (id == 280) { ed->addPage(); return; }
+        if (id == 281 || id == 282) { ed->showPage(ed->home->page() + (id == 281 ? -1 : 1)); return; }
+        if (id == 283) { ed->removePage(); return; }
+        if (id == 284) {
+            QStringList labels;
+            QList<int> by;
+            if (ed->home->page() > 0) { labels << QStringLiteral("Move earlier"); by << -1; }
+            if (ed->home->page() < ed->home->pageCount() - 1) { labels << QStringLiteral("Move later"); by << 1; }
+            openMenu(id, pagesAnchor, labels, -1, [this, by](int i) { ed->movePage(by[i]); });
+            return;
+        }
         if (id >= 260 && id < 263) {
             ed->setGrid(nhui_grid_sizes[id - 260][0], nhui_grid_sizes[id - 260][1]);
             update();
@@ -289,6 +339,7 @@ private:
     QHash<QString, QPixmap> cache;
     QString file;
     int opacity = 100, bars = 1;
+    QRectF pagesAnchor;
     bool browsing = false;
     QString dir;
     QList<Entry> entries;

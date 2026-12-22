@@ -64,6 +64,27 @@ from the top left) across `w` columns and `h` rows. A widget that runs off the
 grid or overlaps an earlier one is skipped, and the log says which. Cells left
 empty show the wallpaper.
 
+### More pages
+
+Add `pages` for more Home pages, after the one above. Each has its own grid and
+widgets:
+
+```json
+{
+  "columns": 4, "rows": 6,
+  "widgets": [ { "type": "clock", "x": 0, "y": 0, "w": 4, "h": 2 } ],
+  "pages": [
+    { "columns": 4, "rows": 6, "widgets": [ { "type": "calendar", "x": 0, "y": 0, "w": 4, "h": 3 } ] }
+  ]
+}
+```
+
+Swipe left or right on Home to change page; the dots at the bottom show which
+one you're on. Home stays on that page until a restart, which starts on the
+first. The wallpaper, accent and text size are the same on every page, and each
+of Nickel's tiles can only be on one. Pages you aren't looking at don't refresh
+or tick, and only the ones next to the current page stay loaded.
+
 The mod's own widgets draw to whatever size they get, and change their layout to suit it: a book card puts its cover beside the text when wide, on top when tall, and drops it at 1×1; stat cards shrink to one line each; text that does not fit ends in an ellipsis rather than being cut off. To see every widget at nine sizes, set `gallery=true` under `[debug]` (or a list of types, such as `gallery=shelf,clock`): about 8 seconds after Home appears, one sheet per widget and variant is written to `.adds/nickelgrid/gallery/`.
 
 | type | what | options |
@@ -288,12 +309,13 @@ A cog sits first in the status bar, before brightness, while Home is showing. Ta
 - **Tap a widget** to select it: a heavy outline, its size in cells and a corner handle. The bottom bar then holds **Style**, **Options** and **Remove**. Tap the widget again, or outside the grid, to deselect.
 - **Move:** tap a free cell, or drag the widget. While dragging, only the target outline is redrawn.
 - **Resize:** drag the corner handle, or tap the handle and then the cell for the new corner.
-- **Add:** with nothing selected, tap a free cell (the widget goes there) or **Add** in the bar. The sheet shows each widget as it would look, with your own data, in four groups: Reading, Library, Device and Nickel (Nickel's tiles that are not on Home).
-- **Style** shows the selected widget in all six looks, then its colour: none, the accent (marked **A**) or a palette colour, and whether it colours the marks or the whole card. **Options** shows its few choices as buttons, chips and steppers.
-- **Page** sets the grid size (3 × 5, 4 × 6 or 4 × 8), the wallpaper, its strength (100, 80, 60 or 40%), and whether it runs under the status bar, both bars, or neither. These apply straight away, by editing `config`. The thumbnails are none, images in `.adds/nickelgrid/`, and the current picture if it lives elsewhere. The folder tile opens a browser for the whole Kobo storage: folders first, then pictures (PNG, JPEG, GIF, BMP), twelve to a page, with a back arrow to go up. Hidden folders (starting with a dot) are skipped, except the mod's own `.adds/nickelgrid/`, which is pinned first as "Home screen" so every picture there can be picked even when the row only has room for four. The browser opens in the folder of the current wallpaper. Picking a picture outside the mod's folder saves its full path, for example `file=/mnt/onboard/Pictures/dawn.png`. Changing the grid size scales every widget to the new grid; one that no longer fits moves to the nearest free space, shrinking if it must, and is only dropped when nothing is left (Undo brings it back).
-- **Look** (with nothing selected) sets the text size, the accent colour and which status bar parts show. The accent has fifteen colours plus a **#** swatch that opens Nickel's keyboard for any `#rrggbb` (the `#` can be left out). Each applies straight away, everywhere. The status bar tiles show Nickel's own icons; a hidden one is dashed and crossed out.
-- **Typing:** a label's text and the heading of shelf, highlight, week, collections, word, author, quote and similar widgets are fields under **Options**. Tapping one opens Nickel's own text dialog and keyboard (the same ones Nickel uses for renaming, with its accents and symbol pages); **Save** or **Go** keeps the text, **Cancel** leaves it. For headings, the **None** button beside the field removes the heading (tap it again for the automatic one), and saving an empty field goes back to the widget's own. If a firmware lacks Nickel's dialog, the sheet falls back to a simple keyboard of its own.
-- **Undo** steps back through layout changes. **Done**, or the cog again, saves.
+- **Add:** with nothing selected, tap a free cell (the widget goes there) or **Add** in the bar. The sheet shows each widget as it would look, with your own data, in groups: Reading, Library, Device, Nickel (Nickel's tiles that are not on any page) and Yours (JavaScript widgets, if there are any).
+- **Pages:** swipe to change page. Swiping past the last one gives you a new page, and pages left empty are dropped when you finish. To move a widget to another page, select it, swipe (starting outside the widget, unless it's as wide as the page), then tap a free cell or **Place here**.
+- **Style** shows the selected widget in all six looks, then its colour: none, the accent (marked **A**) or a palette colour, and whether it colours the marks or the whole card. **Options** shows its few choices as rows of buttons, switches, tick boxes, lists and steppers.
+- **Page** has arrows to go to another page, the bin to remove this one and **+** to add one. Tap **Page 1 of 3** between the arrows to move the page earlier or later. It also sets this page's grid size (3 × 5, 4 × 6 or 4 × 8), the wallpaper, its strength (100, 80, 60 or 40%), and whether it runs under the status bar, both bars, or neither. These apply straight away, by editing `config`. The thumbnails are none, images in `.adds/nickelgrid/`, and the current picture if it lives elsewhere. The folder tile opens a browser for the whole Kobo storage: folders first, then pictures (PNG, JPEG, GIF, BMP), twelve to a page, with a back arrow to go up. Hidden folders (starting with a dot) are skipped, except the mod's own `.adds/nickelgrid/`, which is pinned first as "Home screen" so every picture there can be picked even when the row only has room for four. The browser opens in the folder of the current wallpaper. Picking a picture outside the mod's folder saves its full path, for example `file=/mnt/onboard/Pictures/dawn.png`. Changing the grid size scales every widget to the new grid; one that no longer fits moves to the nearest free space, shrinking if it must, and is only dropped when nothing is left (Undo brings it back).
+- **Look** (with nothing selected) sets the text size, the accent colour and which status bar parts show. The accent has fifteen colours plus a **#** swatch that opens Nickel's keyboard for any `#rrggbb` (the `#` can be left out). Each applies straight away, everywhere. Ticked status bar parts are shown.
+- **Typing:** a label's text and the heading of shelf, highlight, week, collections, word, author, quote and similar widgets are fields under **Options**. Tapping one opens Nickel's own text dialog and keyboard (the same ones Nickel uses for renaming, with its accents and symbol pages); **Save** or **Go** keeps the text, **Cancel** leaves it. For headings, the switch beside the field turns the heading off (on again brings back the automatic one), and saving an empty field goes back to the widget's own. If a firmware lacks Nickel's dialog, the sheet falls back to a simple keyboard of its own.
+- **Undo** steps back through layout changes, on every page. **Done**, or the cog again, saves.
 
 Saving writes `home.json` (one widget per line) and sets `style=custom` in `config`; comments in `config` are kept. Leaving with nothing changed writes nothing. Editing from the classic style starts from Nickel's own tiles on the grid, and leaving without changes puts Nickel's Home back exactly as Nickel built it.
 

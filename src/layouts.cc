@@ -12,6 +12,9 @@
 //     ]
 //   }
 //
+// More pages go in "pages": [ { "columns": 4, "rows": 6, "widgets": [...] } ],
+// after this first one.
+//
 // x, y, w, h are in cells. Widgets that do not fit the grid or overlap an
 // earlier one are skipped (and logged). Types are the mod's own widgets (see
 // widgets.cc) or Nickel's own Home tiles, prefixed "nickel:".
@@ -23,6 +26,7 @@
 // the editor can put Nickel's Home back exactly as it was.
 
 #include "layouts.h"
+#include "swipe.h"
 #include "widgets.h"
 
 #include <QBoxLayout>
@@ -175,6 +179,9 @@ void NHUIGrid::resizeEvent(QResizeEvent *ev) {
 
 // --- home
 
+static NHUIHome *nhui_home = nullptr; // the latest
+static int nhui_last_page = 0;        // Home opens where it was left, until a restart
+
 static QWidget *nhui_child(QWidget *parent, const char *name) {
     return parent ? parent->findChild<QWidget*>(QString::fromLatin1(name)) : nullptr;
 }
@@ -203,12 +210,9 @@ QWidget *NHUIHome::stockTile(const QString &type) const {
     return nullptr;
 }
 
-// Nickel decides whether its tiles are shown; that choice is kept in a
-// property while the grid moves them around, since reparenting hides them.
-bool NHUIHome::stockShown(QWidget *tile) const {
-    const QVariant v = tile->property("nhuiShown");
-    return v.isValid() ? v.toBool() : !tile->isHidden();
-}
+// Nickel decides whether its tiles are shown, at any time. Moving one hides
+// it, so that is put back after each move, also where it can't be seen.
+bool NHUIHome::stockShown(QWidget *tile) const { return !tile->isHidden(); }
 
 NHUIHome::NHUIHome(QWidget *view, QWidget *main, QVBoxLayout *mainLayout, const QString &file)
     : QObject(view), homeView(view), main(main), mainLayout(mainLayout), file(file) {
@@ -220,7 +224,12 @@ NHUIHome::NHUIHome(QWidget *view, QWidget *main, QVBoxLayout *mainLayout, const 
     }
     view->installEventFilter(this);
     main->installEventFilter(this);
+    dots = new NHUIDots(main);
+    new NHUISwipe(this);
+    nhui_home = this;
 }
+
+NHUIHome::~NHUIHome() { if (nhui_home == this) nhui_home = nullptr; }
 
 NHUIHome *NHUIHome::attach(QWidget *view, const QString &style, const QString &file) {
     QWidget *main = view->findChild<QWidget*>(QStringLiteral("mainContainer"));
@@ -234,7 +243,7 @@ NHUIHome *NHUIHome::attach(QWidget *view, const QString &style, const QString &f
     NHUIHome *home = new NHUIHome(view, main, mainLayout, file);
     QJsonObject doc;
     if (style != QLatin1String("classic") && nhui_load_layout(style, file, doc))
-        home->build(doc);
+        home->load(doc, nhui_last_page);
     nhui_editor_attach(home);
     return home;
 }
@@ -247,28 +256,155 @@ void NHUIHome::park(QWidget *tile) {
         parking->setObjectName(QStringLiteral("nhuiParking"));
         parking->hide();
     }
-    tile->setProperty("nhuiShown", !tile->isHidden());
+    const bool shown = stockShown(tile);
     tile->setParent(parking);
+    tile->setVisible(shown);
+}
+
+void NHUIHome::drop(Page &pg) {
+    if (!pg.grid) return;
+    for (const QPointer<QWidget> &w : pg.placed)
+        if (w && !dynamic_cast<NHUIWidget*>(w.data()) && w->parentWidget() == pg.grid)
+            park(w);
+    delete pg.grid;
+    pg.grid = nullptr;
+    pg.placed.clear();
+    pg.own.clear();
+    pg.sinceRefresh.invalidate();
+}
+
+static const QString nhui_pages_key = QStringLiteral("pages");
+
+QJsonObject NHUIHome::whole() const {
+    if (pages.isEmpty()) return QJsonObject();
+    QJsonObject d = pages[0].doc;
+    QJsonArray more;
+    for (int i = 1; i < pages.size(); i++) more.append(pages[i].doc);
+    if (!more.isEmpty()) d[nhui_pages_key] = more;
+    return d;
+}
+
+void NHUIHome::load(const QJsonObject &d, int page) {
+    for (Page &pg : pages) drop(pg);
+    pages.clear();
+    Page first;
+    first.doc = d;
+    first.doc.remove(nhui_pages_key);
+    pages.append(first);
+    for (const QJsonValue &v : d.value(nhui_pages_key).toArray()) {
+        Page pg;
+        pg.doc = v.toObject();
+        pages.append(pg);
+    }
+    show(qBound(0, page, int(pages.size()) - 1));
+}
+
+void NHUIHome::showPage(int i) {
+    if (i < 0 || i >= pages.size() || i == at) return;
+    QElapsedTimer t;
+    t.start();
+    const bool built = pages[i].grid;
+    show(i);
+    nh_log("pages: showed page %d of %d in %lld ms (%s)", i + 1, (int)pages.size(), (long long)t.elapsed(),
+           built ? "kept" : "built");
+}
+
+// The new page is ready before the screen changes, so it changes once.
+void NHUIHome::show(int i) {
+    main->setUpdatesEnabled(false);
+    if (at < pages.size() && at != i && pages[at].grid) pages[at].grid->hide();
+    at = nhui_last_page = i;
+    if (pages[i].grid) {
+        pages[i].grid->show();
+        mainLayout->activate();
+        refresh(false);
+    } else {
+        build(QJsonObject(pages[i].doc));
+    }
+    for (int k = 0; k < pages.size(); k++)
+        if (qAbs(k - i) > 1) drop(pages[k]);
+    dots->set(this);
+    main->setUpdatesEnabled(true);
+}
+
+void NHUIHome::addPage() {
+    Page pg;
+    for (const char *k : { "columns", "rows", "gap" }) {
+        const QString key = QLatin1String(k);
+        if (doc().contains(key)) pg.doc[key] = doc().value(key);
+    }
+    pg.doc[QStringLiteral("widgets")] = QJsonArray();
+    pages.append(pg);
+    dots->set(this);
+}
+
+void NHUIHome::removePage() {
+    if (pages.size() < 2) return;
+    drop(pages[at]);
+    pages.removeAt(at);
+    show(qMin(at, int(pages.size()) - 1));
+}
+
+void NHUIHome::movePage(int by) {
+    const int to = at + by;
+    if (to < 0 || to >= pages.size()) return;
+    pages.move(at, to);
+    show(at = to);
+}
+
+void NHUIHome::setPageDoc(int i, const QJsonObject &d) {
+    if (i < 0 || i >= pages.size() || i == at) return;
+    drop(pages[i]);
+    pages[i].doc = d;
+}
+
+bool NHUIHome::dropEmptyPages() {
+    bool any = false;
+    for (int i = pages.size() - 1; i >= 0 && pages.size() > 1; i--) {
+        if (!pages[i].doc.value(QStringLiteral("widgets")).toArray().isEmpty()) continue;
+        drop(pages[i]);
+        pages.removeAt(i);
+        if (i < at) at--;
+        any = true;
+    }
+    if (any) show(qMin(at, int(pages.size()) - 1));
+    return any;
+}
+
+bool NHUIHome::usesTile(const QString &type) const {
+    for (const Page &pg : pages)
+        for (const QJsonValue &v : pg.doc.value(QStringLiteral("widgets")).toArray())
+            if (v.toObject().value(QStringLiteral("type")).toString() == type) return true;
+    return false;
+}
+
+void NHUIHome::setEditing(bool on) {
+    editing = on;
+    dots->set(this);
+}
+
+QJsonArray nhui_widgets_elsewhere() {
+    QJsonArray out;
+    if (nhui_home)
+        for (int i = 0; i < nhui_home->pageCount(); i++)
+            if (i != nhui_home->page())
+                for (const QJsonValue &v : nhui_home->pageDoc(i).value(QStringLiteral("widgets")).toArray()) out.append(v);
+    return out;
 }
 
 void NHUIHome::build(const QJsonObject &d) {
+    if (pages.isEmpty()) { load(d, 0); return; }
     // Take Nickel's tiles out of the old grid before it goes.
-    if (gridWidget) {
-        for (const QPointer<QWidget> &w : placedWidgets)
-            if (w && !dynamic_cast<NHUIWidget*>(w.data()) && w->parentWidget() == gridWidget)
-                park(w);
-        delete gridWidget;
-        gridWidget = nullptr;
-    }
-    placedWidgets.clear();
-    own.clear();
-    layout = d;
+    Page &pg = pages[at];
+    drop(pg);
+    pg.doc = d;
+    QList<QPointer<QWidget>> &placedWidgets = pg.placed;
 
     const int columns = qBound(1, d.value(QStringLiteral("columns")).toInt(4), 12);
     const int nrows   = qBound(1, d.value(QStringLiteral("rows")).toInt(6), 16);
     const int gap     = qBound(0, d.value(QStringLiteral("gap")).toInt(24), 80);
 
-    gridWidget = new NHUIGrid(main, columns, nrows, gap);
+    NHUIGrid *gridWidget = pg.grid = new NHUIGrid(main, columns, nrows, gap);
     // Nickel's stylesheet sets the side and top margins (and re-applies
     // them when it polishes Home); only the bottom one is ours.
     syncMargins();
@@ -304,7 +440,7 @@ void NHUIHome::build(const QJsonObject &d) {
         QWidget *w = nullptr;
         if (type.startsWith(QLatin1String("nickel:"))) {
             w = stockTile(type);
-            if (w && w->parentWidget() == gridWidget) {
+            if (w && qobject_cast<QWidget*>(w->parentWidget()) && w->parentWidget()->objectName() == QLatin1String("nhuiGrid")) {
                 nh_log("layout: widget %d (%s) is already placed, skipped", i, qPrintable(type));
                 continue;
             }
@@ -319,12 +455,11 @@ void NHUIHome::build(const QJsonObject &d) {
                 }
                 const bool shown = stockShown(w);
                 w->setParent(gridWidget);
-                w->setProperty("nhuiShown", QVariant());
                 w->setVisible(shown);
             }
         } else if (NHUIWidget *mine = nhui_create_widget(type, o, gridWidget)) {
             mine->setProperty("nhuiType", type); // for the timing log
-            own.append(mine);
+            pg.own.append(mine);
             mine->show();
             w = mine;
         }
@@ -334,6 +469,13 @@ void NHUIHome::build(const QJsonObject &d) {
         }
 
         gridWidget->add(w, cells);
+        if (type.startsWith(QLatin1String("nickel:"))) {
+            // Nickel sized what's inside while the tile was moving, and only
+            // does it again when the tile's own size changes.
+            const QRect r = w->geometry();
+            w->resize(r.width() - 2, r.height() - 2);
+            w->setGeometry(r);
+        }
         placedWidgets[i] = w;
         for (int y = cells.top(); y <= cells.bottom(); y++)
             for (int x = cells.left(); x <= cells.right(); x++)
@@ -348,16 +490,12 @@ void NHUIHome::build(const QJsonObject &d) {
 }
 
 void NHUIHome::unbuild() {
-    if (!gridWidget)
+    if (!applied())
         return;
-    for (const QPointer<QWidget> &w : placedWidgets)
-        if (w && !dynamic_cast<NHUIWidget*>(w.data()) && w->parentWidget() == gridWidget)
-            park(w);
-    delete gridWidget;
-    gridWidget = nullptr;
-    placedWidgets.clear();
-    own.clear();
-    layout = QJsonObject();
+    for (Page &pg : pages) drop(pg);
+    pages.clear();
+    at = 0;
+    dots->set(this);
 
     // Back where Nickel put them, in the same order.
     for (const Origin &org : origins) {
@@ -365,7 +503,6 @@ void NHUIHome::unbuild() {
             continue;
         const bool shown = stockShown(org.tile);
         org.tile->setParent(org.parent);
-        org.tile->setProperty("nhuiShown", QVariant());
         if (QBoxLayout *bl = qobject_cast<QBoxLayout*>(org.parent->layout()))
             bl->insertWidget(qMin(org.index < 0 ? bl->count() : org.index, bl->count()), org.tile);
         org.tile->setVisible(shown);
@@ -380,7 +517,9 @@ void NHUIHome::unbuild() {
 }
 
 void NHUIHome::setCells(int index, const QRect &cells) {
-    QJsonArray widgets = layout.value(QStringLiteral("widgets")).toArray();
+    if (pages.isEmpty()) return;
+    Page &pg = pages[at];
+    QJsonArray widgets = pg.doc.value(QStringLiteral("widgets")).toArray();
     if (index < 0 || index >= widgets.size())
         return;
     QJsonObject o = widgets[index].toObject();
@@ -389,13 +528,17 @@ void NHUIHome::setCells(int index, const QRect &cells) {
     o[QStringLiteral("w")] = cells.width();
     o[QStringLiteral("h")] = cells.height();
     widgets[index] = o;
-    layout[QStringLiteral("widgets")] = widgets;
-    if (gridWidget && index < placedWidgets.size() && placedWidgets[index])
-        gridWidget->setCells(placedWidgets[index], cells);
+    pg.doc[QStringLiteral("widgets")] = widgets;
+    if (pg.grid && index < pg.placed.size() && pg.placed[index])
+        pg.grid->setCells(pg.placed[index], cells);
 }
 
 void NHUIHome::refresh(bool force) {
-    if (own.isEmpty() || (!force && sinceRefresh.isValid() && sinceRefresh.elapsed() < 3000))
+    if (pages.isEmpty()) return;
+    const QList<QPointer<NHUIWidget>> &own = pages[at].own;
+    QElapsedTimer &sinceRefresh = pages[at].sinceRefresh;
+    // With more pages, a page without our widgets still records the reading time.
+    if ((own.isEmpty() && pages.size() == 1) || (!force && sinceRefresh.isValid() && sinceRefresh.elapsed() < 3000))
         return;
     sinceRefresh.start();
     // Logged so slow libraries show up on a real device: the whole refresh,
@@ -427,7 +570,7 @@ void NHUIHome::refresh(bool force) {
 // status bar plus a gap. The bottom gets that same gap, so the grid sits
 // evenly between the status bar and the tab bar.
 void NHUIHome::syncMargins() {
-    if (!gridWidget || !mainLayout)
+    if (!applied() || !mainLayout)
         return;
     QMargins m = mainLayout->contentsMargins();
     int bottom = 28; // until Nickel's stylesheet has set the top
@@ -438,6 +581,7 @@ void NHUIHome::syncMargins() {
         m.setBottom(bottom);
         mainLayout->setContentsMargins(m);
     }
+    dots->place(bottom);
 }
 
 bool NHUIHome::eventFilter(QObject *obj, QEvent *ev) {
@@ -446,12 +590,12 @@ bool NHUIHome::eventFilter(QObject *obj, QEvent *ev) {
         syncMargins();
     } else if (obj == homeView && ev->type() == QEvent::Show) {
         refresh(false);
-    } else if (ev->type() == QEvent::ShowToParent && gridWidget) {
+    } else if (ev->type() == QEvent::ShowToParent && applied()) {
         // Nickel shows the rows again when it reconfigures Home.
         for (const QPointer<QWidget> &row : rows) {
             if (row == obj) {
                 QPointer<QWidget> target = row;
-                QTimer::singleShot(0, this, [this, target] { if (target && gridWidget) target->hide(); });
+                QTimer::singleShot(0, this, [this, target] { if (target && applied()) target->hide(); });
             }
         }
     }
@@ -459,20 +603,32 @@ bool NHUIHome::eventFilter(QObject *obj, QEvent *ev) {
 }
 
 // One widget per line, so the file stays readable.
-bool NHUIHome::save() {
+static QByteArray nhui_page_text(const QJsonObject &d, const QByteArray &in, const QByteArray &more = QByteArray()) {
     QByteArray out = "{\n";
-    for (auto it = layout.constBegin(); it != layout.constEnd(); ++it) {
+    for (auto it = d.constBegin(); it != d.constEnd(); ++it) {
         if (it.key() == QLatin1String("widgets"))
             continue;
         const QByteArray pair = QJsonDocument(QJsonObject{{ it.key(), it.value() }}).toJson(QJsonDocument::Compact);
-        out += "  " + pair.mid(1, pair.size() - 2) + ",\n";
+        out += in + "  " + pair.mid(1, pair.size() - 2) + ",\n";
     }
-    out += "  \"widgets\": [\n";
-    const QJsonArray widgets = layout.value(QStringLiteral("widgets")).toArray();
+    out += in + "  \"widgets\": [\n";
+    const QJsonArray widgets = d.value(QStringLiteral("widgets")).toArray();
     for (int i = 0; i < widgets.size(); i++)
-        out += "    " + QJsonDocument(widgets[i].toObject()).toJson(QJsonDocument::Compact)
+        out += in + "    " + QJsonDocument(widgets[i].toObject()).toJson(QJsonDocument::Compact)
              + (i + 1 < widgets.size() ? ",\n" : "\n");
-    out += "  ]\n}\n";
+    return out + in + "  ]" + more + "\n" + in + "}";
+}
+
+bool NHUIHome::save() {
+    if (pages.isEmpty()) return false;
+    QByteArray more;
+    int widgets = 0;
+    for (int i = 0; i < pages.size(); i++) {
+        widgets += pages[i].doc.value(QStringLiteral("widgets")).toArray().size();
+        if (i) more += (i > 1 ? ", " : ",\n  \"pages\": [") + nhui_page_text(pages[i].doc, "  ");
+    }
+    if (!more.isEmpty()) more += "]";
+    const QByteArray out = nhui_page_text(pages[0].doc, QByteArray(), more) + "\n";
 
     QDir().mkpath(QFileInfo(file).absolutePath());
     QSaveFile f(file);
@@ -483,7 +639,7 @@ bool NHUIHome::save() {
     nhui_config_set(QStringLiteral("layout"), QStringLiteral("style"), QStringLiteral("custom"));
     if (file != QLatin1String(NHUI_HOME_DIR "/home.json"))
         nhui_config_set(QStringLiteral("layout"), QStringLiteral("file"), file);
-    nh_log("editor: saved %d widgets to %s", (int)widgets.size(), qPrintable(file));
+    nh_log("editor: saved %d widgets on %d pages to %s", widgets, (int)pages.size(), qPrintable(file));
     return true;
 }
 

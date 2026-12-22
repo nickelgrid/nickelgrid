@@ -5,6 +5,7 @@
 // rearranges it (editor.cc).
 
 #include <QElapsedTimer>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
 #include <QMargins>
@@ -42,9 +43,14 @@ private:
     QList<Item> items;
 };
 
-// One per home view. Builds the grid from a layout document, puts Nickel's
-// Home back when asked, refreshes the widgets when Home is shown, and owns
-// the editor.
+class NHUIDots;
+
+// One per home view. Builds Home's pages from a layout document, a grid each,
+// and switches between them; puts Nickel's Home back when asked, refreshes the
+// widgets when Home is shown, and owns the editor.
+//
+// Only the page on screen does any work. A page is built when it's first
+// shown, and kept while it's next to the one on screen.
 class NHUIHome : public QObject {
 public:
     // Applies style ("classic", a preset or "custom") to a new home view.
@@ -56,16 +62,39 @@ public:
     // tiles, arranged as Nickel does). Empty when unknown.
     static QJsonObject preset(const QString &name);
 
+    ~NHUIHome() override;
+
     QWidget *view() const { return homeView; }
-    NHUIGrid *grid() const { return gridWidget; }
-    bool applied() const { return gridWidget != nullptr; }
+    NHUIGrid *grid() const { return cur().grid; }
+    bool applied() const { return grid() != nullptr; }
 
-    // The layout on screen. placed()[i] is the widget for doc's widgets[i],
+    // The page on screen. placed()[i] is the widget for doc's widgets[i],
     // or null when that entry was skipped.
-    const QJsonObject &doc() const { return layout; }
-    const QList<QPointer<QWidget>> &placed() const { return placedWidgets; }
+    const QJsonObject &doc() const { return cur().doc; }
+    const QList<QPointer<QWidget>> &placed() const { return cur().placed; }
 
-    // (Re)builds the grid from d. Nickel's tiles are kept, not recreated.
+    // Every page as one document, as in home.json: the first page, with the
+    // others in its "pages".
+    QJsonObject whole() const;
+    // Replaces every page and shows one of them.
+    void load(const QJsonObject &whole, int page);
+
+    int pageCount() const { return pages.size(); }
+    int page() const { return at; }
+    const QJsonObject &pageDoc(int i) const { return pages[i].doc; }
+    void showPage(int i);
+    void addPage(); // an empty one at the end, with this page's grid
+    void removePage();
+    void movePage(int by);
+    void setPageDoc(int i, const QJsonObject &d); // of a page not on screen
+    bool dropEmptyPages(); // keeps at least one
+    // Whether any page has this Nickel tile; there is only one of each.
+    bool usesTile(const QString &type) const;
+    // While editing the editor takes the swipes, and the dots show a plus.
+    void setEditing(bool on);
+    bool isEditing() const { return editing; }
+
+    // (Re)builds this page from d. Nickel's tiles are kept, not recreated.
     void build(const QJsonObject &d);
     // Removes the grid and puts Nickel's Home back as it built it.
     void unbuild();
@@ -82,7 +111,7 @@ public:
     // empty at times).
     bool stockShown(QWidget *tile) const;
 
-    // Writes doc() to the layout file and switches the config to it.
+    // Writes every page to the layout file and switches the config to it.
     bool save();
     QString layoutFile() const { return file; }
 
@@ -93,24 +122,37 @@ protected:
 private:
     NHUIHome(QWidget *view, QWidget *main, QVBoxLayout *mainLayout, const QString &file);
 
+    struct Page {
+        QJsonObject doc;
+        NHUIGrid *grid = nullptr; // until it's built
+        QList<QPointer<QWidget>> placed;
+        QList<QPointer<NHUIWidget>> own;
+        QElapsedTimer sinceRefresh;
+    };
+    const Page &cur() const { static const Page none; return at < pages.size() ? pages[at] : none; }
+
     void park(QWidget *tile);
+    void drop(Page &pg); // its widgets, not its document
+    void show(int i);
 
     QWidget *homeView, *main;
     QVBoxLayout *mainLayout;
     QString file;
     QMargins nickelMargins;
     QList<QPointer<QWidget>> rows;
-    NHUIGrid *gridWidget = nullptr;
     QWidget *parking = nullptr;
-    QJsonObject layout;
-    QList<QPointer<QWidget>> placedWidgets;
-    QList<QPointer<NHUIWidget>> own;
-    QElapsedTimer sinceRefresh;
+    QList<Page> pages;
+    int at = 0;
+    bool editing = false;
+    NHUIDots *dots = nullptr;
 
     // Where each Nickel tile was before the grid took it, to put it back.
     struct Origin { QPointer<QWidget> tile, parent; int index; };
     QList<Origin> origins;
 };
+
+// The widgets on every page but the one on screen, for what must outlive them.
+QJsonArray nhui_widgets_elsewhere();
 
 // editor.cc: adds the cog to the status bar and runs the editor for home.
 void nhui_editor_attach(NHUIHome *home);

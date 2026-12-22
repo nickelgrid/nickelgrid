@@ -13,6 +13,7 @@
 
 #include "common.h"
 #include "script.h"
+#include "../layouts.h"
 #include "../userwidgets.h"
 #include <QCryptographicHash>
 #include <QJSEngine>
@@ -482,11 +483,14 @@ private:
     }
     // The same widget at the same size, with the same options and look.
     QString pictureName() const {
-        QJsonObject o = entry;
+        const QByteArray id = lookKey().toUtf8() + QByteArray::number(width()) + 'x' + QByteArray::number(height());
+        return entryName(entry) + QString::fromLatin1(QCryptographicHash::hash(id, QCryptographicHash::Sha1).toHex().left(12)) + QStringLiteral(".png");
+    }
+    // The first part of the name: all that's known of a page that isn't built.
+    static QString entryName(QJsonObject o) {
         for (const char *k : { "x", "y", "w", "h" }) o.remove(QLatin1String(k));
-        const QByteArray id = QJsonDocument(o).toJson(QJsonDocument::Compact) + lookKey().toUtf8()
-                            + QByteArray::number(width()) + 'x' + QByteArray::number(height());
-        return QString::fromLatin1(QCryptographicHash::hash(id, QCryptographicHash::Sha1).toHex().left(20)) + QStringLiteral(".png");
+        const QByteArray id = QJsonDocument(o).toJson(QJsonDocument::Compact);
+        return QString::fromLatin1(QCryptographicHash::hash(id, QCryptographicHash::Sha1).toHex().left(12)) + QLatin1Char('-');
     }
     static QByteArray digest(const QImage &img) {
         QCryptographicHash h(QCryptographicHash::Sha1);
@@ -528,9 +532,11 @@ private:
             inUse.insert(w->pictureName());
         }
         if (inUse.isEmpty()) return false;
+        QSet<QString> elsewhere; // on the other pages
+        for (const QJsonValue &v : nhui_widgets_elsewhere()) elsewhere.insert(entryName(v.toObject()));
         QDir dir(QStringLiteral(NHUI_PICTURES)); // of widgets since removed, resized or changed
         for (const QString &f : dir.entryList(QDir::Files))
-            if (!inUse.contains(f)) dir.remove(f);
+            if (!inUse.contains(f) && !elsewhere.contains(f.left(13))) dir.remove(f);
         return false;
     }
     void savePicture() {

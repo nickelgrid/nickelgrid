@@ -4,6 +4,7 @@
 #define NHUI_EDITOR_OVERLAY_H
 
 #include "common.h"
+#include "../swipe.h"
 
 // --- the overlay over Home
 
@@ -196,6 +197,9 @@ protected:
         if (ed->sheetOpen() || ed->sel < 0 || !(dragMove || pressHit == HitHandle))
             return;
         const QPointF d = ev->position() - pressPos;
+        // A widget as wide as the page can't go sideways: that's a swipe.
+        if (!dragging && dragMove && NHUISwipe::sideways(d, 0) && ed->cellsAt(ed->sel).width() == ed->home->grid()->columns)
+            return;
         if (!dragging && qAbs(d.x()) + qAbs(d.y()) < 24 * s())
             return;
         NHUIGrid *g = ed->home->grid();
@@ -231,6 +235,12 @@ protected:
             ed->closeSheet();
             return;
         }
+        const QPointF d = ev->position() - pressPos;
+        if (NHUISwipe::sideways(d, 45 * s())) {
+            // Not from here: the page takes its widgets with it.
+            QTimer::singleShot(0, ed, [e = ed, by = d.x() < 0 ? 1 : -1] { if (e->editing) e->turnPage(by); });
+            return;
+        }
         int tool = -1;
         QPoint cell;
         const Hit hit = hitAt(ev->position(), tool, cell);
@@ -248,7 +258,9 @@ protected:
             break;
         case HitCell: {
             const int at = ed->indexAtCell(cell);
-            if (ed->resizeArmed && ed->sel >= 0) {
+            if (ed->carrying()) {
+                if (at < 0) ed->putDown(cell);
+            } else if (ed->resizeArmed && ed->sel >= 0) {
                 ed->moveTo(ed->resizedTo(cell));
                 ed->resizeArmed = false;
                 update();

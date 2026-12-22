@@ -12,6 +12,8 @@
 //    e-ink;
 //  - with nothing selected, tapping a free cell opens the widget picker for
 //    that spot;
+//  - swiping turns the page, past the last one to a new page; a selected
+//    widget comes along, and a tap on a free cell puts it down;
 //  - a bar over the tab bar holds Add, Page, Undo and Done.
 // Sheets slide over the bottom of the screen: Add (live previews of every
 // widget), Style (the widget in each look), Options (each widget's few
@@ -51,7 +53,8 @@ void NHUIEditor::begin() {
     originalConfig = nhui_config_read();
     if (wasClassic)
         home->build(NHUIHome::preset(QStringLiteral("classic")));
-    original = home->doc();
+    original = home->whole();
+    home->setEditing(true);
     undo.clear();
     sel = -1;
     resizeArmed = false;
@@ -70,11 +73,13 @@ void NHUIEditor::finish() {
     delete bar;
     bar = nullptr;
     editing = false;
-    sel = -1;
+    sel = carried = -1;
     for (const QPointer<NHUICog> &c : cogs)
         if (c) c->setActive(false);
 
-    if (home->doc() != original) {
+    home->setEditing(false);
+    home->dropEmptyPages();
+    if (home->whole() != original) {
         home->save();
     } else if (wasClassic) {
         // Nothing changed: Nickel's Home as it was, and no file written.

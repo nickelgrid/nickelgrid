@@ -638,7 +638,7 @@ public:
 
     // --- changes
 
-    void pushUndo() { undo.append(home->doc()); }
+    void pushUndo() { undo.append({ home->whole(), home->page() }); }
 
     void rebuild(const QJsonObject &d) {
         home->build(d);
@@ -775,11 +775,103 @@ public:
 
     void undoLast() {
         if (undo.isEmpty()) return;
-        const QJsonObject d = undo.takeLast();
-        if (sel >= d.value(QStringLiteral("widgets")).toArray().size())
-            sel = -1;
+        const Undo u = undo.takeLast();
+        const bool here = u.page == home->page() && u.whole.value(QStringLiteral("pages")) == home->whole().value(QStringLiteral("pages"));
+        home->load(u.whole, u.page);
+        if (!here || sel >= widgets().size()) sel = -1;
         resizeArmed = false;
+        raiseUi();
+        updateUi();
+    }
+
+    // --- pages
+
+    // The next page, or a new empty one after the last. A selected widget
+    // comes along, to be put down there.
+    void turnPage(int by) {
+        const int to = home->page() + by;
+        if (to < 0) return;
+        if (to >= home->pageCount()) {
+            if (widgets().isEmpty()) return; // this is the new one
+            home->addPage();
+        }
+        if (sel >= 0) {
+            carried = sel;
+            carriedFrom = home->page();
+        }
+        showPage(to);
+    }
+
+    void showPage(int i) {
+        sel = -1;
+        resizeArmed = false;
+        home->showPage(i);
+        raiseUi();
+        updateUi();
+    }
+
+    bool carrying() const { return carried >= 0; }
+
+    // Puts the carried widget down on this page: over cell if it can, else in
+    // the first free spot.
+    void putDown(const QPoint &cell) {
+        const int i = carried, from = carriedFrom;
+        if (i < 0) return;
+        if (from == home->page()) {
+            carried = -1;
+            sel = i;
+            if (cell.x() >= 0) moveToCell(cell);
+            updateUi();
+            return;
+        }
+        QJsonObject src = home->pageDoc(from);
+        QJsonArray ws = src.value(QStringLiteral("widgets")).toArray();
+        QJsonObject o = ws.at(i).toObject();
+        const QRect r = findSpot(o.value(QStringLiteral("w")).toInt(1), o.value(QStringLiteral("h")).toInt(1), cell);
+        if (!r.isValid()) return; // this page is full
+        carried = -1;
+        pushUndo();
+        ws.removeAt(i);
+        src[QStringLiteral("widgets")] = ws;
+        home->setPageDoc(from, src);
+        o[QStringLiteral("x")] = r.x(); o[QStringLiteral("y")] = r.y();
+        o[QStringLiteral("w")] = r.width(); o[QStringLiteral("h")] = r.height();
+        QJsonObject d = home->doc();
+        ws = d.value(QStringLiteral("widgets")).toArray();
+        ws.append(o);
+        d[QStringLiteral("widgets")] = ws;
         rebuild(d);
+        sel = ws.size() - 1;
+        updateUi();
+    }
+
+    // Back to where it came from.
+    void cancelCarry() {
+        const int i = carried;
+        carried = -1;
+        showPage(carriedFrom);
+        sel = i;
+        updateUi();
+    }
+
+    void addPage() {
+        if (!home->pageDoc(home->pageCount() - 1).value(QStringLiteral("widgets")).toArray().isEmpty())
+            home->addPage();
+        showPage(home->pageCount() - 1);
+    }
+    void removePage() {
+        if (home->pageCount() < 2) return;
+        pushUndo();
+        sel = -1;
+        home->removePage();
+        raiseUi();
+        updateUi();
+    }
+    void movePage(int by) {
+        if (home->page() + by < 0 || home->page() + by >= home->pageCount()) return;
+        pushUndo();
+        home->movePage(by);
+        raiseUi();
         updateUi();
     }
 
@@ -808,7 +900,9 @@ private:
     NHUIOverlay *overlay = nullptr;
     NHUIEditBar *bar = nullptr;
     QPointer<NHUISheet> sheet;
-    QList<QJsonObject> undo;
+    struct Undo { QJsonObject whole; int page; };
+    QList<Undo> undo;
+    int carried = -1, carriedFrom = 0; // a widget on its way to another page
     QJsonObject original;
     QByteArray originalConfig;
     bool wasClassic = false;

@@ -24,6 +24,7 @@
 - **Over twenty widgets:** your current book, reading goals and streaks, highlights, shelves, a clock, a calendar, stats and more.
 - **Edit on the Kobo:** tap the cog in the status bar to add, move and resize widgets. No computer needed.
 - **Six styles** for every widget, plus variants like a tear-off calendar or a flip clock.
+- **Several pages** to swipe between.
 - **Your own wallpaper,** running behind the status bar too.
 - **Your colours:** swap Kobo's red accent for any colour, on colour Kobos.
 - **Your own widgets:** write one in JavaScript, drop its folder on the Kobo, and it shows up in the editor. [Nine are ready to use](examples/widgets): clocks, a streak pet, a window, a critter to look after.

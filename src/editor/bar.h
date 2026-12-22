@@ -38,7 +38,7 @@ public:
     }
 
 protected:
-    enum { BtnAdd, BtnPage, BtnUndo, BtnDone, BtnStyle, BtnOptions, BtnRemove, BtnLook };
+    enum { BtnAdd, BtnPage, BtnUndo, BtnDone, BtnStyle, BtnOptions, BtnRemove, BtnLook, BtnPlace, BtnCancel };
 
     bool enabled(int b) const {
         if (b == BtnUndo) return ed->canUndo();
@@ -53,7 +53,8 @@ protected:
     // on it.
     QList<QPair<QRectF, int>> buttons() const {
         QList<int> ids;
-        if (ed->sel >= 0) ids = { BtnStyle, BtnOptions, BtnRemove, BtnUndo, BtnDone };
+        if (ed->carrying()) ids = { BtnPlace, BtnCancel };
+        else if (ed->sel >= 0) ids = { BtnStyle, BtnOptions, BtnRemove, BtnUndo, BtnDone };
         else              ids = { BtnAdd, BtnPage, BtnLook, BtnUndo, BtnDone };
         QList<QPair<QRectF, int>> out;
         const qreal w = qreal(width()) / ids.size();
@@ -71,6 +72,8 @@ protected:
         case BtnStyle:   return QStringLiteral("Style");
         case BtnOptions: return QStringLiteral("Options");
         case BtnLook:    return QStringLiteral("Look");
+        case BtnPlace:   return QStringLiteral("Place here");
+        case BtnCancel:  return QStringLiteral("Cancel");
         default:         return QStringLiteral("Remove");
         }
     }
@@ -91,7 +94,7 @@ protected:
         for (const auto &b : buttons()) {
             const QRectF r = b.first;
             const bool on = enabled(b.second);
-            const bool done = b.second == BtnDone;
+            const bool done = b.second == BtnDone || b.second == BtnPlace;
             const QColor ink = !on ? NHUI_DIM : done ? nhui_accent() : QColor(Qt::black);
             const qreal is = 20 * s;
             const QRectF icon(r.center().x() - is / 2, h * 0.34 - is / 2, is, is);
@@ -112,6 +115,14 @@ protected:
                 p.drawText(icon.adjusted(-8 * s, 0, 8 * s, 0), Qt::AlignCenter, QStringLiteral("Aa"));
                 break;
             }
+            case BtnCancel: {
+                const qreal d = is * 0.36;
+                p.setPen(QPen(ink, 2 * stroke, Qt::SolidLine, Qt::RoundCap));
+                p.drawLine(icon.center() - QPointF(d, d), icon.center() + QPointF(d, d));
+                p.drawLine(icon.center() - QPointF(d, -d), icon.center() + QPointF(d, -d));
+                break;
+            }
+            case BtnPlace:
             case BtnDone: {
                 p.setPen(QPen(ink, 2.2 * stroke, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
                 p.setBrush(Qt::NoBrush);
@@ -148,6 +159,8 @@ protected:
             case BtnOptions: ed->openSheet(2); break;
             case BtnRemove:  ed->removeSelected(); break;
             case BtnUndo: ed->undoLast(); break;
+            case BtnPlace:  ed->putDown(QPoint(-1, -1)); break;
+            case BtnCancel: ed->cancelCarry(); break;
             case BtnDone: QTimer::singleShot(0, ed, [e = ed] { e->finish(); }); break;
             }
             return;

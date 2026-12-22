@@ -29,7 +29,7 @@ protected:
             if (g == NHUI_NICKEL) {
                 QWidget *tile = ed->home->stockTile(type);
                 // Only tiles not on Home already, and not empty for now.
-                if (!tile || tile->parentWidget() == grid || !ed->home->stockShown(tile))
+                if (!tile || ed->home->usesTile(type) || !ed->home->stockShown(tile))
                     continue;
                 if (tile->width() < 50 || tile->height() < 50)
                     tile->resize(size);
