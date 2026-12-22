@@ -37,7 +37,8 @@ MAKEVARS=(
 )
 
 make clean >/dev/null
-make "${MAKEVARS[@]}" all strip kobo
+make -j"$(nproc)" "${MAKEVARS[@]}" all
+make "${MAKEVARS[@]}" strip kobo
 
 # Refuse a build that needs a newer glibc/libstdc++ than the firmware ships.
 SO=src/libnickelgrid.so
