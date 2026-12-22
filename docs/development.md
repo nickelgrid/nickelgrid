@@ -19,7 +19,7 @@ emulator. Tested on a real Kobo and in the QEMU emulator (`emu/`), firmware
 | `src/widgets/library.cc` | shelf, year in books, collections, author |
 | `src/widgets/buttons.cc` | the quick-action buttons |
 | `src/widgets/decor.cc` | quote, image, label |
-| `src/widgets/script.cc` | widgets people write in JavaScript: the engine, its time limit, and painting what scripts draw |
+| `src/widgets/script.cc` | widgets people write in JavaScript: the engine, its time limit, painting what scripts draw, and a fix for a crash in the firmware's JavaScript memory |
 | `src/books.cc` | opens a book through Nickel, with the per-firmware size table |
 | `src/actions.cc` | the quick actions: Nickel's tab signals, sync, Wi-Fi and sleep |
 | `src/editor/common.h` | shared by the editor: widget kinds and options, drawing helpers, the cog, the editor and the sheet base |

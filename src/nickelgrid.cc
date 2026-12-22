@@ -96,6 +96,8 @@ class QLabel;
 class QPixmap;
 extern void (*NHUI_QLabel_setPixmap)(QLabel *, const QPixmap &);
 
+extern int (*NHUI_mprotect)(void *, size_t, int);
+
 static struct nh_hook NickelGridHook[] = {
     {
         .sym      = "_ZN12HomePageViewC1EP7QWidget",
@@ -105,6 +107,15 @@ static struct nh_hook NickelGridHook[] = {
         .desc     = "home page view construction",
         .optional = false,
     }, // libnickel 6.1.286258 * _ZN12HomePageViewC1EP7QWidget
+    // Keeps Qt's JavaScript engine from crashing when it frees memory (script.cc).
+    {
+        .sym      = "mprotect",
+        .sym_new  = "_nhui_qml_mprotect",
+        .lib      = "libQt6Qml.so.6",
+        .out      = nh_symoutptr(NHUI_mprotect),
+        .desc     = "JavaScript memory fix",
+        .optional = true,
+    }, // libQt6Qml 6.5.2 (firmware 6.1.286258) * mprotect
     // The accent colour (look.cc): Nickel's red in its style sheets and colours.
     {
         .sym      = "_ZN7QWidget13setStyleSheetERK7QString",

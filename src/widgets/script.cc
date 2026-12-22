@@ -14,9 +14,22 @@
 #include <QSet>
 #include <chrono>
 #include <condition_variable>
+#include <sys/mman.h>
 #include <functional>
 #include <mutex>
 #include <thread>
+
+// The firmware's Qt 6.5.2 has a bug in its JavaScript memory: a block the garbage
+// collector gives back is locked with mprotect(PROT_NONE), but the function that
+// should unlock it again before reuse is empty, so the next allocation crashes
+// Nickel. The pages have already been returned with madvise by then, so skipping
+// the lock costs nothing and leaves the block usable.
+int (*NHUI_mprotect)(void *, size_t, int) = nullptr;
+
+extern "C" __attribute__((visibility("default"))) int _nhui_qml_mprotect(void *addr, size_t len, int prot) {
+    if (prot == PROT_NONE) return 0;
+    return NHUI_mprotect(addr, len, prot);
+}
 
 namespace {
 
@@ -439,6 +452,7 @@ private:
         ops.clear();
         taps.clear();
         if (!kind) { error = QStringLiteral("This widget's folder is gone"); return; }
+        if (!NHUI_mprotect) { error = QStringLiteral("Your own widgets don't work on this firmware yet"); return; }
         Engine *e = engine();
         if (e->runner.isError()) { setError(e->runner.toString()); return; }
         QJSValue fn = drawFunction(e, kind);
