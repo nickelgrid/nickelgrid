@@ -180,7 +180,7 @@ void NHUIGrid::resizeEvent(QResizeEvent *ev) {
 // --- home
 
 static NHUIHome *nhui_home = nullptr; // the latest
-static int nhui_last_page = 0;        // Home opens where it was left, until a restart
+static int nhui_last_page = -1;       // Home opens where it was left, until a restart
 
 static QWidget *nhui_child(QWidget *parent, const char *name) {
     return parent ? parent->findChild<QWidget*>(QString::fromLatin1(name)) : nullptr;
@@ -225,7 +225,7 @@ NHUIHome::NHUIHome(QWidget *view, QWidget *main, QVBoxLayout *mainLayout, const 
     view->installEventFilter(this);
     main->installEventFilter(this);
     dots = new NHUIDots(main);
-    new NHUISwipe(this);
+    swipe = new NHUISwipe(this);
     nhui_home = this;
 }
 
@@ -273,7 +273,7 @@ void NHUIHome::drop(Page &pg) {
     pg.sinceRefresh.invalidate();
 }
 
-static const QString nhui_pages_key = QStringLiteral("pages");
+static const QString nhui_pages_key = QStringLiteral("pages"), nhui_default_key = QStringLiteral("default");
 
 QJsonObject NHUIHome::whole() const {
     if (pages.isEmpty()) return QJsonObject();
@@ -281,22 +281,31 @@ QJsonObject NHUIHome::whole() const {
     QJsonArray more;
     for (int i = 1; i < pages.size(); i++) more.append(pages[i].doc);
     if (!more.isEmpty()) d[nhui_pages_key] = more;
+    if (first > 0) d[nhui_default_key] = first + 1;
     return d;
 }
 
 void NHUIHome::load(const QJsonObject &d, int page) {
     for (Page &pg : pages) drop(pg);
     pages.clear();
-    Page first;
-    first.doc = d;
-    first.doc.remove(nhui_pages_key);
-    pages.append(first);
+    Page one;
+    one.doc = d;
+    one.doc.remove(nhui_pages_key);
+    one.doc.remove(nhui_default_key);
+    pages.append(one);
     for (const QJsonValue &v : d.value(nhui_pages_key).toArray()) {
         Page pg;
         pg.doc = v.toObject();
         pages.append(pg);
     }
-    show(qBound(0, page, int(pages.size()) - 1));
+    first = qBound(1, d.value(nhui_default_key).toInt(1), int(pages.size())) - 1;
+    show(page < 0 ? first : qMin(page, int(pages.size()) - 1));
+}
+
+void NHUIHome::setDefaultPage(int i) {
+    if (i < 0 || i >= pages.size()) return;
+    first = i;
+    dots->set(this);
 }
 
 void NHUIHome::showPage(int i) {
@@ -342,6 +351,7 @@ void NHUIHome::removePage() {
     if (pages.size() < 2) return;
     drop(pages[at]);
     pages.removeAt(at);
+    if (at <= first) first = at == first ? 0 : first - 1;
     show(qMin(at, int(pages.size()) - 1));
 }
 
@@ -349,6 +359,8 @@ void NHUIHome::movePage(int by) {
     const int to = at + by;
     if (to < 0 || to >= pages.size()) return;
     pages.move(at, to);
+    if (first == at) first = to;
+    else if (first == to) first = at;
     show(at = to);
 }
 
@@ -365,6 +377,7 @@ bool NHUIHome::dropEmptyPages() {
         drop(pages[i]);
         pages.removeAt(i);
         if (i < at) at--;
+        if (i <= first) first = i == first ? 0 : first - 1;
         any = true;
     }
     if (any) show(qMin(at, int(pages.size()) - 1));
@@ -590,6 +603,7 @@ bool NHUIHome::eventFilter(QObject *obj, QEvent *ev) {
         syncMargins();
     } else if (obj == homeView && ev->type() == QEvent::Show) {
         refresh(false);
+        swipe->watchHomeTab();
     } else if (ev->type() == QEvent::ShowToParent && applied()) {
         // Nickel shows the rows again when it reconfigures Home.
         for (const QPointer<QWidget> &row : rows) {
@@ -628,7 +642,9 @@ bool NHUIHome::save() {
         if (i) more += (i > 1 ? ", " : ",\n  \"pages\": [") + nhui_page_text(pages[i].doc, "  ");
     }
     if (!more.isEmpty()) more += "]";
-    const QByteArray out = nhui_page_text(pages[0].doc, QByteArray(), more) + "\n";
+    QJsonObject one = pages[0].doc;
+    if (first > 0) one[nhui_default_key] = first + 1;
+    const QByteArray out = nhui_page_text(one, QByteArray(), more) + "\n";
 
     QDir().mkpath(QFileInfo(file).absolutePath());
     QSaveFile f(file);

@@ -875,6 +875,12 @@ public:
         updateUi();
     }
 
+    void makeDefault() {
+        pushUndo();
+        home->setDefaultPage(home->page());
+        updateUi();
+    }
+
     bool canUndo() const { return !undo.isEmpty(); }
 
     // --- session

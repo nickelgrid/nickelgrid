@@ -8,11 +8,21 @@
 #include <QApplication>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QTimer>
 #include <QTouchEvent>
 
 #include <NickelHook.h>
 
-// A dot for each page under the grid, the current one filled. Hidden with one
+// The house that marks the default page, r from its middle to its walls.
+inline void nhui_house(QPainter &p, const QPointF &c, qreal r) {
+    QPolygonF h;
+    h << c + QPointF(0, -1.35 * r) << c + QPointF(1.35 * r, -0.1 * r) << c + QPointF(r, -0.1 * r) << c + QPointF(r, r)
+      << c + QPointF(-r, r) << c + QPointF(-r, -0.1 * r) << c + QPointF(-1.35 * r, -0.1 * r);
+    p.drawPolygon(h);
+}
+
+// A dot for each page under the grid, a house for the default one, and the
+// current one filled. Hidden with one
 // page, except while editing, when a plus stands for the next new page.
 class NHUIDots : public QWidget {
 public:
@@ -24,6 +34,7 @@ public:
     void set(const NHUIHome *home) {
         count = home->pageCount();
         at = home->page();
+        house = count > 1 ? home->defaultPage() : -1;
         plus = home->isEditing();
         setVisible(count > 1 || (plus && count));
         raise();
@@ -45,7 +56,8 @@ protected:
             // White around each, to stand out on a wallpaper.
             p.setPen(Qt::NoPen);
             p.setBrush(Qt::white);
-            p.drawEllipse(c, r + 2 * s, r + 2 * s);
+            if (i == house) nhui_house(p, c, r + 2.5 * s);
+            else            p.drawEllipse(c, r + 2 * s, r + 2 * s);
             p.setPen(QPen(Qt::black, 1.2 * s));
             if (i == count) {
                 p.drawLine(c - QPointF(r, 0), c + QPointF(r, 0));
@@ -53,16 +65,18 @@ protected:
                 continue;
             }
             p.setBrush(i == at ? Qt::black : Qt::white);
-            p.drawEllipse(c, r, r);
+            if (i == house) nhui_house(p, c, r + 0.7 * s);
+            else            p.drawEllipse(c, r, r);
         }
     }
 
 private:
-    int count = 0, at = 0;
+    int count = 0, at = 0, house = -1;
     bool plus = false;
 };
 
-// Turns pages on a sideways swipe. Touches are followed where they reach the
+// Turns pages on a sideways swipe, and goes to the default page when the Home
+// tab is tapped with Home already up. Touches are followed where they reach the
 // window: Nickel's own tiles take them as gestures, which hides the movement
 // from everything below. Those let go of a finger that moves by themselves;
 // our widgets, which get mouse events, are told that it left them, so they
@@ -72,6 +86,24 @@ public:
     explicit NHUISwipe(NHUIHome *home) : QObject(home), home(home) { qApp->installEventFilter(this); }
 
     static bool sideways(const QPointF &d, qreal least) { return qAbs(d.x()) >= least && qAbs(d.x()) > 2 * qAbs(d.y()); }
+
+    // Nickel's tab bar says when its Home tab is tapped (MainNavView::home()).
+    // It may not be there yet when Home is built, so this waits for a show.
+    void watchHomeTab() {
+        if (homeTab) return;
+        for (QWidget *w : home->view()->window()->findChildren<QWidget *>()) {
+            if (!w->inherits("MainNavView")) continue;
+            // A timer has the slot to connect to; it also lets Nickel go first.
+            homeTab = new QTimer(this);
+            homeTab->setSingleShot(true);
+            connect(homeTab, &QTimer::timeout, this, [this] {
+                if (wasUp && !home->isEditing()) home->showPage(home->defaultPage());
+            });
+            if (!connect(w, SIGNAL(home()), homeTab, SLOT(start())))
+                nh_log("pages: the Home tab has no home() signal, tapping it won't change page");
+            return;
+        }
+    }
 
 protected:
     bool eventFilter(QObject *obj, QEvent *ev) override {
@@ -112,6 +144,7 @@ private:
         }
         if (begin) {
             on = swiping = left = false;
+            wasUp = home->view()->isVisible();
             byTouch = touch;
             if (home->pageCount() < 2 || home->isEditing() || !home->view()->isVisible()) return;
             start = pos;
@@ -140,6 +173,8 @@ private:
     }
 
     NHUIHome *home;
+    QTimer *homeTab = nullptr;
+    bool wasUp = false;    // Home was showing when the finger came down
     bool on = false;       // a finger is down on Home
     bool byTouch = false;  // following touch events rather than the mouse
     bool swiping = false;  // until the next finger, to swallow its last events

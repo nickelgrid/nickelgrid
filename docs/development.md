@@ -9,7 +9,7 @@ emulator. Tested on a real Kobo and in the QEMU emulator (`emu/`), firmware
 |---|---|
 | `src/nickelgrid.cc` | the mod: hook, config, wallpaper |
 | `src/layouts.cc` | the grid: home.json loading, built-in grids, placing widgets and Nickel tiles, and Home's pages |
-| `src/swipe.h` | the page dots, and turning pages with a swipe |
+| `src/swipe.h` | the page dots, turning pages with a swipe, and the Home tab going to the default page |
 | `src/widgets/common.h`, `common.cc` | shared by all widgets: looks, the type scale, drawing helpers, covers, tap and hold, the variant list |
 | `src/widgets/data.cc` | what widgets read: Kobo's database, the reading history, quotes |
 | `src/widgets/factory.cc` | creates a widget from its `home.json` entry |

@@ -44,6 +44,7 @@ private:
 };
 
 class NHUIDots;
+class NHUISwipe;
 
 // One per home view. Builds Home's pages from a layout document, a grid each,
 // and switches between them; puts Nickel's Home back when asked, refreshes the
@@ -76,13 +77,16 @@ public:
     // Every page as one document, as in home.json: the first page, with the
     // others in its "pages".
     QJsonObject whole() const;
-    // Replaces every page and shows one of them.
+    // Replaces every page and shows one of them, or the default for -1.
     void load(const QJsonObject &whole, int page);
 
     int pageCount() const { return pages.size(); }
     int page() const { return at; }
     const QJsonObject &pageDoc(int i) const { return pages[i].doc; }
     void showPage(int i);
+    // The page a restart and the Home tab open. It keeps the role when moved.
+    int defaultPage() const { return first; }
+    void setDefaultPage(int i);
     void addPage(); // an empty one at the end, with this page's grid
     void removePage();
     void movePage(int by);
@@ -142,9 +146,10 @@ private:
     QList<QPointer<QWidget>> rows;
     QWidget *parking = nullptr;
     QList<Page> pages;
-    int at = 0;
+    int at = 0, first = 0;
     bool editing = false;
     NHUIDots *dots = nullptr;
+    NHUISwipe *swipe = nullptr;
 
     // Where each Nickel tile was before the grid took it, to put it back.
     struct Origin { QPointer<QWidget> tile, parent; int index; };

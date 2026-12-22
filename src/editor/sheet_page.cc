@@ -1,6 +1,7 @@
 // The Page sheet: wallpaper, its strength, the grid size, Home's pages, and the image browser.
 
 #include "common.h"
+#include "../swipe.h"
 
 // Page: wallpaper (the mod's folder, or any image on the Kobo through the
 // browser), its strength, which bars it runs under, and the grid size.
@@ -241,7 +242,8 @@ protected:
     }
 
     // Home's pages: arrows to the ones beside this one, with the bin and the
-    // plus at the edges. The name opens a list for moving this page.
+    // plus at the edges. The name opens a list for moving this page or making it
+    // the default, which has a house.
     void paintPages(QPainter &p, const QRectF &body, qreal y) {
         const int n = ed->home->pageCount(), at = ed->home->page();
         const qreal h = PagesH * s(), b = 48 * s();
@@ -256,13 +258,19 @@ protected:
         const QFont f = nhui_ui_font(12.5 * s());
         const QString text = QStringLiteral("PAGE %1 OF %2").arg(at + 1).arg(n);
         const qreal arrow = n > 1 ? 20 * s() : 0; // the list's
-        const qreal w = QFontMetrics(f).horizontalAdvance(text) + arrow + 24 * s(), bh = 35 * s();
+        const qreal house = n > 1 && at == ed->home->defaultPage() ? 19 * s() : 0;
+        const qreal w = QFontMetrics(f).horizontalAdvance(text) + house + arrow + 24 * s(), bh = 35 * s();
         const QRectF name(body.center().x() - w / 2, y + (h - bh) / 2, w, bh);
         const bool open = menu && menuId == 284;
         if (open) p.fillRect(name.toAlignedRect(), Qt::black);
         p.setPen(open ? Qt::white : Qt::black);
         p.setFont(f);
-        p.drawText(name.adjusted(0, 0, -arrow, 0), Qt::AlignCenter, text);
+        p.drawText(name.adjusted(house, 0, -arrow, 0), Qt::AlignCenter, text);
+        if (house > 0) {
+            p.setPen(Qt::NoPen);
+            p.setBrush(open ? Qt::white : Qt::black);
+            nhui_house(p, QPointF(name.left() + 18 * s(), name.center().y()), 5 * s());
+        }
         if (n > 1) {
             nhui_icon_drop(p, QPointF(name.right() - 17 * s(), name.center().y()), open, s());
             hit(name, 284);
@@ -313,7 +321,11 @@ protected:
             QList<int> by;
             if (ed->home->page() > 0) { labels << QStringLiteral("Move earlier"); by << -1; }
             if (ed->home->page() < ed->home->pageCount() - 1) { labels << QStringLiteral("Move later"); by << 1; }
-            openMenu(id, pagesAnchor, labels, -1, [this, by](int i) { ed->movePage(by[i]); });
+            if (ed->home->page() != ed->home->defaultPage()) { labels << QStringLiteral("Make default"); by << 0; }
+            openMenu(id, pagesAnchor, labels, -1, [this, by](int i) {
+                if (by[i]) ed->movePage(by[i]);
+                else       ed->makeDefault();
+            });
             return;
         }
         if (id >= 260 && id < 263) {
