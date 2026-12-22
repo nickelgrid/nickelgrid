@@ -15,7 +15,7 @@
 //  - a bar over the tab bar holds Add, Page, Undo and Done.
 // Sheets slide over the bottom of the screen: Add (live previews of every
 // widget), Style (the widget in each look), Options (each widget's few
-// choices, as buttons and steppers) and Page (wallpaper, its strength, and
+// choices, as rows like the ones in Nickel's Settings) and Page (wallpaper, its strength, and
 // whether it runs under the bars).
 //
 // Done (or the cog again) writes home.json and switches the config to it.
@@ -112,7 +112,7 @@ void NHUIEditor::closeSheet() {
 void NHUIEditor::raiseUi() {
     if (overlay) { overlay->raise(); overlay->update(); }
     if (bar) bar->raise();
-    if (sheet) sheet->raise();
+    if (sheet) sheet->raiseAll();
 }
 
 QList<QWidget*> NHUIEditor::uiWidgets() const {

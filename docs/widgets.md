@@ -64,16 +64,18 @@ Everything but `name` is optional.
 
 Each option has a `key`, a `type` and a `default`. The key can't be one the
 layout uses (`type`, `x`, `y`, `w`, `h`, `style`, `variant`, `radius`,
-`border`, `color`, `color_on`).
+`border`, `color`, `color_on`). Add a `label` to name its row; otherwise the
+key is used, so `hemisphere` shows as "Hemisphere".
 
 | Type | Extra keys | Shown as |
 |---|---|---|
-| `choice` | `choices`: `[{ "value": "north", "label": "North" }, …]` | A row of buttons |
-| `bool` | `labels`: `["On label", "Off label"]` | Two buttons |
+| `choice` | `choices`: `[{ "value": "north", "label": "North" }, …]` | A row of buttons, or a drop-down list if they don't fit |
+| `bool` | `labels`: `["On label", "Off label"]` | A switch, named by its `label` or else the on label |
 | `number` | `min`, `max`, `step`, `format` (like `"%1 days"`) | A stepper |
 | `text` | `placeholder` | A text field with Nickel's keyboard |
 
-A `text` option with the key `title` also gets a **None** button.
+A `text` option with the key `title` also gets a switch
+to turn the heading off.
 
 ## widget.js
 

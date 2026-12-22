@@ -25,7 +25,7 @@ emulator. Tested on a real Kobo and in the QEMU emulator (`emu/`), firmware
 | `src/editor/common.h` | shared by the editor: widget kinds and options, drawing helpers, the cog, the editor and the sheet base |
 | `src/editor/session.cc` | starting and finishing an edit, opening sheets, the cogs, and the debug gallery |
 | `src/editor/overlay.h`, `bar.h` | the edit overlay over Home and the bar over the tab bar |
-| `src/editor/sheet_*.cc` | the Add and Style, Options, Page and Look sheets |
+| `src/editor/sheet_*.cc` | the Add and Style, Options, Page and Look sheets, drawn with Nickel's fonts, sizes and icons |
 | `src/look.cc` | the accent colour across Nickel, the text size, and hiding status bar parts |
 | `src/safety.cc` | crash protection: the start counter, safe mode and the `disable` switch |
 | `src/userwidgets.cc` | finds the widgets people write in `.adds/nickelgrid/widgets/` and reads their `widget.json` |

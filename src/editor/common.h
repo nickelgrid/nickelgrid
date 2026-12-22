@@ -132,13 +132,14 @@ inline const struct NHUIOptSpec {
     const char *choices; // or the stepper's format, with %1 for the number
     const char *def;
     int min, max, step;
+    const char *label = nullptr; // a user widget's own; see nhui_opt_label()
 } nhui_builtin_opts[] = {
     { "clock",      "",        NHUI_OPT_CLOCK,     "both|Time + date;time|Time;date|Date", "both", 0, 0, 0 },
     { "clock",      "align",   NHUI_OPT_CHOICE,    "left|Left;center|Centre;right|Right", "center", 0, 0, 0 },
     { "clock",      "hours",   NHUI_OPT_CHOICE,    "|Auto;12|12-hour;24|24-hour", "", 0, 0, 0 },
     { "stats",      "metrics", NHUI_OPT_MULTI,     "finished|Finished;in_progress|Reading;time|Time read;library|Library;year|This year;streak|Streak;today|Today",
                                                    "finished,in_progress,time", 0, 0, 0 },
-    { "current",    "cover",   NHUI_OPT_BOOL,      "|Auto;true|Cover;false|No cover", "", 0, 0, 0 },
+    { "current",    "cover",   NHUI_OPT_BOOL,      "|Auto;true|Show;false|Hide", "", 0, 0, 0 },
     { "current",    "book_title", NHUI_OPT_BOOL,   "true|Title;false|No title", "true", 0, 0, 0 },
     { "highlight",  "pick",    NHUI_OPT_CHOICE,    "daily|Daily;random|Random;latest|Latest", "daily", 0, 0, 0 },
     { "goal",       "goal",    NHUI_OPT_STEPPER,   "%1 books", "12", 1, 365, 1 },
@@ -146,10 +147,10 @@ inline const struct NHUIOptSpec {
     { "goal",       "display", NHUI_OPT_CHOICE,    "|Auto;ring|Ring;bar|Bar", "", 0, 0, 0 },
     { "week",       "days",    NHUI_OPT_INTCHOICE, "7|1 week;14|2 weeks;28|4 weeks", "7", 0, 0, 0 },
     { "week",       "goal_minutes", NHUI_OPT_STEPPER, "%1 min a day", "15", 5, 180, 5 },
-    { "series",     "cover",   NHUI_OPT_BOOL,      "|Auto;true|Cover;false|No cover", "", 0, 0, 0 },
+    { "series",     "cover",   NHUI_OPT_BOOL,      "|Auto;true|Show;false|Hide", "", 0, 0, 0 },
     { "shelf",      "source",  NHUI_OPT_SOURCE,    "recent|Recent;reading|Reading;new|New;unread|Unread;finished|Finished", "recent", 0, 0, 0 },
     { "pace",       "days",    NHUI_OPT_INTCHOICE, "7|7 days;14|14 days;30|30 days", "14", 0, 0, 0 },
-    { "pace",       "cover",   NHUI_OPT_BOOL,      "|Auto;true|Cover;false|No cover", "", 0, 0, 0 },
+    { "pace",       "cover",   NHUI_OPT_BOOL,      "|Auto;true|Show;false|Hide", "", 0, 0, 0 },
     { "mosaic",     "source",  NHUI_OPT_SOURCE,    "year|This year;recent|Recent;unread|Unread;finished|Finished", "year", 0, 0, 0 },
     { "rediscover", "source",  NHUI_OPT_CHOICE,    "unread|Unread;forgotten|Set aside;unfinished|Unfinished", "unread", 0, 0, 0 },
     { "rediscover", "pick",    NHUI_OPT_CHOICE,    "daily|Daily;random|Random;oldest|Oldest", "daily", 0, 0, 0 },
@@ -195,7 +196,8 @@ inline const QList<NHUIOptSpec> &nhui_all_opts() {
                 const NHUIOptKind k = o.kind == "bool" ? NHUI_OPT_BOOL : o.kind == "number" ? NHUI_OPT_STEPPER
                                     : o.kind == "text" ? NHUI_OPT_TEXT : NHUI_OPT_CHOICE;
                 all->append({ u->typeU.constData(), o.key.constData(), k, o.choices.constData(), o.def.constData(),
-                              o.min, o.max, o.step });
+                              o.min, o.max, o.step,
+                              o.label.isEmpty() ? nullptr : o.label.constData() });
             }
     }
     return *all;
@@ -210,6 +212,26 @@ inline QList<NHUIChoice> nhui_choices(const char *spec) {
         out.append({ item.left(bar), item.mid(bar + 1) });
     }
     return out;
+}
+
+// What an option is called on the Options sheet. A switch is named after its
+// "on" choice.
+inline QString nhui_opt_label(const NHUIOptSpec &spec) {
+    if (spec.label) return QString::fromUtf8(spec.label);
+    static const struct { const char *key, *label; } names[] = {
+        { "", "Show" }, { "metrics", "Show" }, { "limit", "Show" }, { "pick", "Pick" }, { "align", "Align" },
+        { "hours", "Hours" }, { "cover", "Cover" }, { "goal", "Goal" }, { "goal_minutes", "Goal" },
+        { "period", "Period" }, { "days", "Period" }, { "display", "Progress" }, { "source", "Books" },
+        { "author", "Author" }, { "actions", "Show" }, { "file", "Image" }, { "mode", "Scale" },
+        { "opacity", "Strength" }, { "text", "Text" }, { "size", "Size" }, { "title", "Heading" },
+    };
+    if (spec.kind == NHUI_OPT_BOOL && qstrncmp(spec.choices, "true|", 5) == 0)
+        return nhui_choices(spec.choices).first().label;
+    for (const auto &n : names)
+        if (qstrcmp(spec.key, n.key) == 0) return QLatin1String(n.label);
+    QString k = QString::fromUtf8(spec.key).replace(QLatin1Char('_'), QLatin1Char(' '));
+    if (!k.isEmpty()) k[0] = k[0].toUpper();
+    return k;
 }
 
 inline bool nhui_has_options(const QString &type) {
@@ -238,6 +260,12 @@ inline QImage nhui_thumb(const QString &file, const QSize &box) {
 }
 
 // --- drawing helpers
+//
+// The sheets follow Nickel's own style sheets and pictures (read from the
+// firmware, for the 1072 px wide screens): serif text at 29 px, values and
+// buttons in italics, #d9d9d9 buttons that turn black when chosen, rows of
+// 80 px with a line under each, square corners. Sizes here are half that, in
+// units of a 536 px wide screen.
 
 inline QFont nhui_ui_font(qreal px, bool bold = false) {
     QFont f(QStringLiteral("DefaultSansSerif"));
@@ -246,22 +274,100 @@ inline QFont nhui_ui_font(qreal px, bool bold = false) {
     return f;
 }
 
-// A pill or rounded button: filled black with white text when on.
+inline QFont nhui_serif_font(qreal px, bool italic = false) {
+    QFont f(QStringLiteral("DefaultSerif"));
+    f.setPixelSize(qMax(8, qRound(px)));
+    f.setItalic(italic);
+    return f;
+}
+
+static const QColor NHUI_GREY(0xd9, 0xd9, 0xd9), NHUI_LINE(0x66, 0x66, 0x66), NHUI_DIM(0x99, 0x99, 0x99);
+
+inline void nhui_hline(QPainter &p, qreal x1, qreal x2, qreal y, const QColor &c = Qt::black) {
+    p.fillRect(QRect(qRound(x1), qRound(y), qRound(x2 - x1), 1), c);
+}
+
+// One of Nickel's own pictures at its own size (each screen size has its own
+// set), centred on c. False when this firmware lacks it.
+inline bool nhui_native(QPainter &p, const char *name, const QPointF &c, bool mirror = false, bool flip = false) {
+    static QHash<QString, QPixmap> cache;
+    const QString path = QStringLiteral(":/images/") + QLatin1String(name) + QStringLiteral(".png");
+    auto it = cache.constFind(path);
+    if (it == cache.constEnd()) it = cache.insert(path, QPixmap(path));
+    const QPixmap &pm = *it;
+    if (pm.isNull()) return false;
+    p.save();
+    p.translate(qRound(c.x()), qRound(c.y()));
+    p.scale(mirror ? -1 : 1, flip ? -1 : 1);
+    p.drawPixmap(-pm.width() / 2, -pm.height() / 2, pm);
+    p.restore();
+    return true;
+}
+
+// Nickel's button: grey with italic text, black when on.
 inline void nhui_button(QPainter &p, const QRectF &r, const QString &text, bool on, qreal s,
-                        qreal radius = -1, bool enabled = true) {
-    const qreal rad = radius < 0 ? r.height() / 2 : radius;
-    const QColor ink = enabled ? Qt::black : QColor(150, 150, 150);
-    p.setPen(QPen(ink, on ? 0 : 2 * s));
-    p.setBrush(on ? QBrush(Qt::black) : QBrush(Qt::white));
-    if (on) p.setPen(Qt::NoPen);
-    p.drawRoundedRect(on ? r : r.adjusted(s, s, -s, -s), rad, rad);
-    p.setPen(on ? QColor(Qt::white) : ink);
-    p.setFont(nhui_ui_font(14 * s, on));
+                        bool enabled = true, const QFont *font = nullptr) {
+    p.fillRect(r.toAlignedRect(), on ? (enabled ? QColor(Qt::black) : NHUI_DIM) : NHUI_GREY);
+    p.setPen(on ? QColor(Qt::white) : enabled ? QColor(Qt::black) : NHUI_DIM);
+    p.setFont(font ? *font : nhui_serif_font(14.5 * s, true));
     p.drawText(r, Qt::AlignCenter, text);
 }
 
-inline void nhui_icon_close(QPainter &p, const QPointF &c, qreal s, const QColor &col = Qt::black) {
-    p.setPen(QPen(col, 2.4 * s, Qt::SolidLine, Qt::RoundCap));
+// A picture to pick: a thin edge, or a heavy one when chosen, as in Nickel's
+// page turn settings.
+inline void nhui_frame(QPainter &p, const QRectF &r, bool on, qreal s) {
+    const QRect o = r.toAlignedRect();
+    const int w = on ? qMax(2, qRound(3 * s)) : 1;
+    const QColor c = on ? QColor(Qt::black) : NHUI_LINE;
+    p.fillRect(QRect(o.left(), o.top(), o.width(), w), c);
+    p.fillRect(QRect(o.left(), o.bottom() - w + 1, o.width(), w), c);
+    p.fillRect(QRect(o.left(), o.top(), w, o.height()), c);
+    p.fillRect(QRect(o.right() - w + 1, o.top(), w, o.height()), c);
+}
+
+// A colour to pick, ringed when chosen.
+inline void nhui_swatch(QPainter &p, const QPointF &c, qreal d, const QColor &col, bool on, qreal s) {
+    p.setBrush(Qt::NoBrush);
+    if (on) {
+        p.setPen(QPen(Qt::black, 2 * s));
+        p.drawEllipse(c, d / 2 + 4.5 * s, d / 2 + 4.5 * s);
+    }
+    p.setPen(QPen(Qt::black, qMax<qreal>(1, 0.5 * s)));
+    p.setBrush(col);
+    p.drawEllipse(c, d / 2, d / 2);
+}
+
+inline void nhui_switch(QPainter &p, const QPointF &c, bool on, qreal s) {
+    if (nhui_native(p, on ? "widgets/switch_on" : "widgets/switch_off", c)) return;
+    const QRectF r(c.x() - 22 * s, c.y() - 12 * s, 44 * s, 24 * s);
+    p.setPen(QPen(Qt::black, s));
+    p.setBrush(on ? Qt::black : Qt::white);
+    p.drawRoundedRect(r, 12 * s, 12 * s);
+    p.setBrush(Qt::white);
+    p.drawEllipse(QPointF(on ? r.right() - 12 * s : r.left() + 12 * s, c.y()), 11 * s, 11 * s);
+}
+
+inline void nhui_icon_check(QPainter &p, const QPointF &c, qreal s, const QColor &col = Qt::black) {
+    if (col == Qt::black && nhui_native(p, "menu/menu_checkmark_off", c)) return;
+    p.setPen(QPen(col, 1.5 * s, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    QPainterPath path(c + QPointF(-4.5 * s, 0));
+    path.lineTo(c + QPointF(-1.2 * s, 3.5 * s));
+    path.lineTo(c + QPointF(4.8 * s, -3.5 * s));
+    p.setBrush(Qt::NoBrush);
+    p.drawPath(path);
+}
+
+inline void nhui_checkbox(QPainter &p, const QPointF &c, bool on, qreal s) {
+    if (nhui_native(p, on ? "widgets/settings_checkbox_on" : "widgets/settings_checkbox_off", c)) return;
+    p.setPen(QPen(Qt::black, 1.5 * s));
+    p.setBrush(on ? Qt::black : Qt::white);
+    p.drawRect(QRectF(c.x() - 7 * s, c.y() - 7 * s, 14 * s, 14 * s));
+    if (on) nhui_icon_check(p, c, s, Qt::white);
+}
+
+inline void nhui_icon_close(QPainter &p, const QPointF &c, qreal s) {
+    if (nhui_native(p, "search/global_close", c)) return;
+    p.setPen(QPen(Qt::black, 1.4 * s, Qt::SolidLine, Qt::RoundCap));
     const qreal d = 7 * s;
     p.drawLine(c + QPointF(-d, -d), c + QPointF(d, d));
     p.drawLine(c + QPointF(d, -d), c + QPointF(-d, d));
@@ -273,18 +379,22 @@ inline void nhui_icon_plus(QPainter &p, const QPointF &c, qreal s, qreal d, cons
     p.drawLine(c + QPointF(0, -d), c + QPointF(0, d));
 }
 
-inline void nhui_icon_minus(QPainter &p, const QPointF &c, qreal s, qreal d) {
-    p.setPen(QPen(Qt::black, 2.6 * s, Qt::SolidLine, Qt::RoundCap));
-    p.drawLine(c + QPointF(-d, 0), c + QPointF(d, 0));
+// The + and - of a stepper; greyed at the end of its range.
+inline void nhui_icon_step(QPainter &p, const QPointF &c, bool plus, bool enabled, qreal s) {
+    const char *names[2][2] = { { "reading/minus_disabled", "reading/minus" }, { "reading/plus_disabled", "reading/plus" } };
+    if (nhui_native(p, names[plus][enabled], c)) return;
+    p.setPen(QPen(enabled ? QColor(Qt::black) : NHUI_DIM, 1.5 * s, Qt::SolidLine, Qt::RoundCap));
+    p.drawLine(c + QPointF(-6 * s, 0), c + QPointF(6 * s, 0));
+    if (plus) p.drawLine(c + QPointF(0, -6 * s), c + QPointF(0, 6 * s));
 }
 
-inline void nhui_icon_check(QPainter &p, const QPointF &c, qreal s) {
-    p.setPen(QPen(Qt::white, 3 * s, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    QPainterPath path(c + QPointF(-4.5 * s, 0));
-    path.lineTo(c + QPointF(-1.2 * s, 3.5 * s));
-    path.lineTo(c + QPointF(4.8 * s, -3.5 * s));
-    p.setBrush(Qt::NoBrush);
-    p.drawPath(path);
+// The arrow of a drop-down.
+inline void nhui_icon_drop(QPainter &p, const QPointF &c, bool open, qreal s) {
+    if (nhui_native(p, open ? "menu/filter_arrow_selected" : "menu/filter_arrow", c, false, open)) return;
+    const qreal d = (open ? -2.5 : 2.5) * s;
+    p.setPen(QPen(open ? Qt::white : Qt::black, s, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.drawLine(c + QPointF(-5 * s, -d), c + QPointF(0, d));
+    p.drawLine(c + QPointF(0, d), c + QPointF(5 * s, -d));
 }
 
 // A cog: teeth around a ring with a hole.
@@ -355,6 +465,7 @@ inline void nhui_icon_undo(QPainter &p, const QRectF &r, const QColor &col, qrea
 }
 
 inline void nhui_icon_folder(QPainter &p, const QRectF &r, const QColor &col, qreal s) {
+    if (nhui_native(p, "folders/folder", r.center())) return;
     p.setPen(QPen(col, 2 * s, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     p.setBrush(Qt::NoBrush);
     const qreal x = r.left(), y = r.top(), w = r.width(), h = r.height();
@@ -368,14 +479,17 @@ inline void nhui_icon_folder(QPainter &p, const QRectF &r, const QColor &col, qr
     p.drawPath(path);
 }
 
-inline void nhui_icon_chevron(QPainter &p, const QPointF &c, qreal d, bool left, const QColor &col, qreal s) {
-    p.setPen(QPen(col, 2.4 * s, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    const qreal dx = left ? d / 2 : -d / 2;
-    QPainterPath path(c + QPointF(dx, -d));
-    path.lineTo(c + QPointF(-dx, 0));
-    path.lineTo(c + QPointF(dx, d));
-    p.setBrush(Qt::NoBrush);
-    p.drawPath(path);
+// The arrows beside a page number.
+inline void nhui_icon_chevron(QPainter &p, const QPointF &c, bool left, bool enabled, qreal s) {
+    p.save();
+    if (!enabled) p.setOpacity(0.35);
+    if (!nhui_native(p, "reading/global_backward", c, !left)) {
+        const qreal d = 8 * s, dx = left ? d / 2 : -d / 2;
+        p.setPen(QPen(Qt::black, 1.4 * s, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawLine(c + QPointF(dx, -d), c + QPointF(-dx, 0));
+        p.drawLine(c + QPointF(-dx, 0), c + QPointF(dx, d));
+    }
+    p.restore();
 }
 
 inline void nhui_icon_page(QPainter &p, const QRectF &r, const QColor &col, qreal s) {
@@ -387,18 +501,8 @@ inline void nhui_icon_page(QPainter &p, const QRectF &r, const QColor &col, qrea
     p.drawLine(QPointF(r.center().x(), y), QPointF(r.center().x(), r.bottom()));
 }
 
-// A light pattern to show widgets on, like a calm wallpaper.
-inline void nhui_backdrop(QPainter &p, const QRectF &r, qreal radius) {
-    QPainterPath clip;
-    clip.addRoundedRect(r, radius, radius);
-    p.save();
-    p.setClipPath(clip);
-    p.fillRect(r, QColor(226, 226, 230));
-    p.setPen(QPen(QColor(208, 208, 214), 6));
-    for (qreal x = r.left() - r.height(); x < r.right(); x += 18)
-        p.drawLine(QPointF(x, r.bottom()), QPointF(x + r.height(), r.top()));
-    p.restore();
-}
+// A light grey to show widgets on, so white and see-through looks both show.
+inline void nhui_backdrop(QPainter &p, const QRectF &r) { p.fillRect(r.toAlignedRect(), QColor(0xee, 0xee, 0xee)); }
 
 // Draws pm scaled to fit r, centred.
 inline void nhui_draw_fit(QPainter &p, const QRectF &r, const QPixmap &pm) {
@@ -714,18 +818,80 @@ private:
 
 // --- sheets
 
-// A panel over the bottom of the screen with a close button. Subclasses draw
-// their body and register tap targets with hit() while painting.
+// A drop-down list, like Nickel's Sort and Filter menus: a black outline, a
+// line between choices and a tick by the current one.
+class NHUIMenu : public QWidget {
+public:
+    static constexpr qreal RowH = 35;
+
+    // anchor: the drop-down's label, in the window's coordinates.
+    NHUIMenu(QWidget *win, const QRect &anchor, const QStringList &labels, int current, qreal s,
+             std::function<void(int)> done)
+        : QWidget(win), labels(labels), current(current), s(s), done(std::move(done)) {
+        setObjectName(QStringLiteral("nhuiMenu"));
+        const QFontMetrics fm(nhui_serif_font(14.5 * s, true));
+        int w = qMax(anchor.width(), qRound(150 * s));
+        for (const QString &l : labels) w = qMax(w, fm.horizontalAdvance(l) + qRound(66 * s));
+        w = qMin(w, win->width() - qRound(44 * s));
+        const int h = qMin(qRound(labels.size() * RowH * s + 10 * s), win->height());
+        above = anchor.bottom() + 1 + h > win->height() - qRound(8 * s);
+        const int y = above ? qMax(0, anchor.top() - h) : anchor.bottom() + 1;
+        setGeometry(qMax(0, anchor.right() + 1 - w), y, w, h);
+        show();
+        raise();
+    }
+    bool above = false;
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter p(this);
+        p.fillRect(rect(), Qt::black);
+        const int b = qMax(1, qRound(s));
+        p.fillRect(rect().adjusted(b, b, -b, -b), Qt::white);
+        p.setFont(nhui_serif_font(14.5 * s, true));
+        for (int i = 0; i < labels.size(); i++) {
+            const QRectF r(5 * s, 5 * s + i * RowH * s, width() - 10 * s, RowH * s);
+            if (i == current) nhui_icon_check(p, QPointF(r.left() + 15 * s, r.center().y()), s);
+            p.setPen(Qt::black);
+            const QRectF t = r.adjusted(33 * s, 0, -11 * s, 0);
+            p.drawText(t, Qt::AlignVCenter | Qt::AlignLeft,
+                       p.fontMetrics().elidedText(labels[i], Qt::ElideRight, int(t.width())));
+            if (i + 1 < labels.size()) nhui_hline(p, r.left(), r.right(), r.bottom(), NHUI_LINE);
+        }
+    }
+    void mousePressEvent(QMouseEvent *ev) override { ev->accept(); }
+    void mouseReleaseEvent(QMouseEvent *ev) override {
+        ev->accept();
+        const int i = int((ev->position().y() - 5 * s) / (RowH * s));
+        if (!rect().contains(ev->position().toPoint()) || i < 0 || i >= labels.size()) return;
+        QTimer::singleShot(0, this, [this, i] {
+            const auto d = done; // this may delete us
+            d(i);
+        });
+    }
+
+private:
+    QStringList labels;
+    int current;
+    qreal s;
+    std::function<void(int)> done;
+};
+
+// A panel over the bottom of the screen: a heading and a close button, then
+// the body. Subclasses draw their body and register tap targets with hit()
+// while painting. Heights are in units of a 536 px wide screen.
 class NHUISheet : public QWidget {
 public:
+    static constexpr qreal HeadH = 52, RowH = 43;
+
     NHUISheet(NHUIEditor *ed, qreal height) : QWidget(ed->window()), ed(ed) {
         setObjectName(QStringLiteral("nhuiSheet"));
-        const QWidget *win = ed->window();
-        const int h = qMin(qRound(height * s()), win->height() - qRound(120 * s()));
-        setGeometry(0, win->height() - h, win->width(), h);
+        setHeight(height);
     }
+    ~NHUISheet() override { closeMenu(); }
     qreal s() const { return ed->scale(); }
     void open() { raise(); show(); }
+    void raiseAll() { raise(); if (menu) menu->raise(); }
     void setHeight(qreal h) {
         const QWidget *win = ed->window();
         const int px = qMin(qRound(h * s()), win->height() - qRound(120 * s()));
@@ -734,41 +900,169 @@ public:
     }
 
 protected:
+    virtual QString title() const { return QString(); }
     virtual void paintBody(QPainter &p, const QRectF &body) = 0;
     virtual void tapped(int id) = 0;
-    // Extra header content, left of the close button.
-    virtual void paintHeader(QPainter &, const QRectF &) {}
+    // The heading, left of the close button.
+    virtual void paintHeader(QPainter &p, const QRectF &r) {
+        p.setPen(Qt::black);
+        p.setFont(nhui_serif_font(23 * s()));
+        p.drawText(r, Qt::AlignVCenter | Qt::AlignLeft, title());
+    }
 
     void hit(const QRectF &r, int id) { hits.append({ r, id }); }
+
+    // --- rows, as in Nickel's settings: a name on the left, its value on the
+    // right and a line underneath.
+
+    QRectF rowAt(const QRectF &body, qreal y) const { return QRectF(body.left(), y, body.width(), RowH * s()); }
+
+    void rowLabel(QPainter &p, const QRectF &row, const QString &text, bool enabled = true) {
+        p.setPen(enabled ? QColor(Qt::black) : NHUI_DIM);
+        p.setFont(nhui_serif_font(14.5 * s()));
+        p.drawText(row, Qt::AlignVCenter | Qt::AlignLeft, text);
+    }
+
+    void rowLine(QPainter &p, const QRectF &row) { nhui_hline(p, row.left(), row.right(), row.bottom() - 1); }
+
+    void switchRow(QPainter &p, const QRectF &row, const QString &label, bool on, int id) {
+        rowLabel(p, row, label);
+        nhui_switch(p, QPointF(row.right() - 23.5 * s(), row.center().y()), on, s());
+        p.setPen(Qt::black);
+        p.setFont(nhui_ui_font(12.5 * s()));
+        p.drawText(row.adjusted(0, 0, -58 * s(), 0), Qt::AlignVCenter | Qt::AlignRight,
+                   on ? QStringLiteral("ON") : QStringLiteral("OFF"));
+        hit(row, id);
+    }
+
+    // The width of each button when labels are shown side by side.
+    qreal buttonWidth(const QStringList &labels) const {
+        const QFontMetrics fm(nhui_serif_font(14.5 * s(), true));
+        qreal w = 48 * s();
+        for (const QString &l : labels) w = qMax(w, fm.horizontalAdvance(l) + 22 * s());
+        return w;
+    }
+    bool buttonsFit(const QStringList &labels, const QString &label, qreal width) const {
+        return labels.size() * buttonWidth(labels)
+            <= width - QFontMetrics(nhui_serif_font(14.5 * s())).horizontalAdvance(label) - 14 * s();
+    }
+
+    // A few choices, all in view: buttons side by side, the current one black.
+    void buttonRow(QPainter &p, const QRectF &row, const QString &label, const QStringList &labels, int current,
+                   int base, bool enabled = true, const QList<QFont> &fonts = {}) {
+        rowLabel(p, row, label, enabled);
+        const qreal w = buttonWidth(labels), h = 35 * s(), gap = qMax<qreal>(1, s());
+        qreal x = row.right() - labels.size() * w;
+        for (int i = 0; i < labels.size(); i++, x += w) {
+            const QRectF r(x + gap, row.center().y() - h / 2, w - gap, h);
+            nhui_button(p, r, labels[i], i == current, s(), enabled, i < fonts.size() ? &fonts[i] : nullptr);
+            if (enabled) hit(r, base + i);
+        }
+    }
+
+    // Many choices: the current one, and a list on tap (openMenu).
+    QRectF dropRow(QPainter &p, const QRectF &row, const QString &label, const QString &value, int id) {
+        rowLabel(p, row, label);
+        const QFont f = nhui_serif_font(14.5 * s(), true);
+        const QFontMetrics fm(f);
+        const QString v = fm.elidedText(value, Qt::ElideRight, int(row.width() * 0.6));
+        const qreal w = fm.horizontalAdvance(v) + 46 * s(), h = 35 * s();
+        const QRectF r(row.right() - w, row.center().y() - h / 2, w, h);
+        const bool open = menu && menuId == id;
+        if (open) p.fillRect(r.toAlignedRect(), Qt::black);
+        p.setPen(open ? Qt::white : Qt::black);
+        p.setFont(f);
+        p.drawText(r.adjusted(11 * s(), 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, v);
+        nhui_icon_drop(p, QPointF(r.right() - 16 * s(), r.center().y()), open, s());
+        if (open) {
+            // The notch that points at the list.
+            const qreal y = menu->above ? r.top() : r.bottom() + 1, d = (menu->above ? 6 : -6) * s();
+            QPolygonF notch;
+            notch << QPointF(r.center().x() - 7 * s(), y) << QPointF(r.center().x(), y + d) << QPointF(r.center().x() + 7 * s(), y);
+            p.setPen(Qt::NoPen);
+            p.setBrush(Qt::white);
+            p.drawPolygon(notch);
+        }
+        hit(row, id);
+        return r;
+    }
+
+    void openMenu(int id, const QRectF &anchor, const QStringList &labels, int current, std::function<void(int)> done) {
+        closeMenu();
+        menuId = id;
+        QPointer<NHUISheet> self = this;
+        menu = new NHUIMenu(ed->window(), anchor.toAlignedRect().translated(pos()), labels, current, s(),
+                            [self, done](int i) {
+            if (!self) return;
+            self->closeMenu();
+            done(i);
+        });
+        update();
+    }
+
+    void closeMenu() {
+        if (!menu) return;
+        menu->hide();
+        menu->deleteLater();
+        menu = nullptr;
+        update();
+    }
+
+    // Tick boxes in columns; returns the height used.
+    qreal checkGrid(QPainter &p, const QRectF &body, qreal y, int columns, const QStringList &labels,
+                    const QList<bool> &on, int base) {
+        const qreal h = CheckH * s(), w = body.width() / columns;
+        p.setFont(nhui_serif_font(14.5 * s(), true));
+        for (int i = 0; i < labels.size(); i++) {
+            const QRectF r(body.left() + (i % columns) * w, y + (i / columns) * h, w, h);
+            nhui_checkbox(p, QPointF(r.left() + 8.5 * s(), r.center().y()), on[i], s());
+            p.setPen(Qt::black);
+            const QRectF t = r.adjusted(26 * s(), 0, -4 * s(), 0);
+            p.drawText(t, Qt::AlignVCenter | Qt::AlignLeft,
+                       p.fontMetrics().elidedText(labels[i], Qt::ElideRight, int(t.width())));
+            hit(r, base + i);
+        }
+        return ((labels.size() + columns - 1) / columns) * h;
+    }
+    static constexpr qreal CheckH = 36;
+
+    // "‹ 1 of 3 ›" along the bottom of body.
+    void pager(QPainter &p, const QRectF &body, int page, int pages, int prevId, int nextId) {
+        if (pages < 2) return;
+        const qreal h = 40 * s(), y = body.bottom() - h, cx = body.center().x();
+        const QRectF prev(cx - 110 * s(), y, 60 * s(), h), next(cx + 50 * s(), y, 60 * s(), h);
+        nhui_icon_chevron(p, prev.center(), true, page > 0, s());
+        nhui_icon_chevron(p, next.center(), false, page < pages - 1, s());
+        if (page > 0) hit(prev, prevId);
+        if (page < pages - 1) hit(next, nextId);
+        p.setPen(Qt::black);
+        p.setFont(nhui_serif_font(13 * s()));
+        p.drawText(QRectF(prev.right(), y, next.left() - prev.right(), h), Qt::AlignCenter,
+                   QStringLiteral("%1 of %2").arg(page + 1).arg(pages));
+    }
 
     void paintEvent(QPaintEvent*) override {
         hits.clear();
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
-        const qreal rad = 20 * s();
-        QPainterPath shape;
-        shape.addRoundedRect(QRectF(0, 0, width(), height() + rad), rad, rad);
-        p.fillPath(shape, Qt::white);
-        p.setPen(QPen(Qt::black, 2 * s()));
-        p.setBrush(Qt::NoBrush);
-        p.drawPath(shape);
-
-        // Grab bar, close button.
-        p.setPen(Qt::NoPen);
-        p.setBrush(Qt::black);
-        p.drawRoundedRect(QRectF(width() / 2.0 - 22 * s(), 10 * s(), 44 * s(), 4 * s()), 2 * s(), 2 * s());
-        const QRectF close(width() - 22 * s() - 44 * s(), 18 * s(), 44 * s(), 44 * s());
-        nhui_icon_close(p, close.center(), s());
+        p.fillRect(rect(), Qt::white);
+        p.fillRect(QRect(0, 0, width(), qMax(1, qRound(s()))), Qt::black);
+        const qreal left = 22 * s(), right = width() - 22 * s(), hh = HeadH * s();
+        // The cross lines up with the edge of the rows below it.
+        const QRectF close(right - 36 * s(), 0, 44 * s(), hh);
+        nhui_icon_close(p, QPointF(right - 9 * s(), hh / 2), s());
         hit(close, -1);
-        paintHeader(p, QRectF(22 * s(), 18 * s(), close.left() - 32 * s(), 44 * s()));
-        paintBody(p, QRectF(22 * s(), 74 * s(), width() - 44 * s(), height() - 90 * s()));
+        paintHeader(p, QRectF(left, 0, close.left() - left, hh));
+        nhui_hline(p, left, right, hh - 1);
+        paintBody(p, QRectF(left, hh, right - left, height() - hh - 12 * s()));
     }
 
     void mousePressEvent(QMouseEvent *ev) override { ev->accept(); }
     void mouseReleaseEvent(QMouseEvent *ev) override {
         ev->accept();
+        if (menu) { closeMenu(); return; } // a tap beside an open list closes it
         for (const auto &h : hits) {
-            if (!h.first.adjusted(-4, -4, 4, 4).contains(ev->position()))
+            if (!h.first.contains(ev->position()))
                 continue;
             const int id = h.second;
             QPointer<NHUISheet> self = this;
@@ -780,9 +1074,12 @@ protected:
             return;
         }
     }
+    void hideEvent(QHideEvent *) override { closeMenu(); }
 
     NHUIEditor *ed;
     QList<QPair<QRectF, int>> hits;
+    QPointer<NHUIMenu> menu;
+    int menuId = -1;
 };
 
 // Renders a widget of the mod with options o at size, for previews.

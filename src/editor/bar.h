@@ -81,7 +81,7 @@ protected:
         p.setRenderHint(QPainter::Antialiasing);
         p.fillRect(rect(), Qt::white);
         // Nickel's hairline over the tabs.
-        p.fillRect(QRectF(0, 0, width(), qMax<qreal>(1, s)), QColor(185, 185, 185));
+        nhui_hline(p, 0, width(), 0, NHUI_LINE);
 
         QFont f = haveNavFont ? navFont : nhui_ui_font(13 * s);
         const qreal h = height();
@@ -92,7 +92,7 @@ protected:
             const QRectF r = b.first;
             const bool on = enabled(b.second);
             const bool done = b.second == BtnDone;
-            const QColor ink = !on ? QColor(175, 175, 175) : done ? nhui_accent() : QColor(Qt::black);
+            const QColor ink = !on ? NHUI_DIM : done ? nhui_accent() : QColor(Qt::black);
             const qreal is = 20 * s;
             const QRectF icon(r.center().x() - is / 2, h * 0.34 - is / 2, is, is);
             switch (b.second) {

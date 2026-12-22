@@ -5,9 +5,16 @@
 // Add: every widget, as it would look, by group.
 class NHUIAddSheet : public NHUISheet {
 public:
-    NHUIAddSheet(NHUIEditor *ed, const QPoint &hint) : NHUISheet(ed, 500), hint(hint) { setGroup(NHUI_READING); }
+    NHUIAddSheet(NHUIEditor *ed, const QPoint &hint) : NHUISheet(ed, fullHeight()), hint(hint) { setGroup(NHUI_READING); }
 
 protected:
+    // Three rows of widgets, and room for page arrows if a group needs them.
+    static qreal fullHeight() {
+        int count[NHUI_GROUPS] = {}, most = 0;
+        for (const NHUIKind &k : nhui_all_kinds()) most = qMax(most, ++count[k.group]);
+        return HeadH + 12 + 3 * (CellH + LabelH + 12) + (most > PerPage ? 40 : 0) + 6;
+    }
+
     void setGroup(int g) {
         group = g;
         page = 0;
@@ -36,51 +43,52 @@ protected:
         update();
     }
 
+    // The groups as tabs, like the ones in My Books.
     void paintHeader(QPainter &p, const QRectF &r) override {
         qreal x = r.left();
-        p.setFont(nhui_ui_font(13 * s()));
+        const QColor accent = nhui_colour_screen() ? nhui_accent() : QColor(Qt::black);
         for (int g = 0; g < NHUI_GROUPS; g++) {
             if (g == NHUI_USER && nhui_user_widgets().isEmpty()) continue;
             const QString name = QString::fromUtf8(nhui_group_names[g]);
-            const qreal w = QFontMetrics(nhui_ui_font(13 * s(), true)).horizontalAdvance(name) + 28 * s();
-            const QRectF chip(x, r.top() + 5 * s(), w, 34 * s());
-            nhui_button(p, chip, name, g == group, s() * 13 / 14.0);
-            hit(chip, 1000 + g);
-            x += w + 8 * s();
-        }
-        if (items.size() > PerPage) {
-            const QRectF more(r.right() - 44 * s(), r.top() + 5 * s(), 44 * s(), 34 * s());
-            nhui_button(p, more, QStringLiteral("%1/%2").arg(page + 1).arg(pages()), false, s() * 13 / 14.0);
-            hit(more, 2000);
+            const bool on = g == group;
+            const qreal w = QFontMetrics(nhui_ui_font(14 * s(), true)).horizontalAdvance(name) + 10 * s();
+            const QRectF tab(x, r.top() + 8 * s(), w, r.height() - 8 * s());
+            p.setPen(on ? accent : QColor(Qt::black));
+            p.setFont(nhui_ui_font(14 * s(), on));
+            p.drawText(tab, Qt::AlignCenter, name);
+            if (on) p.fillRect(QRectF(tab.left(), r.bottom() - 2.5 * s(), w, 2.5 * s()).toAlignedRect(), accent);
+            hit(tab.adjusted(-7 * s(), -8 * s(), 7 * s(), 0), 1000 + g);
+            x += w + 14 * s();
         }
     }
 
     void paintBody(QPainter &p, const QRectF &body) override {
-        const qreal gap = 14 * s(), cw = (body.width() - 2 * gap) / 3, ch = 88 * s(), label = 20 * s();
+        const qreal gap = 14 * s(), cw = (body.width() - 2 * gap) / 3, ch = CellH * s(), label = LabelH * s();
         if (items.isEmpty()) {
             p.setPen(Qt::black);
-            p.setFont(nhui_ui_font(14 * s()));
+            p.setFont(nhui_serif_font(14.5 * s()));
             p.drawText(body.adjusted(0, 20 * s(), 0, 0), Qt::AlignHCenter | Qt::AlignTop,
                        QStringLiteral("All of Nickel's tiles are on Home"));
             return;
         }
         for (int i = page * PerPage; i < items.size() && i < (page + 1) * PerPage; i++) {
             const int at = i - page * PerPage;
-            const QRectF cell(body.left() + (at % 3) * (cw + gap), body.top() + (at / 3) * (ch + label + gap), cw, ch);
-            nhui_backdrop(p, cell, 10 * s());
+            const QRectF cell(body.left() + (at % 3) * (cw + gap),
+                              body.top() + 12 * s() + (at / 3) * (ch + label + 12 * s()), cw, ch);
+            nhui_backdrop(p, cell);
             nhui_draw_fit(p, cell.adjusted(8 * s(), 8 * s(), -8 * s(), -8 * s()), items[i].pm);
-            p.setPen(QPen(Qt::black, 1.5 * s()));
-            p.setBrush(Qt::NoBrush);
-            p.drawRoundedRect(cell, 10 * s(), 10 * s());
+            nhui_frame(p, cell, false, s());
             p.setPen(Qt::black);
-            p.setFont(nhui_ui_font(12 * s()));
-            p.drawText(QRectF(cell.left(), cell.bottom() + 2 * s(), cw, label), Qt::AlignCenter, items[i].label);
+            p.setFont(nhui_serif_font(13 * s()));
+            p.drawText(QRectF(cell.left(), cell.bottom() + 2 * s(), cw, label), Qt::AlignCenter,
+                       p.fontMetrics().elidedText(items[i].label, Qt::ElideRight, int(cw)));
             hit(cell.adjusted(0, 0, 0, label), i);
         }
+        pager(p, body.adjusted(0, 0, 0, 8 * s()), page, pages(), 2000, 2001);
     }
 
     void tapped(int id) override {
-        if (id == 2000) { page = (page + 1) % pages(); update(); return; }
+        if (id == 2000 || id == 2001) { page = qBound(0, page + (id == 2001 ? 1 : -1), pages() - 1); update(); return; }
         if (id >= 1000) { setGroup(id - 1000); return; }
         if (id < 0 || id >= items.size()) return;
         const QString type = items[id].type;
@@ -94,6 +102,7 @@ private:
     struct Item { QString type, label; QPixmap pm; };
     QList<Item> items;
     enum { PerPage = 9 }; // three rows of three
+    static constexpr qreal CellH = 88, LabelH = 20;
     int pages() const { return int(items.size() + PerPage - 1) / PerPage; }
     int group = NHUI_READING, page = 0;
     QPoint hint;
@@ -102,9 +111,18 @@ private:
 // Style: the selected widget in each look.
 class NHUIStyleSheet : public NHUISheet {
 public:
-    explicit NHUIStyleSheet(NHUIEditor *ed) : NHUISheet(ed, 268 + variantRows(ed) * 96 + (nhui_colour_screen() ? 132 : 0)) { render(); }
+    explicit NHUIStyleSheet(NHUIEditor *ed) : NHUISheet(ed, fullHeight(ed)) { render(); }
 
 protected:
+    static constexpr qreal CellH = 66, StepH = 96, SwatchH = 60;
+
+    static qreal fullHeight(NHUIEditor *ed) {
+        const int v = variantRows(ed);
+        return HeadH + (v ? 12 + v * StepH : 0) + 12 + 2 * StepH + (nhui_colour_screen() ? SwatchH + RowH : 0) + 8;
+    }
+
+    QString title() const override { return QStringLiteral("Style"); }
+
     static int variantRows(NHUIEditor *ed) {
         const int n = ed->sel < 0 ? 0 : nhui_variants(ed->typeAt(ed->sel)).size();
         return (n + 2) / 3;
@@ -130,24 +148,19 @@ protected:
         }
     }
 
-    // One cell of the sheet: a preview, its label, a check when chosen.
-    void paintChoice(QPainter &p, const QRectF &cell, qreal cw, qreal label, const QPixmap &pm, const QString &text, bool on, int id) {
-        nhui_backdrop(p, cell, 10 * s());
-        nhui_draw_fit(p, cell.adjusted(7 * s(), 7 * s(), -7 * s(), -7 * s()), pm);
-        if (on) {
-            p.setPen(QPen(Qt::black, 3 * s()));
-            p.setBrush(Qt::NoBrush);
-            p.drawRoundedRect(cell.adjusted(-3 * s(), -3 * s(), 3 * s(), 3 * s()), 12 * s(), 12 * s());
-            const QPointF c = cell.topRight() + QPointF(-2 * s(), 2 * s());
-            p.setPen(QPen(Qt::white, 2 * s()));
-            p.setBrush(Qt::black);
-            p.drawEllipse(c, 11 * s(), 11 * s());
-            nhui_icon_check(p, c, s() * 0.9);
+    // Rows of three previews with their names, the chosen one in a heavy frame.
+    void paintChoices(QPainter &p, const QRectF &body, qreal top, const QList<QPixmap> &pms, const QStringList &names, int current, int base) {
+        const qreal gap = 14 * s(), cw = (body.width() - 2 * gap) / 3, ch = CellH * s(), label = 20 * s();
+        for (int i = 0; i < pms.size(); i++) {
+            const QRectF cell(body.left() + (i % 3) * (cw + gap), top + 12 * s() + (i / 3) * StepH * s(), cw, ch);
+            nhui_backdrop(p, cell);
+            nhui_draw_fit(p, cell.adjusted(8 * s(), 8 * s(), -8 * s(), -8 * s()), pms[i]);
+            nhui_frame(p, cell, i == current, s());
+            p.setPen(Qt::black);
+            p.setFont(nhui_serif_font(13 * s()));
+            p.drawText(QRectF(cell.left(), cell.bottom() + 2 * s(), cw, label), Qt::AlignCenter, names[i]);
+            hit(cell.adjusted(0, 0, 0, label), base + i);
         }
-        p.setPen(Qt::black);
-        p.setFont(nhui_ui_font(12 * s(), on));
-        p.drawText(QRectF(cell.left(), cell.bottom() + 2 * s(), cw, label), Qt::AlignCenter, text);
-        hit(cell.adjusted(0, 0, 0, label), id);
     }
 
     QString current() const {
@@ -158,44 +171,32 @@ protected:
         return k && k->style ? QLatin1String(k->style) : QStringLiteral("card");
     }
 
-    void paintBody(QPainter &p, const QRectF &full) override {
-        const qreal gap = 14 * s(), cw = (full.width() - 2 * gap) / 3, ch = 66 * s(), label = 20 * s();
+    void paintBody(QPainter &p, const QRectF &body) override {
+        qreal y = body.top();
         // The widget's own variants first, then the looks.
-        const QString curV = ed->widgetAt(ed->sel).value(QStringLiteral("variant")).toString();
-        for (int i = 0; i < vpreviews.size(); i++) {
-            const QRectF cell(full.left() + (i % 3) * (cw + gap), full.top() - 8 * s() + (i / 3) * (ch + label + 10 * s()), cw, ch);
-            paintChoice(p, cell, cw, label, vpreviews[i], QLatin1String(variants[i].label),
-                        curV == QLatin1String(variants[i].value), 100 + i);
-        }
-        QRectF body = full.adjusted(0, ((vpreviews.size() + 2) / 3) * 96 * s(), 0, 0);
         if (!vpreviews.isEmpty()) {
-            p.setPen(QPen(QColor(185, 185, 185), 1));
-            p.drawLine(QPointF(body.left(), body.top() - 14 * s()), QPointF(body.right(), body.top() - 14 * s()));
+            const QString curV = ed->widgetAt(ed->sel).value(QStringLiteral("variant")).toString();
+            QStringList names;
+            int on = -1;
+            for (int i = 0; i < variants.size(); i++) {
+                names << QString::fromUtf8(variants[i].label);
+                if (curV == QLatin1String(variants[i].value)) on = i;
+            }
+            paintChoices(p, body, y, vpreviews, names, on, 100);
+            y += (12 + ((vpreviews.size() + 2) / 3) * StepH) * s();
+            nhui_hline(p, body.left(), body.right(), y - 1);
         }
         const QString cur = current();
+        QStringList names;
+        int on = -1;
         for (int i = 0; i < previews.size(); i++) {
-            const QRectF cell(body.left() + (i % 3) * (cw + gap), body.top() - 8 * s() + (i / 3) * (ch + label + 10 * s()), cw, ch);
-            nhui_backdrop(p, cell, 10 * s());
-            nhui_draw_fit(p, cell.adjusted(7 * s(), 7 * s(), -7 * s(), -7 * s()), previews[i]);
-            const bool on = cur == QLatin1String(nhui_styles[i].value);
-            if (on) {
-                p.setPen(QPen(Qt::black, 3 * s()));
-                p.setBrush(Qt::NoBrush);
-                p.drawRoundedRect(cell.adjusted(-3 * s(), -3 * s(), 3 * s(), 3 * s()), 12 * s(), 12 * s());
-                const QPointF c = cell.topRight() + QPointF(-2 * s(), 2 * s());
-                p.setPen(QPen(Qt::white, 2 * s()));
-                p.setBrush(Qt::black);
-                p.drawEllipse(c, 11 * s(), 11 * s());
-                nhui_icon_check(p, c, s() * 0.9);
-            }
-            p.setPen(Qt::black);
-            p.setFont(nhui_ui_font(12 * s(), on));
-            p.drawText(QRectF(cell.left(), cell.bottom() + 2 * s(), cw, label), Qt::AlignCenter,
-                       QLatin1String(nhui_styles[i].label));
-            hit(cell.adjusted(0, 0, 0, label), i);
+            names << QLatin1String(nhui_styles[i].label);
+            if (cur == QLatin1String(nhui_styles[i].value)) on = i;
         }
+        paintChoices(p, body, y, previews, names, on, 0);
+        y += (12 + 2 * StepH) * s();
         if (nhui_colour_screen())
-            paintColour(p, QRectF(body.left(), body.top() + ((previews.size() + 2) / 3) * 96 * s() + 2 * s(), body.width(), 120 * s()));
+            paintColour(p, body, y);
     }
 
     // The widget's colour: none, the accent, or one of the palette's first
@@ -208,66 +209,33 @@ protected:
         return l;
     }
 
-    void paintColour(QPainter &p, const QRectF &area) {
-        p.setPen(QPen(QColor(185, 185, 185), 1));
-        p.drawLine(QPointF(area.left(), area.top() - 6 * s()), QPointF(area.right(), area.top() - 6 * s()));
+    void paintColour(QPainter &p, const QRectF &body, qreal y) {
+        nhui_hline(p, body.left(), body.right(), y - 1);
         const QJsonObject o = ed->widgetAt(ed->sel);
         const QString cur = o.value(QStringLiteral("color")).toString().toLower();
         const bool card = o.value(QStringLiteral("color_on")).toString() == QLatin1String("card");
         const QStringList names = colourNames();
-        const qreal cell = area.width() / names.size(), d = qMin(cell - 14 * s(), 38 * s());
-        const qreal cy = area.top() + 26 * s();
+        const qreal cell = body.width() / names.size(), d = qMin(cell - 14 * s(), 36 * s());
         for (int i = 0; i < names.size(); i++) {
-            const QPointF c(area.left() + (i + 0.5) * cell, cy);
-            const bool on = cur == names[i] || (i == 0 && !nhui_named_colour(cur).isValid());
-            p.setPen(QPen(Qt::black, 1.5 * s()));
+            const QPointF c(body.left() + (i + 0.5) * cell, y + SwatchH * s() / 2);
+            const QColor col = i == 0 ? QColor(Qt::white) : nhui_named_colour(names[i]);
+            nhui_swatch(p, c, d, col, cur == names[i] || (i == 0 && !nhui_named_colour(cur).isValid()), s());
             if (i == 0) {
-                // None: white, crossed.
-                p.setBrush(Qt::white);
-                p.drawEllipse(c, d / 2, d / 2);
-                p.drawLine(c + QPointF(-d / 3, d / 3), c + QPointF(d / 3, -d / 3));
-            } else {
-                const QColor col = nhui_named_colour(names[i]);
-                p.setBrush(col);
-                p.drawEllipse(c, d / 2, d / 2);
-                if (i == 1) {
-                    // The accent follows the Look sheet's choice: marked "A".
-                    p.setPen(0.299 * col.red() + 0.587 * col.green() + 0.114 * col.blue() > 165 ? QColor(Qt::black) : QColor(Qt::white));
-                    p.setFont(nhui_ui_font(15 * s(), true));
-                    p.drawText(QRectF(c.x() - d / 2, c.y() - d / 2, d, d), Qt::AlignCenter, QStringLiteral("A"));
-                }
+                p.drawLine(c + QPointF(-d / 2.83, d / 2.83), c + QPointF(d / 2.83, -d / 2.83)); // none
+            } else if (i == 1) {
+                // The accent follows the Look sheet's choice: marked "A".
+                p.setPen(0.299 * col.red() + 0.587 * col.green() + 0.114 * col.blue() > 165 ? QColor(Qt::black) : QColor(Qt::white));
+                p.setFont(nhui_ui_font(14 * s(), true));
+                p.drawText(QRectF(c.x() - d / 2, c.y() - d / 2, d, d), Qt::AlignCenter, QStringLiteral("A"));
             }
-            if (on) {
-                p.setPen(QPen(Qt::black, 3 * s()));
-                p.setBrush(Qt::NoBrush);
-                p.drawEllipse(c, d / 2 + 5 * s(), d / 2 + 5 * s());
-            }
-            hit(QRectF(c.x() - cell / 2, area.top(), cell, 52 * s()), 300 + i);
+            hit(QRectF(c.x() - cell / 2, y, cell, SwatchH * s()), 300 + i);
         }
-
-        // Marks | Card, greyed while there is no colour.
+        // What it colours; greyed while there is no colour.
         const bool have = nhui_named_colour(cur).isValid();
-        const qreal bh = 44 * s();
-        const QRectF tr(area.left(), area.top() + 62 * s(), area.width(), bh);
-        QPainterPath clip;
-        clip.addRoundedRect(tr, bh / 2, bh / 2);
-        p.save();
-        p.setClipPath(clip);
-        p.fillRect(tr, Qt::white);
-        const QString labels[2] = { QStringLiteral("Colour the marks"), QStringLiteral("Colour the card") };
-        for (int i = 0; i < 2; i++) {
-            const QRectF seg(tr.left() + i * tr.width() / 2, tr.top(), tr.width() / 2, bh);
-            const bool on = have && (i == 1) == card;
-            if (on) p.fillRect(seg, Qt::black);
-            p.setPen(on ? QColor(Qt::white) : have ? QColor(Qt::black) : QColor(170, 170, 170));
-            p.setFont(nhui_ui_font(13 * s(), on));
-            p.drawText(seg, Qt::AlignCenter, labels[i]);
-            if (have) hit(seg, 400 + i);
-        }
-        p.restore();
-        p.setPen(QPen(have ? QColor(Qt::black) : QColor(170, 170, 170), 2 * s()));
-        p.setBrush(Qt::NoBrush);
-        p.drawRoundedRect(tr.adjusted(s(), s(), -s(), -s()), bh / 2, bh / 2);
+        const QRectF row = rowAt(body, y + SwatchH * s());
+        nhui_hline(p, body.left(), body.right(), row.top() - 1);
+        buttonRow(p, row, QStringLiteral("Colour"), { QStringLiteral("Marks"), QStringLiteral("Card") },
+                  have ? (card ? 1 : 0) : -1, 400, have);
     }
 
     void tapped(int id) override {

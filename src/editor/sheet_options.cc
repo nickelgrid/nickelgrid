@@ -1,11 +1,12 @@
-// The Options sheet: each widget's choices, as buttons, steppers and text fields.
+// The Options sheet: each widget's choices, as rows of buttons, switches, tick
+// boxes, drop-down lists, steppers and text fields.
 
 #include "common.h"
 
 // Options: the selected widget's choices.
 class NHUIOptionsSheet : public NHUISheet {
 public:
-    explicit NHUIOptionsSheet(NHUIEditor *ed) : NHUISheet(ed, nhui_height(ed)) {
+    explicit NHUIOptionsSheet(NHUIEditor *ed) : NHUISheet(ed, HeadH) {
         const QString type = ed->typeAt(ed->sel);
         for (const NHUIOptSpec &spec : nhui_all_opts()) {
             if (type != QLatin1String(spec.type)) continue;
@@ -28,21 +29,36 @@ public:
             }
             rows.append(row);
         }
-    }
-
-    static qreal nhui_height(NHUIEditor *ed) {
-        qreal h = 90;
-        const QString type = ed->typeAt(ed->sel);
-        for (const NHUIOptSpec &spec : nhui_all_opts()) {
-            if (type != QLatin1String(spec.type)) continue;
-            h += spec.kind == NHUI_OPT_MULTI || spec.kind == NHUI_OPT_SOURCE ? 110
-               : spec.kind == NHUI_OPT_IMAGE ? 104 : 58;
-        }
-        return h;
+        setHeight(formHeight());
     }
 
 protected:
-    struct Row { const NHUIOptSpec *spec; QList<NHUIChoice> choices; };
+    struct Row {
+        const NHUIOptSpec *spec;
+        QList<NHUIChoice> choices;
+        QStringList labels() const { QStringList l; for (const NHUIChoice &c : choices) l << c.label; return l; }
+        // Just on and off, with no "Auto".
+        bool isSwitch() const { return spec->kind == NHUI_OPT_BOOL && choices.size() == 2; }
+    };
+    static constexpr qreal CaptionH = 34, ImageH = 104;
+    enum { TickCols = 3 };
+
+    qreal rowHeight(const Row &row) const {
+        if (row.spec->kind == NHUI_OPT_MULTI) return CaptionH + ((row.choices.size() + TickCols - 1) / TickCols) * CheckH + 6;
+        return row.spec->kind == NHUI_OPT_IMAGE ? ImageH : RowH;
+    }
+
+    qreal formHeight() const {
+        qreal h = HeadH + 8;
+        for (const Row &row : rows) h += rowHeight(row);
+        return h;
+    }
+
+    // The widget these are for.
+    QString title() const override {
+        const NHUIKind *k = nhui_kind(ed->typeAt(ed->sel));
+        return k ? QString::fromUtf8(k->label) : QStringLiteral("Options");
+    }
 
     // The value as the buttons see it.
     QString value(const NHUIOptSpec &spec) const {
@@ -114,66 +130,44 @@ protected:
         update();
     }
 
-    // A text option as a field: its text, or what it falls back to in grey.
+    // A text option as Nickel's text field: its text, or what it falls back
+    // to in grey.
     void paintField(QPainter &p, const QRectF &r, const NHUIOptSpec &spec, bool typingHere) {
         const QJsonObject o = ed->widgetAt(ed->sel);
         const QString key = QLatin1String(spec.key);
         const bool heading = key == QLatin1String("title");
-        p.setPen(QPen(Qt::black, (typingHere ? 3 : 2) * s()));
-        p.setBrush(Qt::white);
-        p.drawRoundedRect(r.adjusted(s(), s(), -s(), -s()), 10 * s(), 10 * s());
-        QString text;
-        bool grey = false;
-        if (typingHere) {
-            text = buf;
-        } else if (o.contains(key)) {
-            text = o.value(key).toString();
-            if (text.isEmpty()) { text = QStringLiteral("No heading"); grey = true; }
-        } else {
-            text = heading ? QStringLiteral("Heading: automatic") : QLatin1String(spec.def);
-            grey = heading;
-        }
-        QRectF tr = r.adjusted(16 * s(), 0, -16 * s(), 0);
+        const int b = typingHere ? qMax(2, qRound(1.5 * s())) : 1;
+        p.fillRect(r.toAlignedRect(), Qt::black);
+        p.fillRect(r.toAlignedRect().adjusted(b, b, -b, -b), Qt::white);
+        QString text = typingHere ? buf : o.contains(key) ? o.value(key).toString() : heading ? QString() : QLatin1String(spec.def);
+        const bool grey = text.isEmpty() && !typingHere;
+        if (grey) text = !heading ? QString::fromUtf8(spec.choices) : o.contains(key) ? QStringLiteral("None") : QStringLiteral("Automatic");
+        QRectF tr = r.adjusted(11 * s(), 0, -11 * s(), 0);
         if (typingHere && heading) {
             // "None": no heading at all.
-            const QRectF none(r.right() - 84 * s(), r.top() + 6 * s(), 76 * s(), r.height() - 12 * s());
-            nhui_button(p, none, QStringLiteral("None"), false, s() * 12 / 14.0);
+            const QRectF none(r.right() - 76 * s(), r.top() + 4 * s(), 72 * s(), r.height() - 8 * s());
+            nhui_button(p, none, QStringLiteral("None"), false, s());
             hit(none, KeyNone);
             tr.setRight(none.left() - 8 * s());
-        } else if (!typingHere) {
-            // A pencil says it can be typed in.
-            const QPointF c(r.right() - 26 * s(), r.center().y());
-            p.save();
-            p.setPen(QPen(Qt::black, 1.8 * s(), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-            QPainterPath pen;
-            pen.moveTo(c + QPointF(-8 * s(), 8 * s()));
-            pen.lineTo(c + QPointF(-6 * s(), 2 * s()));
-            pen.lineTo(c + QPointF(4 * s(), -8 * s()));
-            pen.lineTo(c + QPointF(8 * s(), -4 * s()));
-            pen.lineTo(c + QPointF(-2 * s(), 6 * s()));
-            pen.closeSubpath();
-            p.drawPath(pen);
-            p.restore();
-            tr.setRight(r.right() - 44 * s());
         }
-        QFont f = nhui_ui_font(16 * s());
-        f.setItalic(grey);
+        const QFont f = nhui_serif_font(14.5 * s());
         p.setFont(f);
-        p.setPen(grey ? QColor(120, 120, 120) : QColor(Qt::black));
+        p.setPen(grey ? NHUI_DIM : QColor(Qt::black));
         const QFontMetrics fm(f);
-        QString shown = typingHere ? fm.elidedText(text, Qt::ElideLeft, int(tr.width() - 6 * s()))
-                                   : fm.elidedText(text, Qt::ElideRight, int(tr.width()));
+        const QString shown = typingHere ? fm.elidedText(text, Qt::ElideLeft, int(tr.width() - 6 * s()))
+                                         : fm.elidedText(text, Qt::ElideRight, int(tr.width()));
         p.drawText(tr, Qt::AlignVCenter | Qt::AlignLeft, shown);
         if (typingHere) {
             const qreal cx = tr.left() + fm.horizontalAdvance(shown) + 2 * s();
-            p.fillRect(QRectF(cx, r.center().y() - 12 * s(), 2 * s(), 24 * s()), Qt::black);
+            p.fillRect(QRectF(cx, r.center().y() - 10 * s(), qMax<qreal>(1, s()), 20 * s()), Qt::black);
         }
         fieldRect = r;
     }
 
     // The keyboard: letters, or numbers and symbols; shift capitalises the
     // next letter, and is on at the start of an empty field.
-    void paintKeyboard(QPainter &p, const QRectF &body) {
+    void paintKeyboard(QPainter &p, const QRectF &full) {
+        const QRectF body = full.adjusted(0, 14 * s(), 0, 0);
         const Row &row = rows[typing];
         const qreal bh = 44 * s();
         paintField(p, QRectF(body.left(), body.top() - 4 * s(), body.width(), bh), *row.spec, true);
@@ -184,9 +178,9 @@ protected:
             ? QStringList{ QStringLiteral("1234567890"), QStringLiteral("-/:;()&@\"'"), QStringLiteral(".,?!#%+") }
             : QStringList{ QStringLiteral("qwertyuiop"), QStringLiteral("asdfghjkl"), QStringLiteral("zxcvbnm") };
         auto key = [&](const QRectF &r, const QString &label, int id, bool dark) {
-            p.setPen(QPen(Qt::black, 1.6 * s()));
+            p.setPen(QPen(Qt::black, s()));
             p.setBrush(dark ? QColor(Qt::black) : QColor(Qt::white));
-            p.drawRoundedRect(r, 8 * s(), 8 * s());
+            p.drawRect(r);
             p.setPen(dark ? Qt::white : Qt::black);
             p.setFont(nhui_ui_font((label.size() > 1 ? 14 : 19) * s(), label.size() > 1));
             p.drawText(r, Qt::AlignCenter, label);
@@ -207,9 +201,9 @@ protected:
                 const qreal sw = 1.5 * kw + 0.5 * gap;
                 const QRectF sh(body.left(), y, sw, kh), bs(body.right() - sw, y, sw, kh);
                 if (!symbols) {
-                    p.setPen(QPen(shift ? Qt::white : Qt::black, 1.6 * s()));
+                    p.setPen(QPen(shift ? Qt::white : Qt::black, s()));
                     p.setBrush(shift ? QColor(Qt::black) : QColor(Qt::white));
-                    p.drawRoundedRect(sh, 8 * s(), 8 * s());
+                    p.drawRect(sh);
                     // An up arrow.
                     const QPointF c = sh.center();
                     QPolygonF arrow;
@@ -221,9 +215,9 @@ protected:
                     p.drawPolygon(arrow);
                     hit(sh, KeyShift);
                 }
-                p.setPen(QPen(Qt::black, 1.6 * s()));
+                p.setPen(QPen(Qt::black, s()));
                 p.setBrush(Qt::white);
-                p.drawRoundedRect(bs, 8 * s(), 8 * s());
+                p.drawRect(bs);
                 // A back-delete tag with a cross.
                 const QPointF c = bs.center();
                 QPolygonF tag;
@@ -254,8 +248,8 @@ protected:
         QPointer<NHUIEditor> edp = ed;
         QPointer<NHUISheet> self = this;
         const int sel = ed->sel;
-        return nhui_nickel_text(ed, heading ? QStringLiteral("Heading") : QStringLiteral("Text"), cur,
-                                heading ? QStringLiteral("Empty for the automatic heading") : QString(),
+        return nhui_nickel_text(ed, nhui_opt_label(spec), cur,
+                                heading ? QStringLiteral("Empty for the automatic heading") : QString::fromUtf8(spec.choices),
                                 [edp, self, sel, key, heading](const QString &text) {
             if (!edp || sel < 0) return;
             QJsonObject w = edp->widgetAt(sel);
@@ -281,7 +275,7 @@ protected:
 
     void stopTyping() {
         typing = -1;
-        setHeight(nhui_height(ed));
+        setHeight(formHeight());
     }
 
     void typed(int id) {
@@ -314,105 +308,77 @@ protected:
             paintKeyboard(p, body);
             return;
         }
-        qreal y = body.top() - 4 * s();
-        const qreal bh = 44 * s();
+        qreal y = body.top();
         for (int ri = 0; ri < rows.size(); ri++) {
             const Row &row = rows[ri];
             const NHUIOptSpec &spec = *row.spec;
-            const QString cur = value(spec);
+            const QString cur = value(spec), label = nhui_opt_label(spec);
             const int base = ri * 100;
+            const QRectF r(body.left(), y, body.width(), rowHeight(row) * s());
 
             if (spec.kind == NHUI_OPT_STEPPER) {
-                const QRectF r(body.left(), y, body.width(), bh);
-                p.setPen(QPen(Qt::black, 2 * s()));
-                p.setBrush(Qt::white);
-                p.drawRoundedRect(r.adjusted(s(), s(), -s(), -s()), bh / 2, bh / 2);
-                const QRectF minus(r.left(), y, 60 * s(), bh), plus(r.right() - 60 * s(), y, 60 * s(), bh);
-                nhui_icon_minus(p, minus.center(), s(), 8 * s());
-                nhui_icon_plus(p, plus.center(), s(), 8 * s());
+                rowLabel(p, r, label);
+                const int v = cur.toInt();
+                const qreal bw = 44 * s(), tw = 130 * s();
+                // The + lines up with the edge of the row.
+                const QRectF plus(r.right() - bw + 6 * s(), r.top(), bw, r.height()), minus(plus.left() - tw - bw, r.top(), bw, r.height());
+                nhui_icon_step(p, minus.center(), false, v > spec.min, s());
+                nhui_icon_step(p, plus.center(), true, v < spec.max, s());
                 p.setPen(Qt::black);
-                p.setFont(nhui_ui_font(17 * s(), true));
-                p.drawText(r, Qt::AlignCenter, QString::fromUtf8(spec.choices).arg(cur));
+                p.setFont(nhui_serif_font(14.5 * s(), true));
+                p.drawText(QRectF(minus.right(), r.top(), tw, r.height()), Qt::AlignCenter, QString::fromUtf8(spec.choices).arg(cur));
                 hit(minus, base + 98);
                 hit(plus, base + 99);
-                y += bh + 14 * s();
-            } else if (spec.kind == NHUI_OPT_MULTI || spec.kind == NHUI_OPT_SOURCE) {
-                // Chips that wrap.
-                const QStringList on = spec.kind == NHUI_OPT_MULTI ? cur.split(QLatin1Char(',')) : QStringList{ cur };
-                qreal x = body.left(), rowY = y;
-                const qreal chH = 40 * s();
-                p.setFont(nhui_ui_font(13 * s(), true));
-                for (int i = 0; i < row.choices.size(); i++) {
-                    const qreal w = QFontMetrics(nhui_ui_font(13 * s(), true)).horizontalAdvance(row.choices[i].label) + 30 * s();
-                    if (x + w > body.right() && x > body.left()) { x = body.left(); rowY += chH + 8 * s(); }
-                    const QRectF chip(x, rowY, w, chH);
-                    nhui_button(p, chip, row.choices[i].label, on.contains(row.choices[i].value), s() * 13 / 14.0);
-                    hit(chip, base + i);
-                    x += w + 8 * s();
-                }
-                y = rowY + chH + 16 * s();
+            } else if (spec.kind == NHUI_OPT_MULTI) {
+                rowLabel(p, QRectF(r.left(), y + 4 * s(), r.width(), (CaptionH - 4) * s()), label);
+                const QStringList chosen = cur.split(QLatin1Char(','));
+                QList<bool> on;
+                for (const NHUIChoice &c : row.choices) on << chosen.contains(c.value);
+                checkGrid(p, body, y + CaptionH * s(), TickCols, row.labels(), on, base);
             } else if (spec.kind == NHUI_OPT_TEXT) {
-                const QRectF r(body.left(), y, body.width(), bh);
-                if (QLatin1String(spec.key) == QLatin1String("title")) {
-                    // "None": no heading at all; tap again for the automatic one.
-                    const bool none = ed->widgetAt(ed->sel).contains(QStringLiteral("title"))
-                                   && ed->widgetAt(ed->sel).value(QStringLiteral("title")).toString().isEmpty();
-                    const QRectF chip(r.right() - 92 * s(), r.top(), 92 * s(), r.height());
-                    paintField(p, QRectF(r.left(), r.top(), r.width() - 100 * s(), r.height()), spec, false);
-                    nhui_button(p, chip, QStringLiteral("None"), none, s() * 13 / 14.0);
-                    hit(chip, base + 1);
-                    hit(QRectF(r.left(), r.top(), r.width() - 100 * s(), r.height()), base);
-                } else {
-                    paintField(p, r, spec, false);
-                    hit(r, base);
+                rowLabel(p, r, label);
+                const bool heading = QLatin1String(spec.key) == QLatin1String("title");
+                const QRectF field(r.left() + 100 * s(), r.center().y() - 17.5 * s(), r.width() - (heading ? 160 : 100) * s(), 35 * s());
+                paintField(p, field, spec, false);
+                hit(field, base);
+                if (heading) {
+                    // Off: no heading at all; on again for the automatic one.
+                    const QJsonObject o = ed->widgetAt(ed->sel);
+                    const bool none = o.contains(QStringLiteral("title")) && o.value(QStringLiteral("title")).toString().isEmpty();
+                    nhui_switch(p, QPointF(r.right() - 23.5 * s(), r.center().y()), !none, s());
+                    hit(QRectF(field.right(), r.top(), r.right() - field.right(), r.height()), base + 1);
                 }
-                y += bh + 14 * s();
             } else if (spec.kind == NHUI_OPT_IMAGE) {
-                const qreal t = 80 * s();
+                const qreal t = 80 * s(), top = y + 12 * s();
                 for (int i = 0; i < row.choices.size() && i < 5; i++) {
-                    const QRectF cell(body.left() + i * (t + 12 * s()), y, t, t);
-                    nhui_backdrop(p, cell, 8 * s());
+                    const QRectF cell(body.left() + i * (t + 12 * s()), top, t, t);
+                    nhui_backdrop(p, cell);
                     nhui_draw_fit(p, cell.adjusted(6 * s(), 6 * s(), -6 * s(), -6 * s()), thumbs.value(row.choices[i].value));
-                    const bool on = cur == row.choices[i].value;
-                    p.setPen(QPen(Qt::black, on ? 3 * s() : 1.5 * s()));
-                    p.setBrush(Qt::NoBrush);
-                    p.drawRoundedRect(cell, 8 * s(), 8 * s());
+                    nhui_frame(p, cell, cur == row.choices[i].value, s());
                     hit(cell, base + i);
                 }
-                if (row.choices.isEmpty()) {
-                    p.setPen(Qt::black);
-                    p.setFont(nhui_ui_font(13 * s()));
-                    p.drawText(QRectF(body.left(), y, body.width(), t), Qt::AlignVCenter | Qt::AlignLeft,
-                               QStringLiteral("Put images in .adds/nickelgrid"));
-                }
-                y += t + 18 * s();
+                if (row.choices.isEmpty())
+                    rowLabel(p, r, QStringLiteral("Put images in .adds/nickelgrid"));
+            } else if (row.isSwitch()) {
+                switchRow(p, r, label, cur == QLatin1String("true"), base);
             } else {
-                // A segmented control.
-                const int n = row.choices.size();
-                const QRectF r(body.left(), y, body.width(), bh);
-                QPainterPath clip;
-                clip.addRoundedRect(r, bh / 2, bh / 2);
-                p.save();
-                p.setClipPath(clip);
-                p.fillRect(r, Qt::white);
-                for (int i = 0; i < n; i++) {
-                    const QRectF seg(r.left() + i * r.width() / n, y, r.width() / n, bh);
-                    const bool on = cur == row.choices[i].value;
-                    if (on) p.fillRect(seg, Qt::black);
-                    else if (i > 0 && cur != row.choices[i - 1].value)
-                        p.fillRect(QRectF(seg.left() - s(), y, 2 * s(), bh), Qt::black);
-                    p.setPen(on ? Qt::white : Qt::black);
-                    p.setFont(nhui_ui_font(13 * s(), on));
-                    p.drawText(seg, Qt::AlignCenter, row.choices[i].label);
-                    hit(seg, base + i);
+                const int at = indexOf(row, cur);
+                if (buttonsFit(row.labels(), label, r.width())) {
+                    buttonRow(p, r, label, row.labels(), at, base);
+                } else {
+                    const QRectF a = dropRow(p, r, label, at >= 0 ? row.choices[at].label : cur.section(QLatin1Char(':'), -1), base);
+                    anchors.insert(ri, a);
                 }
-                p.restore();
-                p.setPen(QPen(Qt::black, 2 * s()));
-                p.setBrush(Qt::NoBrush);
-                p.drawRoundedRect(r.adjusted(s(), s(), -s(), -s()), bh / 2, bh / 2);
-                y += bh + 14 * s();
             }
+            if (ri + 1 < rows.size()) rowLine(p, r);
+            y += r.height();
         }
+    }
+
+    static int indexOf(const Row &row, const QString &v) {
+        for (int i = 0; i < row.choices.size(); i++)
+            if (row.choices[i].value == v) return i;
+        return -1;
     }
 
     void tapped(int id) override {
@@ -443,6 +409,17 @@ protected:
             set(spec, QString::number(qBound(spec.min, v, spec.max)));
             return;
         }
+        if (row.isSwitch()) {
+            set(spec, value(spec) == QLatin1String("true") ? QStringLiteral("false") : QStringLiteral("true"));
+            return;
+        }
+        if (spec.kind != NHUI_OPT_MULTI && spec.kind != NHUI_OPT_IMAGE
+            && !buttonsFit(row.labels(), nhui_opt_label(spec), width() - 44 * s())) {
+            openMenu(id, anchors.value(ri), row.labels(), indexOf(row, value(spec)), [this, ri](int i) {
+                set(*rows[ri].spec, rows[ri].choices[i].value); // only runs while the sheet is open
+            });
+            return;
+        }
         if (ci >= row.choices.size()) return;
         const QString v = row.choices[ci].value;
         if (spec.kind == NHUI_OPT_MULTI) {
@@ -468,6 +445,7 @@ private:
     bool shift = false, symbols = false;
     QStringList keys;     // the character keys, as last drawn
     QRectF fieldRect;
+    QHash<int, QRectF> anchors; // where each drop-down was last drawn
 };
 
 
