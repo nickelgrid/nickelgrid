@@ -699,6 +699,12 @@ QString nhui_config_get(const QString &section, const QString &key) {
     return QString();
 }
 
+static QByteArray nhui_lines(const QList<QByteArray> &lines) {
+    QByteArray out;
+    for (int i = 0; i < lines.size(); i++) out += (i ? "\n" : "") + lines[i];
+    return out;
+}
+
 bool nhui_config_set(const QString &section, const QString &key, const QString &value) {
     QList<QByteArray> lines = nhui_config_read().split('\n');
     for (QByteArray &l : lines)
@@ -723,7 +729,7 @@ bool nhui_config_set(const QString &section, const QString &key, const QString &
         if (eq > 0 && !t.startsWith(';') && !t.startsWith('#')
             && QString::fromUtf8(t.left(eq)).trimmed().compare(key, Qt::CaseInsensitive) == 0) {
             lines[i] = entry;
-            return nhui_config_write(lines.join('\n') + '\n');
+            return nhui_config_write(nhui_lines(lines) + '\n');
         }
     }
     if (sectionAt < 0) {
@@ -733,5 +739,5 @@ bool nhui_config_set(const QString &section, const QString &key, const QString &
     } else {
         lines.insert(lastInSection + 1, entry);
     }
-    return nhui_config_write(lines.join('\n') + '\n');
+    return nhui_config_write(nhui_lines(lines) + '\n');
 }

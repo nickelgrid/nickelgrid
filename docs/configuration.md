@@ -235,7 +235,7 @@ The built-in grids:
 Opening a book from `current` or `shelf` creates Nickel's `ReadBookActionProxy`
 for it and calls its `onSelected()`, the same path as Nickel's "Read" action.
 That is only turned on for firmware whose object sizes have been checked
-(currently 6.1.286258, in `src/books.cc`). On any other firmware the widgets
+(currently 6.1.286258 and 4.46.23852, in `src/books.cc`). On any other firmware the widgets
 still show, taps do nothing, and the log says why. Covers come from Nickel's
 own thumbnails in `.kobo-images`.
 

@@ -259,7 +259,8 @@ protected:
         const QString text = QStringLiteral("PAGE %1 OF %2").arg(at + 1).arg(n);
         const qreal arrow = n > 1 ? 20 * s() : 0; // the list's
         const qreal house = n > 1 && at == ed->home->defaultPage() ? 19 * s() : 0;
-        const qreal w = QFontMetrics(f).horizontalAdvance(text) + house + arrow + 24 * s(), bh = 35 * s();
+        const qreal w = QFontMetrics(f).horizontalAdvance(text) + house + arrow + 24 * s();
+        const qreal bh = 35 * s();
         const QRectF name(body.center().x() - w / 2, y + (h - bh) / 2, w, bh);
         const bool open = menu && menuId == 284;
         if (open) p.fillRect(name.toAlignedRect(), Qt::black);

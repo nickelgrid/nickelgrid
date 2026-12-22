@@ -431,7 +431,7 @@ protected:
         p.setPen(fg);
         p.setFont(nhui_font(false, NHUI_SMALL));
         for (int i = 0; i < 7; i++)
-            p.drawText(QRect(left + i * cw, top, cw, h), Qt::AlignCenter, loc.dayName(i + 1, QLocale::NarrowFormat));
+            p.drawText(QRect(left + i * cw, top, cw, h), Qt::AlignCenter, nhui_day_letter(i + 1));
     }
 
     // A day's number in cell, circled when it is today, with a mark under it

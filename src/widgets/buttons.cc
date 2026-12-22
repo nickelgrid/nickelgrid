@@ -88,7 +88,8 @@ protected:
                 }
                 const int usedH = rows.size() * ch + (rows.size() - 1) * gap;
                 if (usedH > height() && (ch > 40 || label)) continue;
-                QList<QRect> out(actions.size());
+                QList<QRect> out;
+                while (out.size() < actions.size()) out.append(QRect());
                 int y = qMax(0, (height() - usedH) / 2);
                 for (const QList<int> &row : rows) {
                     int rw = -gap;
@@ -227,7 +228,7 @@ protected:
 private:
     // Nickel's own icon for an action, cropped to its ink, scaled to fit
     // size and drawn in fg. Null when this firmware has none of the names.
-    struct NickelIcon { QImage img; int dx = 0; };
+    struct NickelIcon { QImage img; int dx; };
     static NickelIcon nickelIcon(const QString &a, const QSize &size, const QColor &fg) {
         static QHash<QString, QString> index; // file name -> resource path
         if (index.isEmpty()) {
@@ -350,7 +351,7 @@ private:
             cache.insert(key, out);
             return out;
         }
-        return NickelIcon();
+        return NickelIcon{ QImage(), 0 };
     }
 
     static void paintIcon(QPainter &p, const QString &a, const QRect &r, const QColor &fg) {

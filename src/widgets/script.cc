@@ -1,8 +1,8 @@
 // Widgets people write themselves, in JavaScript (docs/widgets.md).
 //
 // Each widget's widget.js defines draw(g, data, options). It runs in Qt's own
-// JavaScript engine (part of Kobo's firmware), which has no file or network
-// access. draw() only records shapes and text on g; they are painted after it
+// JavaScript engine (part of Kobo's software 6; QuickJS on software 4, see
+// qt5/jsengine.h), which has no file or network access. draw() only records shapes and text on g; they are painted after it
 // returns, in the widget's style, so a script never touches the painter. A
 // watchdog stops a script that runs too long, and any error turns that widget
 // into a small notice instead of taking Nickel down.
@@ -20,11 +20,15 @@
 #include <QSet>
 #include <chrono>
 #include <condition_variable>
+#ifndef NHUI_QT5
 #include <sys/mman.h>
+#endif
 #include <functional>
 #include <mutex>
 #include <thread>
+#include <iterator>
 
+#ifndef NHUI_QT5
 // The firmware's Qt 6.5.2 has a bug in its JavaScript memory: a block the garbage
 // collector gives back is locked with mprotect(PROT_NONE), but the function that
 // should unlock it again before reuse is empty, so the next allocation crashes
@@ -36,6 +40,10 @@ extern "C" __attribute__((visibility("default"))) int _nhui_qml_mprotect(void *a
     if (prot == PROT_NONE) return 0;
     return NHUI_mprotect(addr, len, prot);
 }
+static bool jsReady() { return NHUI_mprotect; }
+#else
+static bool jsReady() { return true; }
+#endif
 
 namespace {
 
@@ -45,6 +53,16 @@ const int NHUI_SCRIPT_MAX_OPS    = 5000;
 const int NHUI_SCRIPT_MAX_STATE  = 16 * 1024;
 #define NHUI_PICTURES NHUI_HOME_DIR "/.pictures" // the last drawing of each widget
 
+#ifdef NHUI_QT5
+class Watchdog { // the engine looks at the clock itself
+public:
+    explicit Watchdog(QJSEngine *e) : engine(e) {}
+    void arm(int ms) { engine->setTimeLimit(ms); }
+    void disarm() { engine->setTimeLimit(0); }
+private:
+    QJSEngine *engine;
+};
+#else
 // Interrupts the engine from another thread when a call overruns. One per
 // engine, alive for as long as the process.
 class Watchdog {
@@ -80,6 +98,7 @@ private:
     std::chrono::steady_clock::time_point deadline;
     bool armed = false;
 };
+#endif
 
 // What g offers a script. Everything but measure() and lineHeight() just
 // records; the C++ side reads the list back after draw() returns.
@@ -192,8 +211,16 @@ Engine *engine() {
     if (!e) {
         e = new Engine;
         e->js.installExtensions(QJSEngine::ConsoleExtension);
-        e->runner = e->js.evaluate(QString::fromUtf8(prelude))
-                        .call({ e->js.newQObject(&e->native), NHUI_SCRIPT_MAX_OPS });
+#ifdef NHUI_QT5
+        QJSValue native = e->js.newObject();
+        native.setProperty(QStringLiteral("measure"), e->js.newFunction([](const QJSValueList &a) {
+            return QJSValue(theEngine->native.measure(a.value(0).toString(), a.value(1))); }));
+        native.setProperty(QStringLiteral("lineHeight"), e->js.newFunction([](const QJSValueList &a) {
+            return QJSValue(theEngine->native.lineHeight(a.value(0))); }));
+#else
+        const QJSValue native = e->js.newQObject(&e->native);
+#endif
+        e->runner = e->js.evaluate(QString::fromUtf8(prelude)).call({ native, NHUI_SCRIPT_MAX_OPS });
         if (e->runner.isError())
             nh_log("widgets: prelude failed: %s", qPrintable(e->runner.toString()));
     }
@@ -236,12 +263,12 @@ QJSValue functionsOf(Engine *e, const NHUIUserWidget *kind) {
         // wrapper's first line is line 0, so errors keep the file's numbering.
         const QByteArray text = f.readAll();
         e->uses.insert(kind, (text.contains("Date") ? UsesClock : 0) | (text.contains("random") ? UsesChance : 0));
-        const QString src = QStringLiteral("(function () {\n") + QString::fromUtf8(text)
+        const QString src = QStringLiteral("(function () { ") + QString::fromUtf8(text)
                           + QStringLiteral("\n;return { draw: typeof draw === 'function' ? draw : null,"
                                            " tap: typeof tap === 'function' ? tap : null };\n})");
         e->js.setInterrupted(false);
         e->dog.arm(NHUI_SCRIPT_COMPILE_MS);
-        QJSValue factory = e->js.evaluate(src, kind->script, 0);
+        QJSValue factory = e->js.evaluate(src, kind->script, 1);
         e->dog.disarm();
         if (e->js.isInterrupted()) {
             e->js.setInterrupted(false);
@@ -382,7 +409,7 @@ protected:
             origin = in.topLeft();
             lastLook = lookKey();
             dirty = true;
-            if (live() && kind && NHUI_mprotect && !warm()) { // drawn once Home is on screen
+            if (live() && kind && jsReady() && !warm()) { // drawn once Home is on screen
                 waiting = true;
                 warmUp();
                 if (pictureName() != shownName) loadPicture();
@@ -424,7 +451,7 @@ private:
     bool live() const { return property("nhuiType").isValid(); }
 
     void runTap(const QString &name) {
-        if (!NHUI_mprotect) return;
+        if (!jsReady()) return;
         Engine *e = engine();
         if (!kind || !live() || e->runner.isError()) return;
         const QJSValue fns = functionsOf(e, kind);
@@ -731,7 +758,7 @@ private:
         ops.clear();
         taps.clear();
         if (!kind) { error = QStringLiteral("This widget's folder is gone"); return; }
-        if (!NHUI_mprotect) { error = QStringLiteral("Your own widgets don't work on this firmware yet"); return; }
+        if (!jsReady()) { error = QStringLiteral("Your own widgets don't work on this firmware yet"); return; }
         Engine *e = engine();
         if (e->runner.isError()) { setError(e->runner.toString()); return; }
         QJSValue fn = functionsOf(e, kind);
@@ -780,8 +807,8 @@ private:
             used.insert(key);
             if (!covers.contains(key)) covers[key].set(books.value(op.s));
         }
-        covers.removeIf([&](const auto &it) { return !used.contains(it.key()); });
-        images.removeIf([&](const auto &it) { return !files.contains(it.key()) || it.value().isNull(); });
+        for (auto it = covers.begin(); it != covers.end();) it = used.contains(it.key()) ? std::next(it) : covers.erase(it);
+        for (auto it = images.begin(); it != images.end();) it = files.contains(it.key()) && !it.value().isNull() ? std::next(it) : images.erase(it);
     }
 
     QColor colour(const QJSValue &v, const QColor &def) const {
@@ -798,7 +825,7 @@ private:
         if (s == QLatin1String("accent")) return nhui_colour_screen() ? nhui_accent() : fg;
         const QColor named = nhui_named_colour(s);
         if (named.isValid()) return named;
-        const QColor raw = QColor::fromString(s);
+        const QColor raw(s);
         return raw.isValid() ? raw : def;
     }
 

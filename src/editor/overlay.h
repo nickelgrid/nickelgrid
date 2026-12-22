@@ -131,7 +131,8 @@ protected:
         const QRect cells = ed->cellsAt(ed->sel);
         const QString size = QStringLiteral("%1 \u00d7 %2").arg(cells.width()).arg(cells.height());
         p.setFont(nhui_ui_font(11 * s(), true));
-        const qreal bw = p.fontMetrics().horizontalAdvance(size) + 18 * s(), bh = 22 * s();
+        const qreal bw = p.fontMetrics().horizontalAdvance(size) + 18 * s();
+        const qreal bh = 22 * s();
         const QRectF badge(sr.right() - 28 * s() - bw, sr.bottom() - bh / 2, bw, bh);
         p.setPen(QPen(Qt::black, 1.5 * s()));
         p.setBrush(Qt::white);

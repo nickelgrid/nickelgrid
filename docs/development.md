@@ -1,8 +1,9 @@
 # Developing NickelGrid
 
 How the mod is put together, how to build it, and how to test it in the
-emulator. Tested on a real Kobo and in the QEMU emulator (`emu/`), firmware
-6.1.286258.
+emulator. Kobo software 6 (6.1.286258) is tested on a real Kobo and in the QEMU
+emulator (`emu/`). Kobo software 4 (4.46.23852) builds from the same source and
+is tested in the emulator only.
 
 ## Layout
 | Path | What |
@@ -30,9 +31,11 @@ emulator. Tested on a real Kobo and in the QEMU emulator (`emu/`), firmware
 | `src/look.cc` | the accent colour across Nickel, the text size, and hiding status bar parts |
 | `src/safety.cc` | crash protection: the start counter, safe mode and the `disable` switch |
 | `src/userwidgets.cc` | finds the widgets people write in `.adds/nickelgrid/widgets/` and reads their `widget.json` |
+| `src/qt5/` | only in the version 4 build: stand-ins for what Qt 5.2 lacks, and QuickJS behind the same names as Qt's JavaScript engine |
 | `NickelHook/` | vendored `nicoverbruggen/NickelHook` qt6-support (commit in `NickelHook/UPSTREAM`) |
-| `build.sh` | cross-compiles and packages `dist/Kobo.tgz` |
-| `emu/install-mod.sh` | installs `dist/Kobo.tgz` into the emulator (`--remove` to take it out) |
+| `build.sh` | cross-compiles for version 6 and packages `dist/Kobo.tgz` |
+| `build4.sh` | the same for version 4, as `dist/KoboRoot.tgz` |
+| `emu/install-mod.sh` | installs the built package into the emulator (`--remove` to take it out) |
 | `emu/modlog.sh` | the mod's syslog lines (`--wait N` to wait for the tree dump) |
 | `emu/modcheck.sh` | failsafe state, tree summary and a VNC snapshot after a boot |
 | `emu/rebuild-boot.sh` | builds, stops the emulator and installs the mod in one step |
@@ -72,6 +75,30 @@ wsl -d Ubuntu-24.04 -u root --cd . -- bash emu/run-nickel.sh
 wsl -d Ubuntu-24.04 -u root --cd . -- bash emu/modlog.sh --wait 120
 ```
 Don't boot with `KOBO_SIDELOADED=1`: sideloaded mode has no Home tab.
+
+## Kobo software 4
+Version 4 has Qt 5.2 and an older compiler, so it gets its own build and its
+own emulator, next to the version 6 ones. `emu/setup4.sh` downloads the
+software and the toolchain (NickelTC) once; `build4.sh` downloads QuickJS.
+```powershell
+wsl -d Ubuntu-24.04 -u root --cd . -- bash emu/setup4.sh
+wsl -d Ubuntu-24.04 -u root --cd . -- bash build4.sh
+wsl -d Ubuntu-24.04 -u root --cd . -- env KOBO=/opt/kobo4 bash emu/stop.sh
+wsl -d Ubuntu-24.04 -u root --cd . -- env KOBO=/opt/kobo4 bash emu/install-mod.sh
+wsl -d Ubuntu-24.04 -u root --cd . -- bash emu/run-nickel4.sh
+```
+Both builds share the object files, so run one build at a time. Code that only
+version 4 needs is inside `#ifdef NHUI_QT5`. What differs there:
+- Nickel paints every widget white, so Home, the status bar and the tab bar
+  get a see-through rule for the wallpaper to show.
+- Widgets only get touches, never mouse events. `src/swipe.h` turns touches on
+  the mod's own widgets into the mouse events they expect.
+- Most style sheets don't pass through the hook that recolours Nickel's red, so
+  `src/look.cc` looks at each widget as it shows.
+- Save in Nickel's text dialog doesn't close it, so the mod does.
+
+On a Kobo with version 4 the package goes in `KOBOeReader/.kobo/` as
+`KoboRoot.tgz`. The web installer and `release.sh` only do version 6.
 
 ## On a device
 Copy `dist/Kobo.tgz` to `KOBOeReader/.kobo/` and eject, or use the web

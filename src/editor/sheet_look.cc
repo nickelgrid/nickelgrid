@@ -11,7 +11,7 @@ public:
     explicit NHUILookSheet(NHUIEditor *ed) : NHUISheet(ed, fullHeight()) {}
 
 protected:
-    static constexpr int TextSizes[4] = { 100, 115, 130, 150 };
+    static int textSize(int i) { static const int pct[] = { 100, 115, 130, 150 }; return pct[i]; }
     static constexpr qreal CaptionH = 34, SwatchRowH = 52;
     enum { PerRow = 8, StatusCols = 4 };
 
@@ -36,7 +36,7 @@ protected:
         for (int i = 0; i < 4; i++) {
             labels << QStringLiteral("Aa");
             fonts << nhui_serif_font((13 + 3 * i) * s());
-            if (pct == TextSizes[i]) cur = i;
+            if (pct == textSize(i)) cur = i;
         }
         buttonRow(p, row, QStringLiteral("Text size"), labels, cur, 100, true, fonts);
         rowLine(p, row);
@@ -83,7 +83,7 @@ protected:
 
     void tapped(int id) override {
         if (id >= 100 && id < 104) {
-            nhui_config_set(QStringLiteral("look"), QStringLiteral("text_size"), QString::number(TextSizes[id - 100]));
+            nhui_config_set(QStringLiteral("look"), QStringLiteral("text_size"), QString::number(textSize(id - 100)));
             nhui_look_reload();
             ed->rebuild(ed->home->doc());
         } else if (id >= 200 && id < 200 + nhui_accent_count && nhui_colour_screen()) {

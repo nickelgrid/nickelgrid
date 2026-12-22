@@ -10,7 +10,9 @@
 #include <QString>
 
 class NHUIScriptNative : public QObject {
+#ifndef NHUI_QT5
     Q_OBJECT
+#endif
 public:
     using QObject::QObject;
     Q_INVOKABLE double measure(const QString &text, const QJSValue &opts) const;

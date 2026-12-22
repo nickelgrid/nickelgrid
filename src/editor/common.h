@@ -33,6 +33,7 @@
 #include <QTimer>
 #include <QtMath>
 #include <functional>
+#include <memory>
 #include <NickelHook.h>
 
 extern QDialog   *(*NHUI_CfmFactory_showTextEditDialog)(const QString &);
@@ -45,10 +46,17 @@ extern void       (*NHUI_TextEditField_onLoadKeyboard)(void *self, int keyboardS
 
 // --- widget kinds
 
+// A table in a header: one copy, where the compiler can.
+#if __cplusplus >= 201703L
+#define NHUI_TABLE inline
+#else
+#define NHUI_TABLE
+#endif
+
 enum { NHUI_READING, NHUI_LIBRARY, NHUI_DEVICE, NHUI_NICKEL, NHUI_USER, NHUI_GROUPS };
 static const char *const nhui_group_names[NHUI_GROUPS] = { "Reading", "Library", "Device", "Nickel", "Yours" };
 
-inline const struct NHUIKind {
+NHUI_TABLE const struct NHUIKind {
     const char *type, *label;
     int group, w, h;
     const char *style; // the type's default look
@@ -103,7 +111,7 @@ inline const NHUIKind *nhui_kind(const QString &type) {
     return nullptr;
 }
 
-inline const struct { const char *value, *label; } nhui_styles[] = {
+NHUI_TABLE const struct { const char *value, *label; } nhui_styles[] = {
     { "card", "Card" }, { "bare", "Bare" }, { "inverted", "Dark" },
     { "outline", "Outline" }, { "paper", "Paper" }, { "badge", "Pill" },
 };
@@ -126,13 +134,13 @@ enum NHUIOptKind {
     NHUI_OPT_TEXT,       // typed on the sheet's keyboard; choices is the placeholder
 };
 
-inline const struct NHUIOptSpec {
+NHUI_TABLE const struct NHUIOptSpec {
     const char *type, *key;
     NHUIOptKind kind;
     const char *choices; // or the stepper's format, with %1 for the number
     const char *def;
     int min, max, step;
-    const char *label = nullptr; // a user widget's own; see nhui_opt_label()
+    const char *label; // a user widget's own; see nhui_opt_label()
 } nhui_builtin_opts[] = {
     { "clock",      "",        NHUI_OPT_CLOCK,     "both|Time + date;time|Time;date|Date", "both", 0, 0, 0 },
     { "clock",      "align",   NHUI_OPT_CHOICE,    "left|Left;center|Centre;right|Right", "center", 0, 0, 0 },
@@ -1066,7 +1074,8 @@ protected:
         const QFont f = nhui_serif_font(14.5 * s(), true);
         const QFontMetrics fm(f);
         const QString v = fm.elidedText(value, Qt::ElideRight, int(row.width() * 0.6));
-        const qreal w = fm.horizontalAdvance(v) + 46 * s(), h = 35 * s();
+        const qreal w = fm.horizontalAdvance(v) + 46 * s();
+        const qreal h = 35 * s();
         const QRectF r(row.right() - w, row.center().y() - h / 2, w, h);
         const bool open = menu && menuId == id;
         if (open) p.fillRect(r.toAlignedRect(), Qt::black);
@@ -1223,7 +1232,14 @@ inline bool nhui_nickel_text(NHUIEditor *ed, const QString &title, const QString
     // Nickel's Go key commits.
     QObject::connect(reinterpret_cast<QObject*>(tef), SIGNAL(commitRequested()), dlg, SLOT(accept()));
     QPointer<QLineEdit> lep = le;
-    QObject::connect(dlg, &QDialog::accepted, dlg, [lep, done] { if (lep) done(lep->text()); });
+    // Version 4's Save button says "accepted" but leaves the dialog open.
+    const std::shared_ptr<bool> saved = std::make_shared<bool>(false);
+    QObject::connect(dlg, &QDialog::accepted, dlg, [lep, done, saved, dlg] {
+        if (*saved) return;
+        *saved = true;
+        if (lep) done(lep->text());
+        QTimer::singleShot(0, dlg, [dlg] { if (dlg->isVisible()) dlg->done(QDialog::Accepted); });
+    });
     QObject::connect(dlg, &QDialog::finished, dlg, &QObject::deleteLater);
     QList<QPointer<QWidget>> hidden;
     for (QWidget *w : ed->uiWidgets())

@@ -174,7 +174,11 @@ QStringList nhui_status_hidden() { return cur().hidden; }
 
 void (*NHUI_QWidget_setStyleSheet)(QWidget *, const QString &);
 void (*NHUI_QApplication_setStyleSheet)(QApplication *, const QString &);
+#ifdef NHUI_QT5
+void (*NHUI_QColor_setNamedColor)(QColor *, const QString &);
+#else
 QColor (*NHUI_QColor_fromString)(QAnyStringView);
+#endif
 
 static const char NHUI_QSS_PROP[] = "_nhuiQss"; // Nickel's own sheet, before the accent
 static QString nhui_app_qss;
@@ -195,6 +199,17 @@ void _nhui_qwidget_setstylesheet(QWidget *w, const QString &qss) {
     NHUI_QWidget_setStyleSheet(w, qss);
 }
 
+#ifdef NHUI_QT5
+// Version 4 gives most widgets their sheet in a way the hook above never sees,
+// so this looks at the sheet itself, before the widget shows.
+static void nhui_adopt_sheet(QWidget *w) {
+    const QString qss = w->styleSheet();
+    if (qss.isEmpty() || !qss.contains(NHUI_NICKEL_RED, Qt::CaseInsensitive)) return;
+    w->setProperty(NHUI_QSS_PROP, qss);
+    if (!isDefaultAccent()) NHUI_QWidget_setStyleSheet(w, accented(qss));
+}
+#endif
+
 extern "C" __attribute__((visibility("default")))
 void _nhui_qapplication_setstylesheet(QApplication *app, const QString &qss) {
     if (nhui_off)
@@ -204,6 +219,15 @@ void _nhui_qapplication_setstylesheet(QApplication *app, const QString &qss) {
     NHUI_QApplication_setStyleSheet(app, isDefaultAccent() ? qss : accented(qss));
 }
 
+#ifdef NHUI_QT5
+extern "C" __attribute__((visibility("default")))
+void _nhui_qcolor_setnamedcolor(QColor *c, const QString &name) {
+    if (!nhui_off && name.size() == 7 && name.compare(NHUI_NICKEL_RED, Qt::CaseInsensitive) == 0)
+        *c = cur().accent;
+    else
+        NHUI_QColor_setNamedColor(c, name);
+}
+#else
 extern "C" __attribute__((visibility("default")))
 QColor _nhui_qcolor_fromstring(QAnyStringView name) {
     if (nhui_off)
@@ -212,6 +236,7 @@ QColor _nhui_qcolor_fromstring(QAnyStringView name) {
         return cur().accent;
     return NHUI_QColor_fromString(name);
 }
+#endif
 
 // Icons: Nickel's active tab icons are red pictures. Small pictures with
 // red in them get the red turned into the accent; covers and other large
@@ -348,6 +373,9 @@ protected:
         if (ev->type() == QEvent::Show && obj->isWidgetType()) {
             QWidget *w = static_cast<QWidget*>(obj);
             const QStringList &names = cur().hiddenWidgets;
+#ifdef NHUI_QT5
+            if (!isDefaultAccent() && NHUI_QWidget_setStyleSheet) nhui_adopt_sheet(w);
+#endif
             if (!names.isEmpty() && names.contains(w->objectName()) && isStatusPart(w)) {
                 QPointer<QWidget> p = w;
                 QTimer::singleShot(0, this, [p] {
@@ -387,6 +415,9 @@ void nhui_look_reload() {
 
     int restyled = 0;
     for (QWidget *w : QApplication::allWidgets()) {
+#ifdef NHUI_QT5
+        if (!isDefaultAccent() && NHUI_QWidget_setStyleSheet) nhui_adopt_sheet(w);
+#endif
         const QVariant orig = w->property(NHUI_QSS_PROP);
         if (orig.isValid() && NHUI_QWidget_setStyleSheet) {
             const QString q = orig.toString();
@@ -401,9 +432,9 @@ void nhui_look_reload() {
                     const QPixmap pm = o.value<QPixmap>();
                     lab->setProperty(NHUI_PIX_PROP, QVariant());
                     _nhui_qlabel_setpixmap(lab, pm);
-                } else if (!isDefaultAccent() && lab->pixmap().width() <= 160 && !lab->pixmap().isNull()) {
-                    const QPixmap pm = lab->pixmap();
-                    _nhui_qlabel_setpixmap(lab, pm);
+                } else if (!isDefaultAccent()) {
+                    const QPixmap pm = lab->property("pixmap").value<QPixmap>();
+                    if (pm.width() <= 160 && !pm.isNull()) _nhui_qlabel_setpixmap(lab, pm);
                 }
             }
         }

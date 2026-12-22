@@ -113,6 +113,9 @@ protected:
         if ((!mouse && !touch) || sending) return false;
         if (obj->isWindowType()) {
             follow(ev, touch);
+#ifdef NHUI_QT5
+            return touch && asMouse(static_cast<QTouchEvent *>(ev));
+#endif
         } else if (mouse && swiping && obj->isWidgetType()) {
             QWidget *w = static_cast<QWidget *>(obj);
             if (!home->view()->isAncestorOf(w)) return false;
@@ -130,6 +133,35 @@ protected:
     }
 
 private:
+#ifdef NHUI_QT5
+    // Version 4 gives widgets touches only, never the mouse events Qt makes of
+    // them on version 6. Ours want the mouse, so they get it from here; a touch
+    // on anything of Nickel's is left alone.
+    bool asMouse(QTouchEvent *ev) {
+        const QEvent::Type t = ev->type();
+        const auto &pts = ev->touchPoints();
+        if (t == QEvent::TouchBegin) {
+            QWidget *w = pts.isEmpty() ? nullptr : QApplication::widgetAt(pts[0].screenPos().toPoint());
+            pressed = w && strstr(typeid(*w).name(), "NHUI") ? w : nullptr;
+            taken = pressed;
+        }
+        if (!taken) return false;
+        ev->accept();
+        if (!pressed) return true; // it went away while the finger was down
+        const bool end = t == QEvent::TouchEnd || t == QEvent::TouchCancel;
+        const QPointF at = t == QEvent::TouchCancel || pts.isEmpty() ? QPointF(-10000, -10000) : pts[0].screenPos();
+        QMouseEvent e(t == QEvent::TouchBegin ? QEvent::MouseButtonPress : end ? QEvent::MouseButtonRelease : QEvent::MouseMove,
+                      at - QPointF(pressed->mapToGlobal(QPoint())), at, at, t == QEvent::TouchUpdate ? Qt::NoButton : Qt::LeftButton,
+                      end ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
+        QWidget *w = pressed;
+        if (end) pressed = nullptr;
+        QCoreApplication::sendEvent(w, &e);
+        return true;
+    }
+    QPointer<QWidget> pressed;
+    bool taken = false; // the finger that is down came down on one of ours
+#endif
+
     void follow(QEvent *ev, bool touch) {
         const QEvent::Type t = ev->type();
         const bool begin = t == QEvent::TouchBegin || t == QEvent::MouseButtonPress;
@@ -162,7 +194,7 @@ private:
         on = false;
         if (swiping && sideways(d, 45 * s)) {
             const int to = home->page() + (d.x() < 0 ? 1 : -1);
-            QMetaObject::invokeMethod(home, [h = home, to] { h->showPage(to); }, Qt::QueuedConnection);
+            QTimer::singleShot(0, home, [h = home, to] { h->showPage(to); });
         }
     }
 

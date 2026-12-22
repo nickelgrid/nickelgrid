@@ -1,4 +1,5 @@
-// NickelGrid: home-screen customization for Kobo Nickel (Qt 6 firmware).
+// NickelGrid: home-screen customization for Kobo Nickel, on software 6 (Qt 6)
+// and software 4 (Qt 5; see qt5/compat.h).
 //
 // Hooks the HomePageView constructor and, for each home view:
 //  - adds a wallpaper layer at the bottom of its child stack, so Nickel's own
@@ -28,6 +29,7 @@
 // Keep to Qt and libc here: NickelHook advises against C++ standard library
 // features, whose ABI is not guaranteed to match the firmware's libstdc++.
 
+#include <QApplication>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QGuiApplication>
@@ -72,8 +74,9 @@ static void (*HomePageView_HomePageView)(HomePageView *_this, QWidget *parent);
 
 static struct nh_info NickelGrid = {
     .name           = "NickelGrid",
-    .desc           = "Home-screen customization for Nickel (Qt 6).",
+    .desc           = "Home-screen customization for Nickel.",
     .uninstall_flag = NHUI_DIR "/uninstall-now",
+    .uninstall_xflag = nullptr,
     .failsafe_delay = 3,
 };
 
@@ -91,12 +94,18 @@ extern void       (*NHUI_Cfm_setRejectButtonText)(QDialog *self, const QString &
 extern void       (*NHUI_TextEditField_onLoadKeyboard)(void *self, int keyboardScript);
 extern void (*NHUI_QApplication_setStyleSheet)(QApplication *, const QString &);
 extern bool (*NHUI_Device_hasColorDisplay)(const void *);
+#ifdef NHUI_QT5
+extern void (*NHUI_QColor_setNamedColor)(QColor *, const QString &);
+#else
 extern QColor (*NHUI_QColor_fromString)(QAnyStringView);
+#endif
 class QLabel;
 class QPixmap;
 extern void (*NHUI_QLabel_setPixmap)(QLabel *, const QPixmap &);
 
+#ifndef NHUI_QT5
 extern int (*NHUI_mprotect)(void *, size_t, int);
+#endif
 
 static struct nh_hook NickelGridHook[] = {
     {
@@ -107,6 +116,7 @@ static struct nh_hook NickelGridHook[] = {
         .desc     = "home page view construction",
         .optional = false,
     }, // libnickel 6.1.286258 * _ZN12HomePageViewC1EP7QWidget
+#ifndef NHUI_QT5
     // Keeps Qt's JavaScript engine from crashing when it frees memory (script.cc).
     {
         .sym      = "mprotect",
@@ -116,6 +126,7 @@ static struct nh_hook NickelGridHook[] = {
         .desc     = "JavaScript memory fix",
         .optional = true,
     }, // libQt6Qml 6.5.2 (firmware 6.1.286258) * mprotect
+#endif
     // The accent colour (look.cc): Nickel's red in its style sheets and colours.
     {
         .sym      = "_ZN7QWidget13setStyleSheetERK7QString",
@@ -133,6 +144,16 @@ static struct nh_hook NickelGridHook[] = {
         .desc     = "accent colour (application style sheet)",
         .optional = true,
     }, // libnickel 6.1.286258 * _ZN12QApplication13setStyleSheetERK7QString
+#ifdef NHUI_QT5
+    {
+        .sym      = "_ZN6QColor13setNamedColorERK7QString",
+        .sym_new  = "_nhui_qcolor_setnamedcolor",
+        .lib      = "libnickel.so.1.0.0",
+        .out      = nh_symoutptr(NHUI_QColor_setNamedColor),
+        .desc     = "accent colour (named colours)",
+        .optional = true,
+    }, // libnickel 4.46.23852 * _ZN6QColor13setNamedColorERK7QString
+#else
     {
         .sym      = "_ZN6QColor10fromStringE14QAnyStringView",
         .sym_new  = "_nhui_qcolor_fromstring",
@@ -141,6 +162,7 @@ static struct nh_hook NickelGridHook[] = {
         .desc     = "accent colour (named colours)",
         .optional = true,
     }, // libnickel 6.1.286258 * _ZN6QColor10fromStringE14QAnyStringView
+#endif
     {
         .sym      = "_ZN6QLabel9setPixmapERK7QPixmap",
         .sym_new  = "_nhui_qlabel_setpixmap",
@@ -176,7 +198,11 @@ static struct nh_dlsym NickelGridDlsym[] = {
     NHUI_BOOK_SYM("_ZN6VolumeD1Ev", NHUI_Volume_dtor),                                              // libnickel 6.1.286258
     NHUI_BOOK_SYM("_ZN19ReadBookActionProxyC1EP7QObjectRK6Volume", NHUI_ReadBookActionProxy_ctor),  // libnickel 6.1.286258
     NHUI_BOOK_SYM("_ZN19ReadBookActionProxy10onSelectedEv", NHUI_ReadBookActionProxy_onSelected),   // libnickel 6.1.286258
+#ifdef NHUI_QT5
+    NHUI_BOOK_SYM("_ZN22ThisBookMenuControllerC1EP7QWidgetRK6VolumeRK3Tab", NHUI_ThisBookMenu_ctor),  // libnickel 4.46.23852; ignores the last argument
+#else
     NHUI_BOOK_SYM("_ZN22ThisBookMenuControllerC1EP7QWidgetRK6VolumeRK3Tabb", NHUI_ThisBookMenu_ctor), // libnickel 6.1.286258
+#endif
     NHUI_BOOK_SYM("_ZN3TabC1Ev", NHUI_Tab_ctor),                                                    // libnickel 6.1.286258
     NHUI_BOOK_SYM("_ZN18AbstractController12forceCleanupEv", NHUI_AbstractController_forceCleanup),  // libnickel 6.1.286258
 #undef NHUI_BOOK_SYM
@@ -371,7 +397,11 @@ static const char nhui_statusbar_qss[] =
     "\nStatusBarView#StatusBarView,"
     " StatusBarView#StatusBarView[showIndicators=\"true\"],"
     " StatusBarView#StatusBarView[showIndicators=\"false\"]"
-    " { background-color: transparent; background-image: none; }\n";
+    " { background-color: transparent; background-image: none; }\n"
+#ifdef NHUI_QT5
+    "StatusBarView#StatusBarView * { background-color: transparent; }\n"
+#endif
+    ;
 
 class NHUIWallpaper;
 
@@ -500,6 +530,11 @@ private:
             for (QWidget *w : win->findChildren<QWidget*>()) {
                 if (qstrcmp(w->metaObject()->className(), "MainNavView") == 0) {
                     slice = new NHUIWallpaperSlice(this, w);
+#ifdef NHUI_QT5
+                    // Version 4 paints the tabs white; the bar behind them stays
+                    // white on the other screens, where the slice is hidden.
+                    w->setStyleSheet(w->styleSheet() + QStringLiteral("\nMainNavView#MainNavView * { background-color: transparent; }\n"));
+#endif
                     break;
                 }
             }
@@ -634,18 +669,20 @@ static void nhui_add_wallpaper(QWidget *view, const NHUIConfig &c) {
         QImageReader reader(c.wallpaper);
         reader.setAutoTransform(true);
         QSize screen(1072, 1448);
-        if (const QScreen *s = QGuiApplication::primaryScreen(); s && !s->size().isEmpty())
+        const QScreen *s = QGuiApplication::primaryScreen();
+        if (s && !s->size().isEmpty())
             screen = s->size();
         screen = QSize(qMin(screen.width(), screen.height()), qMax(screen.width(), screen.height()));
         const QSize stored = reader.size();
-        const bool turned = reader.transformation() & QImageIOHandler::TransformationRotate90;
+        const int turn = int(reader.transformation());
+        const bool turned = turn & 4; // QImageIOHandler::TransformationRotate90
         const QSize shown = turned ? stored.transposed() : stored;
         if (shown.isValid() && (shown.width() > screen.width() || shown.height() > screen.height())) {
             if (c.mode == NHUI_CENTER || c.mode == NHUI_TILE) {
                 // Drawn at its own size: only the part on screen is needed.
                 // (Not for rotated or flipped photos, whose clip would be in
                 // the file's own orientation.)
-                if (reader.transformation() == QImageIOHandler::TransformationNone) {
+                if (turn == 0) {
                     const QSize part(qMin(stored.width(), screen.width()), qMin(stored.height(), screen.height()));
                     const QPoint at = c.mode == NHUI_TILE ? QPoint(0, 0)
                                     : QPoint((stored.width() - part.width()) / 2, (stored.height() - part.height()) / 2);
@@ -695,6 +732,10 @@ static void nhui_dump_widget(QWidget *w, int depth, QString &out) {
         .arg(w->isVisible() ? QString() : QString::fromLatin1(" [hidden]"))
         .arg(w->styleSheet().isEmpty() ? QString() : QString::fromLatin1(" [qss]"));
     out += line;
+    // What could cover the wallpaper.
+    if (w->autoFillBackground()) out += QString::fromLatin1(" [fill %1]").arg(w->palette().color(w->backgroundRole()).name());
+    if (w->testAttribute(Qt::WA_OpaquePaintEvent)) out += QLatin1String(" [opaque]");
+    if (w->testAttribute(Qt::WA_StyledBackground)) out += QLatin1String(" [styled]");
     if (QLayout *l = w->layout()) {
         const QMargins m = l->contentsMargins();
         out += QString::fromLatin1(" {%1 spacing=%2 margins=%3,%4,%5,%6}")
@@ -718,6 +759,7 @@ static void nhui_dump_tree(QWidget *view) {
             .arg(QString::fromLatin1(w->metaObject()->className())).arg(w->objectName())
             .arg(g.width()).arg(g.height()).arg(g.x()).arg(g.y());
     }
+    out += QString::fromLatin1("# application stylesheet\n%1\n").arg(qApp->styleSheet());
     out += QString::fromLatin1("# window\n");
     nhui_dump_widget(view->window(), 0, out);
 
@@ -786,6 +828,11 @@ void _nhui_homepageview_hook(HomePageView *_this, QWidget *parent) {
     QElapsedTimer t;
     t.start();
     const NHUIConfig c = nhui_load_config();
+#ifdef NHUI_QT5
+    // Version 4's own style makes every widget white, which would hide the
+    // wallpaper. Nickel's more specific rules still win over this one.
+    _this->setStyleSheet(_this->styleSheet() + QStringLiteral("\n* { background-color: transparent; }\n"));
+#endif
     nhui_look_install();
     nhui_look_watch_home(_this);
     NHUIHome::attach(_this, c.layoutStyle, c.layoutFile);

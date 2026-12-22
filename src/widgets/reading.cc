@@ -422,7 +422,7 @@ protected:
         p.setPen(fg);
         p.setFont(lf);
         for (int i = 0; i < 7; i++)
-            p.drawText(QRect(area.left() + i * cw, area.top(), cw, rh), Qt::AlignCenter, loc.dayName(i + 1, QLocale::NarrowFormat));
+            p.drawText(QRect(area.left() + i * cw, area.top(), cw, rh), Qt::AlignCenter, nhui_day_letter(i + 1));
         p.save();
         p.setRenderHint(QPainter::Antialiasing);
         for (int d = 1; d <= finish.daysInMonth(); d++) {

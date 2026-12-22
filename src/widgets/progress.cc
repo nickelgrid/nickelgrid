@@ -387,7 +387,7 @@ protected:
             p.setFont(nhui_font(false, NHUI_SMALL, d == today));
             p.setPen(fg);
             p.drawText(QRectF(ring.center().x() - 20, in.bottom() - lh, 40, lh), Qt::AlignCenter,
-                       QLocale::system().dayName(d.dayOfWeek(), QLocale::NarrowFormat));
+                       nhui_day_letter(d.dayOfWeek()));
         }
         p.restore();
     }
@@ -430,7 +430,7 @@ protected:
             p.setPen(fg);
             p.setFont(nhui_font(false, NHUI_SMALL, d == today));
             p.drawText(QRectF(x - 10, in.bottom() - lh, bw + 20, lh), Qt::AlignCenter,
-                       QLocale::system().dayName(d.dayOfWeek(), QLocale::NarrowFormat));
+                       nhui_day_letter(d.dayOfWeek()));
         }
         const qreal gy = area.bottom() - area.height() * goalMin * 60 / top;
         p.setPen(QPen(fg, 1.5, Qt::DashLine));
@@ -544,7 +544,7 @@ protected:
         for (int i = 0; i < 7; i++) {
             p.setFont(nhui_font(false, NHUI_SMALL, i + 1 == today.dayOfWeek()));
             p.drawText(QRect(left + i * (side + gap), y, side, h - 6), Qt::AlignHCenter | Qt::AlignVCenter,
-                       QLocale::system().dayName(i + 1, QLocale::NarrowFormat));
+                       nhui_day_letter(i + 1));
         }
     }
 

@@ -66,7 +66,7 @@ override SKIPCONFIGURE += clean gitignore
 # override VARIABLE += <flags>
 override CPPFLAGS += -I$(NICKELHOOK)
 override CFLAGS   += -std=gnu11 -pthread -MMD -MP
-override CXXFLAGS += -std=gnu++$(if $(filter 6,$(NH_QT_MAJOR)),17,11) -pthread -MMD -MP
+override CXXFLAGS += -std=gnu++$(if $(filter 6,$(NH_QT_MAJOR)),17,1y) -pthread -MMD -MP
 override LDFLAGS  += -Wl,--no-undefined -Wl,-rpath,/usr/local/Kobo $(if $(filter 5,$(NH_QT_MAJOR)),-Wl$(nh_comma)-rpath$(nh_comma)/usr/local/Qt-5.2.1-arm/lib) -pthread -ldl
 
 ## variable: version (don't set this unless you don't use git)

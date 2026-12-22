@@ -133,7 +133,7 @@ private:
         QList<QPointer<NHUIWidget>> own;
         QElapsedTimer sinceRefresh;
     };
-    const Page &cur() const { static const Page none; return at < pages.size() ? pages[at] : none; }
+    const Page &cur() const { static const Page none = Page(); return at < pages.size() ? pages[at] : none; }
 
     void park(QWidget *tile);
     void drop(Page &pg); // its widgets, not its document

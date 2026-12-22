@@ -232,7 +232,7 @@ private:
         const qreal mid = (n - 1) / 2.0, x0 = area.left() + (area.width() - (cw + step * (n - 1))) / 2.0 + cw / 2.0;
         const qreal spread = n > 1 ? qMin(9.0, 32.0 / n) : 0;
         // Slot k (left to right) gets book order[k]: the newest in the middle.
-        QList<int> slotOf(n);
+        QVector<int> slotOf(n);
         for (int b = 0; b < n; b++)
             slotOf[b] = qRound(mid + ((b % 2) ? -(b + 1) / 2 : b / 2));
         QList<int> drawOrder;

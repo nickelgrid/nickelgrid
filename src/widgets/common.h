@@ -171,7 +171,7 @@ inline int nhui_draw_lines(QPainter &p, const QRect &r, const QString &text, int
         cur = words[i];
     }
     if (i < words.size())
-        cur += QLatin1Char(' ') + words.mid(i).join(QLatin1Char(' '));
+        cur += QLatin1Char(' ') + QStringList(words.mid(i)).join(QLatin1Char(' '));
     lines << cur;
     for (int k = 0; k < lines.size(); k++)
         p.drawText(QRect(r.left(), r.top() + k * lh, r.width(), lh), align | Qt::AlignVCenter,
@@ -265,7 +265,8 @@ inline QImage nhui_load_cover(const NHUIBook &b) {
         if (path.isEmpty() || !fi.exists())
             continue;
         const QDateTime stamp = fi.lastModified();
-        if (const NHUICoverEntry *e = cache.object(path); e && e->stamp == stamp)
+        const NHUICoverEntry *e = cache.object(path);
+        if (e && e->stamp == stamp)
             return e->image;
         QImageReader reader(path);
         reader.setDecideFormatFromContent(true);
@@ -665,6 +666,12 @@ inline int nhui_cover_mode(const QJsonObject &o) {
 }
 
 // --- shared pieces for the widgets below
+
+// A weekday's one-letter name. Qt 5 gives "Mon" where Qt 6 gives "M".
+inline QString nhui_day_letter(int day) {
+    const QString n = QLocale::system().dayName(day, QLocale::NarrowFormat);
+    return n.size() > 2 ? n.left(1) : n;
+}
 
 // "today", "yesterday", "3 days ago", "5 weeks ago", ...
 inline QString nhui_ago(const QDateTime &t) {
