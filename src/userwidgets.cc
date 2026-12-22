@@ -1,6 +1,7 @@
 // Finds the widgets people write themselves in .adds/nickelgrid/widgets/.
 
 #include "userwidgets.h"
+#include <cctype>
 #include "layouts.h"
 #include <QDateTime>
 #include <QDir>
@@ -113,6 +114,7 @@ NHUIUserWidget *load(const QFileInfo &dir) {
         opt.key  = o.value(QStringLiteral("key")).toString().toUtf8();
         opt.kind = o.value(QStringLiteral("type")).toString(QStringLiteral("choice")).toUtf8();
         if (opt.key.isEmpty()) continue;
+        opt.label = o.value(QStringLiteral("label")).toString().toUtf8();
         static const char *const layoutKeys[] = { "type", "x", "y", "w", "h", "style", "variant", "radius", "border", "color", "color_on" };
         if (std::any_of(std::begin(layoutKeys), std::end(layoutKeys), [&](const char *k) { return opt.key == k; })) {
             nh_log("widgets: %s: option key %s is taken", qPrintable(dir.fileName()), opt.key.constData());
@@ -126,6 +128,11 @@ NHUIUserWidget *load(const QFileInfo &dir) {
             opt.choices = "true|" + (l.size() == 2 ? l[0].toString() : QStringLiteral("On")).toUtf8()
                         + ";false|" + (l.size() == 2 ? l[1].toString() : QStringLiteral("Off")).toUtf8();
             opt.def = o.value(QStringLiteral("default")).toBool(true) ? "true" : "false";
+            if (opt.label.isEmpty() && l.size() != 2) { // a switch called "On" says nothing
+                opt.label = opt.key;
+                opt.label.replace('_', ' ');
+                opt.label[0] = char(toupper(opt.label[0]));
+            }
         } else if (opt.kind == "number") {
             opt.min  = o.value(QStringLiteral("min")).toInt(0);
             opt.max  = qMax(opt.min, o.value(QStringLiteral("max")).toInt(100));

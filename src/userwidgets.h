@@ -25,6 +25,7 @@ struct NHUIUserWidget {
     QStringList needs;              // extra data: books, highlight, word
 
     struct Opt {
+        QByteArray label;     // its name on the Options sheet; made from the key when empty
         QByteArray key, kind; // kind: choice, bool, number or text
         QByteArray choices;   // "value|Label;...", the number's format, or the text's placeholder
         QByteArray def;
