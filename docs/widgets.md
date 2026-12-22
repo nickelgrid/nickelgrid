@@ -97,13 +97,15 @@ pixels, with 0, 0 at its top left. Drawing is recorded and painted after
 | `g.bar(x, y, w, h, percent, opts)` | A progress bar, like the current-read widget. |
 | `g.cover(x, y, w, h, book)` | A book's cover, from the data. |
 | `g.image(x, y, w, h, file, opts)` | An image from the widget's folder. `mode`: `fit`, `fill`, `stretch` or `center`. |
-| `g.tap(x, y, w, h, action)` | Makes an area tappable. A book opens it (holding shows its menu); otherwise a button action: `books`, `discover`, `notebooks`, `activity`, `more`, `sync`, `wifi`, `sleep`, `koreader`. |
+| `g.pixels(x, y, w, h, rows, palette, opts)` | Pixel art, below. |
+| `g.tap(x, y, w, h, action)` | Makes an area tappable. A book opens it (holding shows its menu); otherwise a button action: `books`, `discover`, `notebooks`, `activity`, `more`, `sync`, `wifi`, `sleep`, `koreader`, or `do:` and a name to call your own `tap`, below. |
 | `g.measure(text, opts)` | The width of text, in pixels. |
 | `g.lineHeight(opts)` | The height of a line of text. |
 
 Shapes take `fill`, `stroke` and `width` (2 by default). With neither `fill`
 nor `stroke`, a shape is filled. Lines, arcs, rings and bars take `color`.
-Anything takes `opacity`, 0 to 100.
+Anything takes `opacity`, 0 to 100. Text, rectangles, images and pixel art
+take `rotate`, in degrees about the middle of the box.
 
 Text options:
 
@@ -115,6 +117,21 @@ Text options:
 - `wrap: true` wraps onto as many lines as fit; `lines: 2` caps it. Text that
   doesn't fit ends in an ellipsis.
 - `fit: true` shrinks the text until it fits.
+
+### Pixel art
+
+`g.pixels` takes rows of characters and a colour for each one. Characters
+without a colour are see-through:
+
+```js
+g.pixels(0, 0, g.width, g.height,
+         ['.##.##.', '#rr#rr#', '#rrrrr#', '.#rrr#.', '..#r#..', '...#...'],
+         { '#': 'fg', r: '#c8443c' });
+```
+
+It's drawn as large as fits in whole, square pixels, in the middle of the box
+or where `align` and `valign` say. It returns where it went, as
+`{ x, y, w, h, cell }`. Art can be up to 256 by 256.
 
 ### Colours
 
@@ -133,7 +150,8 @@ Palette names (`blue`, `teal`, …) and `#rrggbb` work too. On black-and-white
 Kobos colours show as greys.
 
 `g.variant`, `g.style` and `g.dark` say how the widget is being drawn, and
-`g.colour` whether the screen shows colour.
+`g.colour` whether the screen shows colour. `g.clock24` is true when the Kobo
+uses a 24-hour clock.
 
 ### Data
 
@@ -160,13 +178,38 @@ data.word      // { text, book } or null, a word you looked up, one a day
 Books from the data work with `g.cover` and `g.tap`. For the time and date,
 use JavaScript's own `new Date()`.
 
+## Remembering things, and taps
+
+`draw` gets a fourth argument, `state`: an object that's kept between draws
+and restarts. Change it and it's saved. Define `tap` to handle taps on areas
+marked `do:`:
+
+```js
+function draw(g, data, options, state) {
+  g.text(0, 0, g.width, g.height, state.count || 0, { size: 80, align: 'center' });
+  g.tap(0, 0, g.width, g.height, 'do:add');
+}
+
+function tap(name, state, data, options) {
+  if (name === 'add') state.count = (state.count || 0) + 1;
+}
+```
+
+After a tap the widget draws again. Every copy of it on Home shares one state,
+saved as `state.json` in its folder (16 KB at most). Delete that file to start
+over.
+
+For things that change with time, save when they last happened and work out
+the rest from the clock in `draw`. Nothing runs while the Kobo sleeps, so it
+costs no battery.
+
 ## What scripts can't do
 
 Scripts run in Qt's JavaScript engine, which is part of Kobo's software.
-They can't read or write files, use the network, or run programs. They only
-draw.
+They can't read or write files (besides their state), use the network, or run
+programs.
 
-Each `draw` gets 300 milliseconds, and up to 5,000 shapes. A script that
+Each `draw` or `tap` gets 800 milliseconds, and up to 5,000 shapes. A script that
 fails or runs too long shows a short message in its place, and the message
 is also written to `error.log` in the widget's folder. The rest of Home
 carries on. `console.log` goes to the Kobo's system log.

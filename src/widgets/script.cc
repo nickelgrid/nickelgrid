@@ -6,6 +6,10 @@
 // returns, in the widget's style, so a script never touches the painter. A
 // watchdog stops a script that runs too long, and any error turns that widget
 // into a small notice instead of taking Nickel down.
+//
+// A script can also keep a little state between draws (draw's fourth argument,
+// saved as state.json in the widget's folder) and define tap(name, state,
+// data, options), called for areas marked with g.tap(.., "do:name").
 
 #include "common.h"
 #include "script.h"
@@ -34,8 +38,9 @@ extern "C" __attribute__((visibility("default"))) int _nhui_qml_mprotect(void *a
 namespace {
 
 const int NHUI_SCRIPT_COMPILE_MS = 1500;
-const int NHUI_SCRIPT_DRAW_MS    = 300;
+const int NHUI_SCRIPT_DRAW_MS    = 800;
 const int NHUI_SCRIPT_MAX_OPS    = 5000;
+const int NHUI_SCRIPT_MAX_STATE  = 16 * 1024;
 
 // Interrupts the engine from another thread when a call overruns. One per
 // engine, alive for as long as the process.
@@ -118,6 +123,24 @@ const char *const prelude = R"JS(
     if (action && typeof action === 'object' && action.id !== undefined) action = 'book:' + action.id;
     return this._push('tap', x, y, w, h, action, null);
   };
+  // Pixel art: rows of characters, each a colour in palette. Pixels are whole
+  // and square; the picture is centred in the box unless align/valign say
+  // otherwise. Returns where it went: { x, y, w, h, cell }.
+  G.prototype.pixels = function (x, y, w, h, rows, palette, o) {
+    o = Object.assign({}, o || {});
+    var cols = 0, i;
+    for (i = 0; i < rows.length; i++) cols = Math.max(cols, rows[i].length);
+    if (!cols) return { x: x, y: y, w: 0, h: 0, cell: 0 };
+    if (cols > 256 || rows.length > 256) throw new Error('pixel art can be 256 by 256 at most');
+    var cell = Math.max(1, Math.floor(Math.min(w / cols, h / rows.length)));
+    var pw = cell * cols, ph = cell * rows.length;
+    x = Math.round(o.align === 'left' ? x : o.align === 'right' ? x + w - pw : x + (w - pw) / 2);
+    y = Math.round(o.valign === 'top' ? y : o.valign === 'bottom' ? y + h - ph : y + (h - ph) / 2);
+    o.keys = ''; o.colours = [];
+    for (var k in palette) if (k.length === 1) { o.keys += k; o.colours.push(String(palette[k])); }
+    this._push('pixels', x, y, pw, ph, rows.join('\n'), o);
+    return { x: x, y: y, w: pw, h: ph, cell: cell };
+  };
   G.prototype.measure    = function (s, o) { return native.measure(String(s), o || {}); };
   G.prototype.lineHeight = function (o) { return native.lineHeight(o || {}); };
   G.prototype.heading = function (s, o) {
@@ -125,10 +148,21 @@ const char *const prelude = R"JS(
     this.text(0, 0, this.width, h, s, Object.assign({ size: 'head' }, o || {}));
     return h;
   };
-  return function (fn, w, h, info, data, opts) {
-    var g = new G(w, h, info);
-    fn(g, data, opts);
-    return g._ops;
+  function parse(text) {
+    try { var s = JSON.parse(text); if (s && typeof s === 'object') return s; } catch (e) {}
+    return {};
+  }
+  return {
+    draw: function (fns, w, h, info, data, opts, saved) {
+      var g = new G(w, h, info), state = parse(saved);
+      fns.draw(g, data, opts, state);
+      return { ops: g._ops, state: JSON.stringify(state) };
+    },
+    tap: function (fns, name, data, opts, saved) {
+      var state = parse(saved);
+      if (fns.tap) fns.tap(name, state, data, opts);
+      return JSON.stringify(state);
+    }
   };
 })
 )JS";
@@ -138,7 +172,7 @@ struct Engine {
     Watchdog dog{ &js };
     NHUIScriptNative native;
     QJSValue runner;
-    QHash<const NHUIUserWidget *, QJSValue> compiled; // draw(), or an Error
+    QHash<const NHUIUserWidget *, QJSValue> compiled; // { draw, tap }, or an Error
     QHash<const NHUIUserWidget *, qint64> compiledAt;  // the script's mtime when compiled
 };
 
@@ -176,8 +210,8 @@ QString describe(const QJSValue &err, const NHUIUserWidget *kind) {
     return s;
 }
 
-// draw() for kind, compiling it the first time or after the file changed.
-QJSValue drawFunction(Engine *e, const NHUIUserWidget *kind) {
+// { draw, tap } for kind, compiling it the first time or after the file changed.
+QJSValue functionsOf(Engine *e, const NHUIUserWidget *kind) {
     const qint64 mtime = QFileInfo(kind->script).lastModified().toMSecsSinceEpoch();
     auto it = e->compiled.find(kind);
     if (it != e->compiled.end() && e->compiledAt.value(kind) == mtime)
@@ -190,7 +224,8 @@ QJSValue drawFunction(Engine *e, const NHUIUserWidget *kind) {
         // Its own scope, so widgets can't trip over each other's names. The
         // wrapper's first line is line 0, so errors keep the file's numbering.
         const QString src = QStringLiteral("(function () {\n") + QString::fromUtf8(f.readAll())
-                          + QStringLiteral("\n;return typeof draw === 'function' ? draw : undefined;\n})");
+                          + QStringLiteral("\n;return { draw: typeof draw === 'function' ? draw : null,"
+                                           " tap: typeof tap === 'function' ? tap : null };\n})");
         e->js.setInterrupted(false);
         e->dog.arm(NHUI_SCRIPT_COMPILE_MS);
         QJSValue factory = e->js.evaluate(src, kind->script, 0);
@@ -200,7 +235,7 @@ QJSValue drawFunction(Engine *e, const NHUIUserWidget *kind) {
             factory = e->js.newErrorObject(QJSValue::GenericError, QStringLiteral("took too long to load"));
         }
         fn = factory.isError() ? factory : callLimited(e, factory, {}, NHUI_SCRIPT_COMPILE_MS);
-        if (!fn.isError() && !fn.isCallable())
+        if (!fn.isError() && !fn.property(QStringLiteral("draw")).isCallable())
             fn = e->js.newErrorObject(QJSValue::ReferenceError, QStringLiteral("no draw(g, data, options) function"));
     }
     e->compiled.insert(kind, fn);
@@ -245,6 +280,45 @@ QStringList wrapLines(const QFontMetrics &fm, const QString &text, int width, in
     return out;
 }
 
+// What each widget remembers, by type: the JSON text and the date of the file
+// it came from, so a state.json changed or deleted over USB is noticed.
+struct Saved { QString text; qint64 mtime = -1; };
+QHash<QString, Saved> &savedStates() { static QHash<QString, Saved> h; return h; }
+
+QString stateFile(const NHUIUserWidget *kind) { return kind->dir + QStringLiteral("/state.json"); }
+
+QString loadState(const NHUIUserWidget *kind) {
+    Saved &s = savedStates()[kind->type];
+    const QFileInfo fi(stateFile(kind));
+    const qint64 mtime = fi.exists() ? fi.lastModified().toMSecsSinceEpoch() : 0;
+    if (s.mtime == mtime) return s.text;
+    s.mtime = mtime;
+    s.text = QStringLiteral("{}");
+    QFile f(fi.filePath());
+    if (mtime && fi.size() <= NHUI_SCRIPT_MAX_STATE && f.open(QIODevice::ReadOnly))
+        s.text = QString::fromUtf8(f.readAll());
+    return s.text;
+}
+
+// Written only when it changed, and in one go, so a crash can't leave half.
+bool saveState(const NHUIUserWidget *kind, const QString &text) {
+    if (text == loadState(kind)) return false;
+    const QByteArray bytes = text.toUtf8();
+    if (bytes.size() > NHUI_SCRIPT_MAX_STATE) {
+        nh_log("widgets: %s: state is over %d bytes, not saved", qPrintable(kind->type), NHUI_SCRIPT_MAX_STATE);
+        return false;
+    }
+    QSaveFile f(stateFile(kind));
+    if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size() || !f.commit()) {
+        nh_log("widgets: %s: can't save its state", qPrintable(kind->type));
+        return false;
+    }
+    Saved &s = savedStates()[kind->type];
+    s.text = text;
+    s.mtime = QFileInfo(stateFile(kind)).lastModified().toMSecsSinceEpoch();
+    return true;
+}
+
 } // namespace
 
 double NHUIScriptNative::measure(const QString &text, const QJSValue &opts) const {
@@ -262,9 +336,12 @@ public:
     NHUIScript(QWidget *parent, const QJsonObject &o) : NHUIWidget(parent), entry(o) {
         type = o.value(QStringLiteral("type")).toString();
         kind = nhui_user_widget(type);
+        instances().insert(this);
         tick.setSingleShot(true);
         QObject::connect(&tick, &QTimer::timeout, this, [this] { dirty = true; update(); schedule(); });
     }
+
+    ~NHUIScript() override { instances().remove(this); }
 
     void refresh(NHUIData &d) override {
         kind = nhui_user_widget(type); // it may have been edited since
@@ -317,10 +394,35 @@ protected:
         if (!tapper.release(ev->position().toPoint()) || held || pressed < 0 || pressed >= taps.size()) return;
         const QString a = taps[pressed].second;
         if (a.startsWith(QLatin1String("book:"))) nhui_open_book(a.mid(5), this);
+        else if (a.startsWith(QLatin1String("do:"))) runTap(a.mid(3));
         else if (nhui_action_known(a))           nhui_run_action(a, this);
     }
 
 private:
+    // Only widgets on Home save state, not the editor's previews.
+    bool live() const { return property("nhuiType").isValid(); }
+
+    void runTap(const QString &name) {
+        if (!NHUI_mprotect) return;
+        Engine *e = engine();
+        if (!kind || !live() || e->runner.isError()) return;
+        const QJSValue fns = functionsOf(e, kind);
+        if (fns.isError()) return;
+        const QJSValue r = callLimited(e, e->runner.property(QStringLiteral("tap")),
+            { fns, name, e->js.toScriptValue(data), e->js.toScriptValue(options()), loadState(kind) }, NHUI_SCRIPT_DRAW_MS);
+        if (r.isError()) {
+            setError(describe(r, kind));
+            update();
+            return;
+        }
+        saveState(kind, r.toString());
+        // Every copy of this widget shares the state.
+        for (NHUIScript *w : instances())
+            if (w->type == type) { w->dirty = true; w->update(); }
+    }
+
+    static QSet<NHUIScript *> &instances() { static QSet<NHUIScript *> s; return s; }
+
     struct Op {
         QString kind, s;
         QRectF r;
@@ -331,6 +433,8 @@ private:
         int align = Qt::AlignLeft | Qt::AlignVCenter, lines = 1;
         bool fit = false, closed = false;
         QString mode;
+        QImage img;        // pixel art, one pixel per character
+        qreal rotate = 0;  // degrees clockwise about the box's centre
     };
 
     QString lookKey() const { return QString::number(look.kind) + look.tint + QString::number(look.tintCard) + variant; }
@@ -455,7 +559,7 @@ private:
         if (!NHUI_mprotect) { error = QStringLiteral("Your own widgets don't work on this firmware yet"); return; }
         Engine *e = engine();
         if (e->runner.isError()) { setError(e->runner.toString()); return; }
-        QJSValue fn = drawFunction(e, kind);
+        QJSValue fn = functionsOf(e, kind);
         if (fn.isError()) { setError(describe(fn, kind)); return; }
 
         const QColor fg = look.fg();
@@ -466,12 +570,16 @@ private:
         info.setProperty(QStringLiteral("dark"), fg.lightness() > 128);
         info.setProperty(QStringLiteral("colour"), nhui_colour_screen());
         info.setProperty(QStringLiteral("color"), nhui_colour_screen());
-        const QJSValue result = callLimited(e, e->runner,
-            { fn, box.width(), box.height(), info, e->js.toScriptValue(data), e->js.toScriptValue(options()) },
+        info.setProperty(QStringLiteral("clock24"),
+            !QLocale::system().timeFormat(QLocale::ShortFormat).contains(QLatin1Char('a'), Qt::CaseInsensitive));
+        const QJSValue result = callLimited(e, e->runner.property(QStringLiteral("draw")),
+            { fn, box.width(), box.height(), info, e->js.toScriptValue(data), e->js.toScriptValue(options()), loadState(kind) },
             NHUI_SCRIPT_DRAW_MS);
         if (result.isError()) { setError(describe(result, kind)); return; }
-        const int n = result.property(QStringLiteral("length")).toInt();
-        for (int i = 0; i < n; i++) read(result.property(quint32(i)));
+        const QJSValue list = result.property(QStringLiteral("ops"));
+        const int n = list.property(QStringLiteral("length")).toInt();
+        for (int i = 0; i < n; i++) read(list.property(quint32(i)));
+        if (live()) saveState(kind, result.property(QStringLiteral("state")).toString());
         setError(QString());
     }
 
@@ -511,6 +619,7 @@ private:
         op.stroke = colour(o.property(QStringLiteral("stroke")), QColor());
         op.width  = qBound(0.5, numOr("width", 2), 200.0);
         op.radius = qMax(0.0, numOr("radius", 0));
+        op.rotate = numOr("rotate", 0);
         op.opacity = qBound(0.0, numOr("opacity", 100) / 100.0, 1.0);
 
         if (op.kind == QLatin1String("text")) {
@@ -536,6 +645,23 @@ private:
             for (int i = 0; i + 1 < n && i < 4000; i += 2)
                 op.pts << QPointF(pts.property(quint32(i)).toNumber(), pts.property(quint32(i + 1)).toNumber());
             op.closed = o.property(QStringLiteral("closed")).toBool();
+        } else if (op.kind == QLatin1String("pixels")) {
+            op.r = QRectF(x, y, w, h);
+            const QString keys = o.property(QStringLiteral("keys")).toString();
+            const QJSValue cols = o.property(QStringLiteral("colours"));
+            QHash<QChar, QRgb> palette;
+            for (int i = 0; i < keys.size(); i++)
+                palette.insert(keys[i], qPremultiply(colour(cols.property(quint32(i)), Qt::transparent).rgba()));
+            const QStringList rows = op.s.split(QLatin1Char('\n'));
+            int wide = 1;
+            for (const QString &row : rows) wide = qMax(wide, int(row.size()));
+            op.s.clear();
+            op.img = QImage(wide, rows.size(), QImage::Format_ARGB32_Premultiplied);
+            op.img.fill(Qt::transparent);
+            for (int py = 0; py < rows.size(); py++) {
+                QRgb *line = reinterpret_cast<QRgb *>(op.img.scanLine(py));
+                for (int px = 0; px < rows[py].size(); px++) line[px] = palette.value(rows[py][px], 0);
+            }
         } else if (op.kind == QLatin1String("tap")) {
             if (!op.s.isEmpty()) taps.append({ QRectF(x, y, w, h).translated(origin).toAlignedRect(), op.s });
             return;
@@ -557,6 +683,11 @@ private:
     void paintOp(QPainter &p, const Op &op) {
         p.save();
         p.setOpacity(op.opacity);
+        if (op.rotate != 0) {
+            p.translate(op.r.center());
+            p.rotate(op.rotate);
+            p.translate(-op.r.center());
+        }
         if (op.kind == QLatin1String("text")) {
             QFont f = op.font;
             const int w = qMax(1, qRound(op.r.width()));
@@ -618,6 +749,10 @@ private:
             nhui_draw_bar(p, op.r, qRound(op.s.toDouble()), look.fg(), bg, op.colour);
         } else if (op.kind == QLatin1String("image")) {
             paintImage(p, op);
+        } else if (op.kind == QLatin1String("pixels")) {
+            p.setRenderHint(QPainter::Antialiasing, op.rotate != 0);
+            p.setRenderHint(QPainter::SmoothPixmapTransform, false);
+            p.drawImage(op.r, op.img);
         } else if (op.kind == QLatin1String("cover")) {
             const NHUIBook b = books.value(op.s);
             if (!b.id.isEmpty()) {
