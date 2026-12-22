@@ -129,6 +129,10 @@ All of these files go in `KOBOeReader/.adds/nickelgrid/`, over USB:
 - **JavaScript** starts just after Home first shows, a step at a time, and those
   widgets then appear together. Later refreshes keep a widget's last drawing
   while nothing it uses has changed (`stillGood()` in `script.cc`).
+- **Saved pictures** of the JavaScript widgets, in `.adds/nickelgrid/.pictures/`,
+  fill in after a restart until the engine is up. They are written a few
+  seconds after a drawing changes, and deleted once no widget uses them.
+  Clocks have none.
 - **Wallpaper and image widget** pictures are decoded no bigger than the
   screen needs (a 4000x3000 photo as wallpaper: 1931x1448, about 11 MB,
   instead of being decoded whole and kept at 3360 px).

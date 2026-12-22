@@ -230,6 +230,11 @@ drawn again each minute, and an `hour` widget after ten minutes. Without
 `refresh`, a script that uses `Date` is drawn again after a minute, and one
 that uses `Math.random` every time.
 
+After a restart, Home shows a picture of the widget's last drawing until the
+JavaScript engine is ready. `minute` widgets, and scripts without `refresh`
+that use `Date` or `Math.random`, stay blank instead, since an old picture
+would be wrong.
+
 If your widget draws pixel by pixel, build each row as a plain array of
 numbers and turn it into text with `String.fromCharCode.apply(null, row)`.
 That is much faster than joining characters. Don't use a `Uint8Array` there: a

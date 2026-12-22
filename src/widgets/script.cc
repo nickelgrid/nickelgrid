@@ -14,6 +14,7 @@
 #include "common.h"
 #include "script.h"
 #include "../userwidgets.h"
+#include <QCryptographicHash>
 #include <QJSEngine>
 #include <QSet>
 #include <chrono>
@@ -41,6 +42,7 @@ const int NHUI_SCRIPT_COMPILE_MS = 1500;
 const int NHUI_SCRIPT_DRAW_MS    = 800;
 const int NHUI_SCRIPT_MAX_OPS    = 5000;
 const int NHUI_SCRIPT_MAX_STATE  = 16 * 1024;
+#define NHUI_PICTURES NHUI_HOME_DIR "/.pictures" // the last drawing of each widget
 
 // Interrupts the engine from another thread when a call overruns. One per
 // engine, alive for as long as the process.
@@ -368,7 +370,7 @@ public:
     }
 
 protected:
-    void showEvent(QShowEvent *ev) override { NHUIWidget::showEvent(ev); schedule(); }
+    void showEvent(QShowEvent *ev) override { NHUIWidget::showEvent(ev); schedule(); if (unsaved) saveSoon(); }
     void hideEvent(QHideEvent *ev) override { NHUIWidget::hideEvent(ev); tick.stop(); }
     void resizeEvent(QResizeEvent *ev) override { NHUIWidget::resizeEvent(ev); dirty = true; }
 
@@ -384,6 +386,8 @@ protected:
             if (live() && kind && NHUI_mprotect && !warm()) { // drawn once Home is on screen
                 waiting = true;
                 warmUp();
+                if (pictureName() != shownName) loadPicture();
+                if (!picture.isNull()) p.drawImage(0, 0, picture);
                 return;
             }
             run();
@@ -392,9 +396,7 @@ protected:
             paintError(p, in);
             return;
         }
-        p.setClipRect(rect());
-        p.translate(in.topLeft());
-        for (const Op &op : ops) paintOp(p, op);
+        paintOps(p);
     }
 
     void mousePressEvent(QMouseEvent *ev) override {
@@ -465,7 +467,93 @@ private:
             return;
         }
         warm() = true;
-        for (NHUIScript *w : instances()) w->update();
+        for (NHUIScript *w : instances()) {
+            // The saved picture stays when it's still right: no need to update the screen.
+            if (w->picture.isNull() || w->dirty || !w->error.isEmpty() || digest(w->draw()) != w->savedDigest) w->update();
+            w->picture = QImage();
+        }
+        saveSoon();
+    }
+
+    // The last drawing of each widget on Home is kept as a picture, to show
+    // after a restart until the engine is up. Not for clocks, or scripts that
+    // may show the time or something random: an old one would be wrong.
+    bool keepsPicture() const {
+        if (!kind || !error.isEmpty() || !theEngine) return false;
+        return kind->tickMinutes ? kind->tickMinutes > 1 : theEngine->uses.value(kind) == 0;
+    }
+    // The same widget at the same size, with the same options and look.
+    QString pictureName() const {
+        QJsonObject o = entry;
+        for (const char *k : { "x", "y", "w", "h" }) o.remove(QLatin1String(k));
+        const QByteArray id = QJsonDocument(o).toJson(QJsonDocument::Compact) + lookKey().toUtf8()
+                            + QByteArray::number(width()) + 'x' + QByteArray::number(height());
+        return QString::fromLatin1(QCryptographicHash::hash(id, QCryptographicHash::Sha1).toHex().left(20)) + QStringLiteral(".png");
+    }
+    static QByteArray digest(const QImage &img) {
+        QCryptographicHash h(QCryptographicHash::Sha1);
+        for (int y = 0; y < img.height(); y++)
+            h.addData(QByteArrayView(reinterpret_cast<const char *>(img.constScanLine(y)), img.width() * 4));
+        return h.result().toHex();
+    }
+    void loadPicture() {
+        shownName = pictureName();
+        picture = QImage(QStringLiteral(NHUI_PICTURES "/") + shownName);
+        if (picture.size() != size()) picture = QImage();
+        savedDigest = picture.text(QStringLiteral("digest")).toLatin1(); // of the drawing itself: PNG rounds soft edges
+    }
+    QImage draw() {
+        QImage img(size(), QImage::Format_ARGB32_Premultiplied);
+        img.fill(Qt::transparent);
+        QPainter p(&img);
+        p.setRenderHint(QPainter::Antialiasing);
+        paintOps(p);
+        return img;
+    }
+
+    // Saves what changed a little after the drawing, one widget at a time, and
+    // only while Home shows (over USB the folder belongs to the computer).
+    static void saveSoon() {
+        static QTimer *t = nullptr;
+        if (!t) {
+            t = new QTimer(qApp);
+            t->setSingleShot(true);
+            QObject::connect(t, &QTimer::timeout, qApp, [] { if (saveOne()) t->start(50); });
+        }
+        t->start(5000);
+    }
+    static bool saveOne() {
+        QSet<QString> inUse;
+        for (NHUIScript *w : instances()) {
+            if (!w->live() || !w->isVisible()) continue;
+            if (w->unsaved && !w->dirty) { w->savePicture(); return true; }
+            inUse.insert(w->pictureName());
+        }
+        if (inUse.isEmpty()) return false;
+        QDir dir(QStringLiteral(NHUI_PICTURES)); // of widgets since removed, resized or changed
+        for (const QString &f : dir.entryList(QDir::Files))
+            if (!inUse.contains(f)) dir.remove(f);
+        return false;
+    }
+    void savePicture() {
+        unsaved = false;
+        const QString name = pictureName();
+        if (!keepsPicture()) return;
+        QImage img = draw();
+        const QByteArray d = digest(img);
+        if (name == shownName && d == savedDigest) return;
+        QDir(QStringLiteral(NHUI_HOME_DIR)).mkdir(QStringLiteral(".pictures"));
+        img.setText(QStringLiteral("digest"), QString::fromLatin1(d));
+        QSaveFile f(QStringLiteral(NHUI_PICTURES "/") + name);
+        if (!f.open(QIODevice::WriteOnly) || !img.save(&f, "PNG") || !f.commit()) return;
+        shownName = name;
+        savedDigest = d;
+    }
+
+    void paintOps(QPainter &p) {
+        p.setClipRect(rect());
+        p.translate(origin);
+        for (const Op &op : ops) paintOp(p, op);
     }
 
     // Whether the last drawing would come out the same, given the same data.
@@ -662,6 +750,10 @@ private:
         const int n = list.property(QStringLiteral("length")).toInt();
         for (int i = 0; i < n; i++) read(list.property(quint32(i)));
         keepUsed();
+        if (live() && kind->tickMinutes != 1) {
+            unsaved = true;
+            if (warm()) saveSoon();
+        }
         if (live()) saveState(kind, result.property(QStringLiteral("state")).toString());
         setError(QString());
     }
@@ -903,6 +995,10 @@ private:
     QSize box;
     QPoint origin;
     bool dirty = true, waiting = false; // waiting: for the engine to start
+    bool unsaved = false;      // drawn since its picture was saved
+    QImage picture;            // the saved one, until the engine is up
+    QString shownName;         // its file, and the digest of what it shows
+    QByteArray savedDigest;
     QString drawnState; // what it remembered when last drawn, and when that was
     QDateTime drawnAt;
     int pressed = -1;
