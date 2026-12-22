@@ -1,0 +1,15 @@
+{
+  "name": "Cute clock",
+  "size": [2, 2],
+  "style": "card",
+  "refresh": "minute",
+  "variants": [
+    { "value": "", "label": "Cat" },
+    { "value": "snail", "label": "Snail" },
+    { "value": "sky", "label": "Sun and moon" }
+  ],
+  "options": [
+    { "key": "hours", "type": "choice", "default": "",
+      "choices": [ { "value": "", "label": "Auto" }, { "value": "12", "label": "12-hour" }, { "value": "24", "label": "24-hour" } ] }
+  ]
+}

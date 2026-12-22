@@ -1,0 +1,16 @@
+{
+  "name": "Window",
+  "size": [2, 2],
+  "style": "bare",
+  "refresh": "hour",
+  "variants": [
+    { "value": "", "label": "Hills" },
+    { "value": "town", "label": "Book town" },
+    { "value": "sea", "label": "Sea" }
+  ],
+  "options": [
+    { "key": "cat", "type": "bool", "default": true, "labels": ["Cat", "No cat"] },
+    { "key": "hemisphere", "type": "choice", "default": "north",
+      "choices": [ { "value": "north", "label": "North" }, { "value": "south", "label": "South" } ] }
+  ]
+}

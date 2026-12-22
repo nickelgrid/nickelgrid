@@ -11,8 +11,18 @@ rebuilding, no reinstalling.
 ```
 
 The folder name (letters, digits, `-` and `_`) becomes the widget's type,
-`user:moon`. Three examples to copy are in [examples/widgets](../examples/widgets):
-a moon phase, a countdown, and the book you're reading.
+`user:moon`. There are nine to use or copy in [examples/widgets](../examples/widgets).
+Start with the short ones: `moon`, `countdown` and `reading-now`.
+
+| Folder | Is |
+|---|---|
+| `moon`, `countdown`, `reading-now` | A moon phase, a countdown, and the book you're reading |
+| `cute-clock` | A cat lying on the time, a snail that crosses the hour, a sleepy sun and moon |
+| `book-clock` | A library date stamp, a page that fills in, a ribbon down the day |
+| `bold-clock` | A number too big for its box, a ransom note, blackletter pixels |
+| `streak-pet` | A pixel pet that grows with your reading streak |
+| `window` | A view that follows the time of day, the season and the moon |
+| `critter` | Blot, an ink drop you feed by reading |
 
 NickelGrid notices new and changed widgets within a few seconds of Home
 showing again, so you can edit a script over USB, eject, and look.
@@ -200,8 +210,8 @@ saved as `state.json` in its folder (16 KB at most). Delete that file to start
 over.
 
 For things that change with time, save when they last happened and work out
-the rest from the clock in `draw`. Nothing runs while the Kobo sleeps, so it
-costs no battery.
+the rest from the clock in `draw`. `critter` does this: nothing runs while the
+Kobo sleeps, so it costs no battery.
 
 ## What scripts can't do
 
@@ -213,6 +223,11 @@ Each `draw` or `tap` gets 800 milliseconds, and up to 5,000 shapes. A script tha
 fails or runs too long shows a short message in its place, and the message
 is also written to `error.log` in the widget's folder. The rest of Home
 carries on. `console.log` goes to the Kobo's system log.
+
+If your widget draws pixel by pixel, build each row as a plain array of
+numbers and turn it into text with `String.fromCharCode.apply(null, row)`.
+That is much faster than joining characters. Don't use a `Uint8Array` there: a
+bug in this version of Qt gives you empty text.
 
 Keep in mind it's an e-ink screen: draw once, clearly, and use `refresh` only
 when the widget shows the time.

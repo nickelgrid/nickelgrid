@@ -1,0 +1,15 @@
+{
+  "name": "Bold clock",
+  "size": [2, 2],
+  "style": "card",
+  "refresh": "minute",
+  "variants": [
+    { "value": "", "label": "Big" },
+    { "value": "ransom", "label": "Ransom" },
+    { "value": "gothic", "label": "Gothic" }
+  ],
+  "options": [
+    { "key": "hours", "type": "choice", "default": "",
+      "choices": [ { "value": "", "label": "Auto" }, { "value": "12", "label": "12-hour" }, { "value": "24", "label": "24-hour" } ] }
+  ]
+}

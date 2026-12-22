@@ -1,0 +1,12 @@
+{
+  "name": "Critter",
+  "size": [2, 2],
+  "style": "card",
+  "refresh": "hour",
+  "options": [
+    { "key": "name", "type": "text", "placeholder": "Name", "default": "Blot" },
+    { "key": "ink", "type": "choice", "default": "black",
+      "choices": [ { "value": "black", "label": "Black" }, { "value": "blue", "label": "Blue" },
+                   { "value": "green", "label": "Green" }, { "value": "plum", "label": "Plum" } ] }
+  ]
+}

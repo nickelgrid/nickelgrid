@@ -8,7 +8,8 @@
 # there, which the installer reads for the version, size, checksum and the
 # Kobo software versions the release was tested on. The website is the
 # nickelgrid/nickelgrid.github.io repo, checked out next to this one (or set
-# SITE_DIR); commit and push it there to publish.
+# SITE_DIR); commit and push it there to publish. The widget packs are copied
+# there too (release-widgets.py).
 #
 # --no-build packages the dist/Kobo.tgz already there.
 set -euo pipefail
@@ -57,4 +58,5 @@ cat > "$SITE_DIR"/files/manifest.json <<EOF
   "released": "$(date -u +%Y-%m-%d)"
 }
 EOF
+python3 release-widgets.py "$SITE_DIR"
 echo "$SITE_DIR/files: NickelGrid $version, $size bytes, sha256 $sum"

@@ -1,0 +1,8 @@
+{
+  "needs": "0.2.0",
+  "packs": [
+    { "id": "time", "name": "Time", "widgets": ["cute-clock", "book-clock", "bold-clock", "countdown"] },
+    { "id": "pets", "name": "Pets", "widgets": ["streak-pet", "critter"] },
+    { "id": "outside", "name": "Outside", "widgets": ["window", "moon"] }
+  ]
+}

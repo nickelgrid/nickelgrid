@@ -1,0 +1,15 @@
+{
+  "name": "Streak pet",
+  "size": [2, 2],
+  "style": "card",
+  "refresh": "hour",
+  "options": [
+    { "key": "pet", "type": "choice", "default": "cat",
+      "choices": [ { "value": "cat", "label": "Cat" }, { "value": "dog", "label": "Dog" }, { "value": "frog", "label": "Frog" },
+                   { "value": "dragon", "label": "Dragon" }, { "value": "worm", "label": "Bookworm" } ] },
+    { "key": "name", "type": "text", "placeholder": "Name", "default": "" },
+    { "key": "show", "type": "choice", "default": "streak",
+      "choices": [ { "value": "streak", "label": "Streak" }, { "value": "week", "label": "Week" },
+                   { "value": "pet", "label": "Pet only" } ] }
+  ]
+}

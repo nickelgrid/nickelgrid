@@ -1,0 +1,15 @@
+{
+  "name": "Book clock",
+  "size": [2, 2],
+  "style": "paper",
+  "refresh": "minute",
+  "variants": [
+    { "value": "", "label": "Date stamp" },
+    { "value": "page", "label": "Page" },
+    { "value": "ribbon", "label": "Ribbon" }
+  ],
+  "options": [
+    { "key": "hours", "type": "choice", "default": "",
+      "choices": [ { "value": "", "label": "Auto" }, { "value": "12", "label": "12-hour" }, { "value": "24", "label": "24-hour" } ] }
+  ]
+}
