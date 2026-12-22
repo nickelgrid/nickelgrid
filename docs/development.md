@@ -136,7 +136,8 @@ All of these files go in `KOBOeReader/.adds/nickelgrid/`, over USB:
 - **Wallpaper and image widget** pictures are decoded no bigger than the
   screen needs (a 4000x3000 photo as wallpaper: 1931x1448, about 11 MB,
   instead of being decoded whole and kept at 3360 px).
-- **Timers** run only while Home is on screen: the clock once a minute, the
+- **Timers** run only while Home is on screen: one a minute, shared by every
+  widget that follows the clock so they change in one screen update, and the
   battery every 5 minutes. Nothing runs while the Kobo sleeps.
 - **Timing** is logged on every build and refresh of Home, so a slow library
   shows up in the syslog of a real device:

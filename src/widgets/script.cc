@@ -349,11 +349,9 @@ public:
         type = o.value(QStringLiteral("type")).toString();
         kind = nhui_user_widget(type);
         instances().insert(this);
-        tick.setSingleShot(true);
-        QObject::connect(&tick, &QTimer::timeout, this, [this] { dirty = true; update(); schedule(); });
     }
 
-    ~NHUIScript() override { instances().remove(this); }
+    ~NHUIScript() override { instances().remove(this); NHUIMinute::leave(this); }
 
     void refresh(NHUIData &d) override {
         const NHUIUserWidget *before = kind;
@@ -370,8 +368,8 @@ public:
     }
 
 protected:
-    void showEvent(QShowEvent *ev) override { NHUIWidget::showEvent(ev); schedule(); if (unsaved) saveSoon(); }
-    void hideEvent(QHideEvent *ev) override { NHUIWidget::hideEvent(ev); tick.stop(); }
+    void showEvent(QShowEvent *ev) override { NHUIWidget::showEvent(ev); follow(); if (unsaved) saveSoon(); }
+    void hideEvent(QHideEvent *ev) override { NHUIWidget::hideEvent(ev); NHUIMinute::leave(this); }
     void resizeEvent(QResizeEvent *ev) override { NHUIWidget::resizeEvent(ev); dirty = true; }
 
     void paintEvent(QPaintEvent *) override {
@@ -597,12 +595,15 @@ private:
              + nhui_accent().name() + QString::number(nhui_text_pct());
     }
 
-    void schedule() {
-        if (!kind || !kind->tickMinutes || !isVisible()) return;
-        const QTime now = QTime::currentTime();
-        const int periodS = kind->tickMinutes * 60;
-        const int intoS = kind->tickMinutes == 60 ? now.minute() * 60 + now.second() : now.second();
-        tick.start(qMax(1000, (periodS - intoS) * 1000 - now.msec() + 200));
+    void follow() {
+        if (!kind || !kind->tickMinutes) return;
+        NHUIMinute::follow(this, [this] {
+            if (!kind || !kind->tickMinutes) return;
+            const QDateTime now = QDateTime::currentDateTime();
+            if (kind->tickMinutes > 1 && now.date() == drawnAt.date() && now.time().hour() == drawnAt.time().hour()) return;
+            dirty = true;
+            update();
+        });
     }
 
     static QJsonObject bookJson(const NHUIBook &b) {
@@ -1002,7 +1003,6 @@ private:
     QString drawnState; // what it remembered when last drawn, and when that was
     QDateTime drawnAt;
     int pressed = -1;
-    QTimer tick;
     NHUITapTracker tapper;
     NHUIHold hold;
 };

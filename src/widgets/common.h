@@ -18,6 +18,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
+#include <functional>
 #include <QPainterPath>
 #include <QtMath>
 #include <QFontMetrics>
@@ -518,6 +519,44 @@ inline void nhui_sync_arts(QList<NHUICoverArt*> &arts, const QList<NHUIBook> &bo
     for (int i = 0; i < books.size(); i++) arts[i]->set(books[i]);
 }
 
+
+// One timer for everything that follows the clock, just after each minute
+// starts, so widgets showing the time change together in one screen update.
+class NHUIMinute {
+public:
+    static void follow(QWidget *w, const std::function<void()> &f) {
+        all().insert(w, f);
+        if (!timer()->isActive()) next();
+    }
+    static void leave(QWidget *w) {
+        all().remove(w);
+        if (all().isEmpty()) timer()->stop();
+    }
+private:
+    static QHash<QWidget *, std::function<void()>> &all() { static QHash<QWidget *, std::function<void()>> h; return h; }
+    static QTimer *timer() {
+        static QTimer *t = nullptr;
+        if (!t) {
+            t = new QTimer(qApp);
+            t->setSingleShot(true);
+            t->setTimerType(Qt::PreciseTimer); // the usual kind may be seconds off
+            QObject::connect(t, &QTimer::timeout, qApp, [] {
+                const int was = minute();
+                next();
+                if (minute() == was) return; // early: the Kobo's clock was set back a little
+                const auto now = all(); // a copy: f may stop following
+                for (const auto &f : now) f();
+            });
+        }
+        return t;
+    }
+    static int &minute() { static int m = -1; return m; }
+    static void next() {
+        const QTime now = QTime::currentTime();
+        minute() = now.hour() * 60 + now.minute();
+        timer()->start(qMax(1000, 60000 - now.second() * 1000 - now.msec() + 100));
+    }
+};
 
 // Remembers a press and reports a tap when the release lands in the same rect.
 class NHUITapTracker {

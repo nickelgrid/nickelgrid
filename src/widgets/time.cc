@@ -15,13 +15,12 @@ public:
         // "hours": "12" or "24"; anything else follows the Kobo's language.
         const QString hrs = o.value(QStringLiteral("hours")).toVariant().toString();
         hours = hrs == QLatin1String("12") ? 12 : hrs == QLatin1String("24") ? 24 : 0;
-        timer.setSingleShot(true);
-        QObject::connect(&timer, &QTimer::timeout, this, [this] { tick(); });
     }
+    ~NHUIClock() override { NHUIMinute::leave(this); }
 
 protected:
-    void showEvent(QShowEvent *ev) override { NHUIWidget::showEvent(ev); tick(); }
-    void hideEvent(QHideEvent *ev) override { NHUIWidget::hideEvent(ev); timer.stop(); }
+    void showEvent(QShowEvent *ev) override { NHUIWidget::showEvent(ev); tick(); NHUIMinute::follow(this, [this] { tick(); }); }
+    void hideEvent(QHideEvent *ev) override { NHUIWidget::hideEvent(ev); NHUIMinute::leave(this); }
 
     bool twelveHour() const {
         if (hours) return hours == 12;
@@ -235,16 +234,21 @@ protected:
     }
 
 private:
+    // Redraws only when what it says changes: every five minutes for the time
+    // in words, once a day for the date alone.
     void tick() {
+        const QDateTime now = QDateTime::currentDateTime();
+        const int minutes = now.time().hour() * 60 + now.time().minute();
+        const QPair<QDate, int> says(now.date(), !showTime ? 0 : variant == QLatin1String("words") ? (minutes + 2) / 5 : minutes);
+        if (says == said) return;
+        said = says;
         update();
-        if (isVisible())
-            timer.start(qMax(1000, (60 - QTime::currentTime().second()) * 1000));
     }
 
     bool showDate, showTime;
     int hours = 0; // 12, 24, or 0 to follow the Kobo
     Qt::Alignment align;
-    QTimer timer;
+    QPair<QDate, int> said;
 };
 
 // --- calendar
