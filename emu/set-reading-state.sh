@@ -7,17 +7,21 @@
 # wallpaper.png and home-tree.txt into "books"): sets ExcludeSyncFolders and
 # removes what was already imported from there.
 set -euo pipefail
-ON=/opt/kobo/onboard
+ON=${KOBO:-/opt/kobo}/onboard
 CONF="$ON/.kobo/Kobo/Kobo eReader.conf"
 EXCLUDE='ExcludeSyncFolders=(\\.(?!kobo|adobe|calibre).+|([^.][^/]*/)+\\..+)'
 
-if ! grep -q '^ExcludeSyncFolders=' "$CONF"; then
-  if grep -q '^\[FeatureSettings\]' "$CONF"; then
-    sed -i "/^\[FeatureSettings\]/a $EXCLUDE" "$CONF"
-  else
-    printf '\n[FeatureSettings]\n%s\n' "$EXCLUDE" >> "$CONF"
-  fi
-fi
+# Not with sed, which eats the backslashes: without them the pattern matches
+# every folder, and Nickel 4 deletes the books in folders it skips.
+python3 - "$CONF" "$EXCLUDE" <<'PY'
+import sys
+path, line = sys.argv[1:]
+old = open(path).read().splitlines()
+new = [l for l in old if not l.startswith("ExcludeSyncFolders=")]
+if "[FeatureSettings]" not in new: new += ["", "[FeatureSettings]"]
+new.insert(new.index("[FeatureSettings]") + 1, line)
+if new != old: open(path, "w").write("\n".join(new) + "\n")
+PY
 grep -A1 '^\[FeatureSettings\]' "$CONF" | head -3
 rm -f "$ON"/.adds/nickelgrid/*.epub
 

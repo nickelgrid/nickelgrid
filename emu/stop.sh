@@ -1,7 +1,7 @@
 #!/bin/bash
 # Stop the emulated Kobo and release its mounts.
-ROOT=/opt/kobo/root
-pkill -f 'unshare --pid --fork --kill-child' 2>/dev/null
+ROOT=${KOBO:-/opt/kobo}/root
+pkill -f 'unshare --pid .*--fork --kill-child' 2>/dev/null
 pkill -f 'x11vnc .*-rawfb' 2>/dev/null
 pkill -f 'touch/touch-bridge.py' 2>/dev/null
 pkill -f 'vncviewer .*localhost::' 2>/dev/null; sleep 1; pkill -9 -f 'vncviewer .*localhost::' 2>/dev/null  # viewers can hang and ignore SIGTERM

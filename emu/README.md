@@ -13,6 +13,22 @@ wsl -d Ubuntu-24.04 -u root --cd . -- bash emu/run-nickel.sh   # start (boots in
 wsl -d Ubuntu-24.04 -u root --cd . -- bash emu/stop.sh         # stop and unmount
 ```
 
+### Kobo software 4
+The same setup runs 4.46.23852 from `/opt/kobo4`. Only one version can run at a
+time, and the other scripts here work on version 4 with `KOBO=/opt/kobo4` set.
+
+```powershell
+wsl -d Ubuntu-24.04 -u root --cd . -- bash emu/setup4.sh       # once: download and unpack to /opt/kobo4
+wsl -d Ubuntu-24.04 -u root --cd . -- bash emu/run-nickel4.sh  # start; VNC localhost:5900
+wsl -d Ubuntu-24.04 -u root --cd . -- env KOBO=/opt/kobo4 bash emu/stop.sh
+```
+
+User storage is a FAT32 image (`onboard.img`), because version 4 only saves
+covers when it is a separate drive. A crash prints lines starting with `crash:`
+in `logs/nickel4.log` (`shim/crash.c`); look an offset up in
+`/opt/kobo4/libnickelgrid.debug.so` with NickelTC's `addr2line`.
+VNC snapshots can miss thin changes; `/opt/kobo4/root/tmp/fb0.raw` is exact.
+
 To get a fresh first-boot state, delete `/opt/kobo/onboard/.kobo` (inside WSL) before starting.
 
 ### Skipping first-run setup

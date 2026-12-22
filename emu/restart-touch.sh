@@ -3,6 +3,6 @@
 D=$(cd "$(dirname "$0")" && pwd)
 pkill -f 'touch/touch-bridge.py'; sleep 0.5
 setsid nohup python3 "$D/touch/touch-bridge.py" --size "${KOBO_SIZE:-1072x1448}" \
-  --fifo /opt/kobo/touch.fifo --dev /opt/kobo/root/dev/input/event1 \
+  --fifo ${KOBO:-/opt/kobo}/touch.fifo --dev ${KOBO:-/opt/kobo}/root/dev/input/event1 \
   --log "$D/logs/touch.log" >/dev/null 2>&1 < /dev/null &
 sleep 0.5; pgrep -f 'touch/touch-bridge.py' >/dev/null && echo "touch bridge restarted"

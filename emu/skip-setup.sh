@@ -7,7 +7,7 @@
 #   KOBO_SIDELOADED=1 ...  also turns on sideloaded mode (no store/Home tab,
 #                          the library is the start page)
 set -euo pipefail
-ONBOARD=/opt/kobo/onboard
+ONBOARD=${KOBO:-/opt/kobo}/onboard
 DB=$ONBOARD/.kobo/KoboReader.sqlite
 CONF="$ONBOARD/.kobo/Kobo/Kobo eReader.conf"
 command -v sqlite3 >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq sqlite3 >/dev/null
