@@ -117,6 +117,9 @@ public:
     // Credits growth in Nickel's total reading time since the last call to today.
     void recordHistory();
 
+    // What every JavaScript widget is given, built by the first one to refresh.
+    QJsonObject scriptData;
+
 private:
     QString booksFrom(); // " FROM .. WHERE .." for the books, to add conditions to
     bool triedCopy = false, haveCopy = false;

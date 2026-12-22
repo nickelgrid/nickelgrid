@@ -174,10 +174,18 @@ struct Engine {
     QJSValue runner;
     QHash<const NHUIUserWidget *, QJSValue> compiled; // { draw, tap }, or an Error
     QHash<const NHUIUserWidget *, qint64> compiledAt;  // the script's mtime when compiled
+    QHash<const NHUIUserWidget *, int> uses;           // Uses flags
 };
 
+// What a script's text mentions that can change its drawing on its own.
+enum Uses { UsesClock = 1, UsesChance = 2 };
+
+qint64 scriptTime(const NHUIUserWidget *kind) { return QFileInfo(kind->script).lastModified().toMSecsSinceEpoch(); }
+
+Engine *theEngine = nullptr; // never freed: its watchdog thread outlives everything
+
 Engine *engine() {
-    static Engine *e = nullptr; // never freed: its watchdog thread outlives everything
+    Engine *&e = theEngine;
     if (!e) {
         e = new Engine;
         e->js.installExtensions(QJSEngine::ConsoleExtension);
@@ -212,7 +220,7 @@ QString describe(const QJSValue &err, const NHUIUserWidget *kind) {
 
 // { draw, tap } for kind, compiling it the first time or after the file changed.
 QJSValue functionsOf(Engine *e, const NHUIUserWidget *kind) {
-    const qint64 mtime = QFileInfo(kind->script).lastModified().toMSecsSinceEpoch();
+    const qint64 mtime = scriptTime(kind);
     auto it = e->compiled.find(kind);
     if (it != e->compiled.end() && e->compiledAt.value(kind) == mtime)
         return *it;
@@ -223,7 +231,9 @@ QJSValue functionsOf(Engine *e, const NHUIUserWidget *kind) {
     } else {
         // Its own scope, so widgets can't trip over each other's names. The
         // wrapper's first line is line 0, so errors keep the file's numbering.
-        const QString src = QStringLiteral("(function () {\n") + QString::fromUtf8(f.readAll())
+        const QByteArray text = f.readAll();
+        e->uses.insert(kind, (text.contains("Date") ? UsesClock : 0) | (text.contains("random") ? UsesChance : 0));
+        const QString src = QStringLiteral("(function () {\n") + QString::fromUtf8(text)
                           + QStringLiteral("\n;return { draw: typeof draw === 'function' ? draw : null,"
                                            " tap: typeof tap === 'function' ? tap : null };\n})");
         e->js.setInterrupted(false);
@@ -344,10 +354,15 @@ public:
     ~NHUIScript() override { instances().remove(this); }
 
     void refresh(NHUIData &d) override {
+        const NHUIUserWidget *before = kind;
         kind = nhui_user_widget(type); // it may have been edited since
+        const QJsonObject had = data;
         data = QJsonObject();
         books.clear();
         if (kind) collect(d);
+        for (auto it = covers.begin(); it != covers.end(); ++it) // looks again for missing thumbnails
+            it->set(books.value(it.key().section(QLatin1Char('\n'), 1)));
+        if (kind == before && data == had && stillGood()) return;
         dirty = true;
         update();
     }
@@ -365,8 +380,13 @@ protected:
             box = in.size();
             origin = in.topLeft();
             lastLook = lookKey();
+            dirty = true;
+            if (live() && kind && NHUI_mprotect && !warm()) { // drawn once Home is on screen
+                waiting = true;
+                warmUp();
+                return;
+            }
             run();
-            dirty = false;
         }
         if (!error.isEmpty()) {
             paintError(p, in);
@@ -421,6 +441,52 @@ private:
             if (w->type == type) { w->dirty = true; w->update(); }
     }
 
+    // Starting the engine and loading the scripts takes a while, so the first
+    // time, Home shows without waiting for it. It's done in steps, so taps get
+    // through in between, and the widgets then appear together, in one update.
+    static bool &warm() { static bool w = false; return w; }
+    static void warmUp() {
+        static bool started = false;
+        if (started) return;
+        started = true;
+        QTimer::singleShot(100, qApp, [] { warmStep(); });
+    }
+    static void warmStep() {
+        if (!theEngine) {
+            engine();
+            QTimer::singleShot(0, qApp, [] { warmStep(); });
+            return;
+        }
+        for (NHUIScript *w : instances()) {
+            if (!w->waiting) continue;
+            w->waiting = false;
+            if (w->dirty) w->run();
+            QTimer::singleShot(0, qApp, [] { warmStep(); });
+            return;
+        }
+        warm() = true;
+        for (NHUIScript *w : instances()) w->update();
+    }
+
+    // Whether the last drawing would come out the same, given the same data.
+    // Scripts that ask for a refresh are drawn again after that long (at most
+    // ten minutes); others by what they use.
+    bool stillGood() const {
+        if (dirty || !error.isEmpty() || !theEngine || theEngine->compiledAt.value(kind, -1) != scriptTime(kind)) return false;
+        if (loadState(kind) != drawnState) return false;
+        const QDateTime now = QDateTime::currentDateTime();
+        const int uses = theEngine->uses.value(kind);
+        const auto sameMinute = [&] {
+            return now.date() == drawnAt.date() && now.time().hour() == drawnAt.time().hour()
+                && now.time().minute() == drawnAt.time().minute();
+        };
+        if (kind->tickMinutes == 1) return sameMinute();
+        if (kind->tickMinutes)
+            return now.date() == drawnAt.date() && now.time().hour() == drawnAt.time().hour() && qAbs(drawnAt.secsTo(now)) < 600;
+        if (uses & UsesChance) return false;
+        return !(uses & UsesClock) || sameMinute();
+    }
+
     static QSet<NHUIScript *> &instances() { static QSet<NHUIScript *> s; return s; }
 
     struct Op {
@@ -428,16 +494,20 @@ private:
         QRectF r;
         QPolygonF pts;
         QFont font;
+        QStringList text; // the lines, fitted and wrapped
         QColor colour, fill, stroke;
         qreal width = 2, radius = 0, start = 0, sweep = 360, opacity = 1;
-        int align = Qt::AlignLeft | Qt::AlignVCenter, lines = 1;
-        bool fit = false, closed = false;
+        int align = Qt::AlignLeft | Qt::AlignVCenter;
+        bool closed = false;
         QString mode;
         QImage img;        // pixel art, one pixel per character
         qreal rotate = 0;  // degrees clockwise about the box's centre
     };
 
-    QString lookKey() const { return QString::number(look.kind) + look.tint + QString::number(look.tintCard) + variant; }
+    QString lookKey() const {
+        return QString::number(look.kind) + look.tint + QString::number(look.tintCard) + variant + QLatin1Char(' ')
+             + nhui_accent().name() + QString::number(nhui_text_pct());
+    }
 
     void schedule() {
         if (!kind || !kind->tickMinutes || !isVisible()) return;
@@ -459,10 +529,12 @@ private:
         return bookJson(b);
     }
 
-    void collect(NHUIData &d) {
+    // The same for every widget, so only the first in a refresh works it out.
+    static QJsonObject common(NHUIData &d) {
+        QJsonObject data;
         const NHUIReading &r = d.reading();
         if (r.hasCurrent) {
-            QJsonObject b = keep(r.current);
+            QJsonObject b = bookJson(r.current);
             b[QStringLiteral("minutesLeft")] = r.secondsLeft / 60;
             b[QStringLiteral("chapterMinutesLeft")] = r.chapterSecondsLeft / 60;
             b[QStringLiteral("minutesSpent")] = r.currentSpent / 60;
@@ -486,6 +558,13 @@ private:
         }
         data[QStringLiteral("days")] = days;
         data[QStringLiteral("battery")] = battery();
+        return data;
+    }
+
+    void collect(NHUIData &d) {
+        if (d.scriptData.isEmpty()) d.scriptData = common(d);
+        data = d.scriptData;
+        if (d.reading().hasCurrent) keep(d.reading().current);
 
         for (const QString &need : kind->needs) {
             if (need == QLatin1String("books") || need.startsWith(QLatin1String("books:"))) {
@@ -553,6 +632,7 @@ private:
     }
 
     void run() {
+        dirty = false;
         ops.clear();
         taps.clear();
         if (!kind) { error = QStringLiteral("This widget's folder is gone"); return; }
@@ -572,15 +652,37 @@ private:
         info.setProperty(QStringLiteral("color"), nhui_colour_screen());
         info.setProperty(QStringLiteral("clock24"),
             !QLocale::system().timeFormat(QLocale::ShortFormat).contains(QLatin1Char('a'), Qt::CaseInsensitive));
+        drawnState = loadState(kind);
+        drawnAt = QDateTime::currentDateTime();
         const QJSValue result = callLimited(e, e->runner.property(QStringLiteral("draw")),
-            { fn, box.width(), box.height(), info, e->js.toScriptValue(data), e->js.toScriptValue(options()), loadState(kind) },
+            { fn, box.width(), box.height(), info, e->js.toScriptValue(data), e->js.toScriptValue(options()), drawnState },
             NHUI_SCRIPT_DRAW_MS);
         if (result.isError()) { setError(describe(result, kind)); return; }
         const QJSValue list = result.property(QStringLiteral("ops"));
         const int n = list.property(QStringLiteral("length")).toInt();
         for (int i = 0; i < n; i++) read(list.property(quint32(i)));
+        keepUsed();
         if (live()) saveState(kind, result.property(QStringLiteral("state")).toString());
         setError(QString());
+    }
+
+    // Drops the covers and pictures this drawing no longer shows. A cover is
+    // kept per size, so one book drawn twice isn't scaled again on each paint.
+    static QString coverKey(const Op &op) {
+        const QSize s = op.r.toRect().size();
+        return QStringLiteral("%1x%2\n").arg(s.width()).arg(s.height()) + op.s;
+    }
+    void keepUsed() {
+        QSet<QString> used, files;
+        for (const Op &op : ops) {
+            if (op.kind == QLatin1String("image")) files.insert(op.s);
+            if (op.kind != QLatin1String("cover") || !books.contains(op.s)) continue;
+            const QString key = coverKey(op);
+            used.insert(key);
+            if (!covers.contains(key)) covers[key].set(books.value(op.s));
+        }
+        covers.removeIf([&](const auto &it) { return !used.contains(it.key()); });
+        images.removeIf([&](const auto &it) { return !files.contains(it.key()) || it.value().isNull(); });
     }
 
     QColor colour(const QJSValue &v, const QColor &def) const {
@@ -630,8 +732,14 @@ private:
             op.align = (a == QLatin1String("center") || a == QLatin1String("centre") ? Qt::AlignHCenter
                       : a == QLatin1String("right") ? Qt::AlignRight : Qt::AlignLeft)
                      | (va == QLatin1String("top") ? Qt::AlignTop : va == QLatin1String("bottom") ? Qt::AlignBottom : Qt::AlignVCenter);
-            op.lines = qBound(1, int(numOr("lines", o.property(QStringLiteral("wrap")).toBool() ? 99 : 1)), 99);
-            op.fit = o.property(QStringLiteral("fit")).toBool();
+            const int lines = qBound(1, int(numOr("lines", o.property(QStringLiteral("wrap")).toBool() ? 99 : 1)), 99);
+            const int width = qMax(1, qRound(op.r.width())), px = op.font.pixelSize();
+            if (o.property(QStringLiteral("fit")).toBool())
+                op.font.setPixelSize(lines == 1 ? nhui_fit(op.s, op.font, width, px, qMax(10, px / 4))
+                                                : nhui_fit_wrapped(op.s, op.font, op.r.toRect(), px, qMax(10, px / 4)));
+            const QFontMetrics fm(op.font);
+            const int maxLines = qMax(1, qMin(lines, int(op.r.height()) / qMax(1, fm.height())));
+            op.text = lines == 1 ? QStringList{ fm.elidedText(op.s, Qt::ElideRight, width) } : wrapLines(fm, op.s, width, maxLines);
         } else if (op.kind == QLatin1String("line")) {
             op.pts << QPointF(x, y) << QPointF(w, h);
         } else if (op.kind == QLatin1String("circle") || op.kind == QLatin1String("arc") || op.kind == QLatin1String("ring")) {
@@ -689,22 +797,13 @@ private:
             p.translate(-op.r.center());
         }
         if (op.kind == QLatin1String("text")) {
-            QFont f = op.font;
-            const int w = qMax(1, qRound(op.r.width()));
-            if (op.fit) {
-                if (op.lines == 1) f.setPixelSize(nhui_fit(op.s, f, w, f.pixelSize(), qMax(10, f.pixelSize() / 4)));
-                else f.setPixelSize(nhui_fit_wrapped(op.s, f, op.r.toRect(), f.pixelSize(), qMax(10, f.pixelSize() / 4)));
-            }
-            p.setFont(f);
+            p.setFont(op.font);
             p.setPen(op.colour);
-            const QFontMetrics fm(f);
-            const int maxLines = qMax(1, qMin(op.lines, int(op.r.height()) / qMax(1, fm.height())));
-            const QStringList lines = op.lines == 1 ? QStringList{ fm.elidedText(op.s, Qt::ElideRight, w) }
-                                                    : wrapLines(fm, op.s, w, maxLines);
-            const qreal total = lines.size() * fm.height();
+            const QFontMetrics fm(op.font);
+            const qreal total = op.text.size() * fm.height();
             qreal top = op.align & Qt::AlignTop ? op.r.top() : op.align & Qt::AlignBottom ? op.r.bottom() - total
                       : op.r.top() + (op.r.height() - total) / 2;
-            for (const QString &l : lines) {
+            for (const QString &l : op.text) {
                 p.drawText(QRectF(op.r.left(), top, op.r.width(), fm.height()),
                            (op.align & Qt::AlignHorizontal_Mask) | Qt::AlignVCenter, l);
                 top += fm.height();
@@ -754,18 +853,16 @@ private:
             p.setRenderHint(QPainter::SmoothPixmapTransform, false);
             p.drawImage(op.r, op.img);
         } else if (op.kind == QLatin1String("cover")) {
-            const NHUIBook b = books.value(op.s);
-            if (!b.id.isEmpty()) {
-                NHUICoverArt &art = covers[b.id];
-                art.set(b);
-                art.paint(p, op.r.toRect());
-            }
+            const auto it = covers.find(coverKey(op));
+            if (it != covers.end()) it->paint(p, op.r.toRect());
         }
         p.restore();
     }
 
     void paintImage(QPainter &p, const Op &op) {
+        const bool tried = images.contains(op.s);
         QImage &img = images[op.s];
+        if (tried && img.isNull()) return;
         if (img.isNull()) {
             const QString path = QDir(kind->dir).absoluteFilePath(op.s);
             if (QFileInfo(path).canonicalFilePath().startsWith(QFileInfo(kind->dir).canonicalFilePath() + QLatin1Char('/'))) {
@@ -799,13 +896,15 @@ private:
     QString type, error, lastLook;
     const NHUIUserWidget *kind = nullptr;
     QHash<QString, NHUIBook> books;
-    QHash<QString, NHUICoverArt> covers;
+    QHash<QString, NHUICoverArt> covers; // by coverKey()
     QHash<QString, QImage> images;
     QList<Op> ops;
     QList<QPair<QRect, QString>> taps;
     QSize box;
     QPoint origin;
-    bool dirty = true;
+    bool dirty = true, waiting = false; // waiting: for the engine to start
+    QString drawnState; // what it remembered when last drawn, and when that was
+    QDateTime drawnAt;
     int pressed = -1;
     QTimer tick;
     NHUITapTracker tapper;

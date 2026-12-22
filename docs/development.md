@@ -126,6 +126,9 @@ All of these files go in `KOBOeReader/.adds/nickelgrid/`, over USB:
 - **The library** is read once per refresh: the first book query copies the
   books into a table in memory and the rest use that. Nickel's own table also
   holds every chapter, and each query would go through all of it.
+- **JavaScript** starts just after Home first shows, a step at a time, and those
+  widgets then appear together. Later refreshes keep a widget's last drawing
+  while nothing it uses has changed (`stillGood()` in `script.cc`).
 - **Wallpaper and image widget** pictures are decoded no bigger than the
   screen needs (a 4000x3000 photo as wallpaper: 1931x1448, about 11 MB,
   instead of being decoded whole and kept at 3360 px).

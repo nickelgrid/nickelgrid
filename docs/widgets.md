@@ -54,7 +54,7 @@ Everything but `name` is optional.
 | `name` | Shown in the Add sheet, up to 24 characters. |
 | `size` | `[columns, rows]` it's added at. People can resize it, so draw for any size. |
 | `style` | The default look: `card`, `bare`, `inverted`, `outline`, `paper` or `badge`. |
-| `refresh` | `minute` or `hour` to redraw on the clock while Home shows. Otherwise it redraws when Home is shown. |
+| `refresh` | `minute` or `hour` to redraw on the clock while Home shows. Otherwise it redraws when Home is shown. Set it if your widget shows the time. |
 | `data` | Extra data to load: `books` (recent; or `books:reading`, `books:unread`, `books:finished`, `books:new`), `highlight`, `word`. |
 | `variants` | Ways to draw it, offered in the Style sheet. The first is the default. Your script reads `g.variant`. |
 | `options` | Choices offered in the Options sheet, passed to your script. |
@@ -223,6 +223,12 @@ Each `draw` or `tap` gets 800 milliseconds, and up to 5,000 shapes. A script tha
 fails or runs too long shows a short message in its place, and the message
 is also written to `error.log` in the widget's folder. The rest of Home
 carries on. `console.log` goes to the Kobo's system log.
+
+Coming back to Home doesn't always run `draw` again: the last drawing is kept
+while the data, options and `state` are the same. A `minute` widget is still
+drawn again each minute, and an `hour` widget after ten minutes. Without
+`refresh`, a script that uses `Date` is drawn again after a minute, and one
+that uses `Math.random` every time.
 
 If your widget draws pixel by pixel, build each row as a plain array of
 numbers and turn it into text with `String.fromCharCode.apply(null, row)`.
