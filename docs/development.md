@@ -98,14 +98,14 @@ version 4 needs is inside `#ifdef NHUI_QT5`. What differs there:
 - Save in Nickel's text dialog doesn't close it, so the mod does.
 
 On a Kobo with version 4 the package goes in `KOBOeReader/.kobo/` as
-`KoboRoot.tgz`. The web installer and `release.sh` only do version 6.
+`KoboRoot.tgz`. The web installer picks the right package by itself.
 
 ## On a device
 Copy `dist/Kobo.tgz` to `KOBOeReader/.kobo/` and eject, or use the web
 installer at [nickelgrid.github.io](https://nickelgrid.github.io) (source:
 [nickelgrid/nickelgrid.github.io](https://github.com/nickelgrid/nickelgrid.github.io)),
 which does this from Chrome or Edge and can also turn the mod off or remove it.
-`release.sh` builds a release and puts it in a checkout of the website next to
+`release.sh` builds a release for both versions and puts it in a checkout of the website next to
 this folder (`SITE_DIR` to change that). A firmware update
 removes the mod (it replaces `/usr/local/Kobo`) but keeps its folder in
 `.adds`, so after an update copy `Kobo.tgz` in again, or let NickelModManager

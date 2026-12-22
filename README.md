@@ -32,15 +32,15 @@
 ## Will it work on my Kobo?
 
 - **Works on** the Clara Colour, Libra Colour and Clara BW.
-- **Needs** Kobo software 6, still in beta. Find yours in More, Settings, Device information.
-- **Tested on** 6.1.286258. Other 6.x versions are untested.
+- **Needs** Kobo software 4 or 6. Find yours in More, Settings, Device information.
+- **Tested on** 6.1.286258, and on 4.46.23852 in an emulator only. Other versions are untested.
 - **Incompatible** with other Home screen mods like NickelHome.
 
 ## Installing
 
 The easiest way is the installer at **[nickelgrid.github.io](https://nickelgrid.github.io)**, in Chrome or Edge on a computer. It checks your Kobo, installs the mod, and can turn it off or remove it later.
 
-By hand: download `Kobo.tgz` from the [latest release](https://github.com/nickelgrid/nickelgrid/releases/latest), copy it into the hidden `.kobo` folder on your Kobo, then eject. The Kobo installs it and restarts.
+By hand: download `Kobo.tgz` (software 6) or `KoboRoot.tgz` (software 4) from the [latest release](https://github.com/nickelgrid/nickelgrid/releases/latest), copy it into the hidden `.kobo` folder on your Kobo, then eject. The Kobo installs it and restarts.
 
 To remove it, run the installer again and choose Remove, or create an empty file named `uninstall-now` in `.adds/nickelgrid` and restart. If Home ever fails to start three times in a row, NickelGrid switches itself off and Kobo's own Home comes back.
 

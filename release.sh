@@ -3,22 +3,23 @@
 # Run inside WSL from the project folder:
 #   wsl -d Ubuntu-24.04 -u root --cd . -- bash release.sh 0.1.0
 #
-# It builds with that version (build.sh), copies dist/Kobo.tgz to
-# files/Kobo.tgz in the website's checkout and writes files/manifest.json
-# there, which the installer reads for the version, size, checksum and the
-# Kobo software versions the release was tested on. The website is the
+# It builds with that version for Kobo software 6 (build.sh, Kobo.tgz) and 4
+# (build4.sh, KoboRoot.tgz), copies both to files/ in the website's checkout and
+# writes files/manifest.json there, which the installer reads for the version
+# and each package's size, checksum and tested software. The website is the
 # nickelgrid/nickelgrid.github.io repo, checked out next to this one (or set
 # SITE_DIR); commit and push it there to publish. The widget packs are copied
 # there too (release-widgets.py).
 #
-# --no-build packages the dist/Kobo.tgz already there.
+# --no-build packages what is already in dist/.
 set -euo pipefail
 cd "$(dirname "$0")"
 SITE_DIR="${SITE_DIR:-../nickelgrid.github.io}"
 [ -d "$SITE_DIR" ] || { echo "no website checkout at $SITE_DIR (set SITE_DIR)"; exit 1; }
 
 # Kobo software versions this release was checked on (every feature on).
-TESTED_FIRMWARE=("6.1.286258")
+TESTED_6='"6.1.286258"'
+TESTED_4='"4.46.23852"' # in the emulator only: see "emulator_only" below
 
 build=1
 version=""
@@ -34,29 +35,46 @@ done
 
 if [ "$build" = 1 ]; then
   VERSION="$version" bash build.sh
+  VERSION="$version" bash build4.sh
 fi
-[ -f dist/Kobo.tgz ] || { echo "no dist/Kobo.tgz: build first"; exit 1; }
 
-# The package must hold only the plugin, under imageformats/ (Kobo software 6
-# extracts it into /usr/local/Kobo).
-contents=$(tar tzf dist/Kobo.tgz)
-[ "$contents" = "imageformats/libnickelgrid.so" ] || { echo "unexpected package contents: $contents"; exit 1; }
-
+# A package must hold only the plugin. Version 6 extracts its package into
+# /usr/local/Kobo, version 4 into /.
 mkdir -p "$SITE_DIR"/files
-cp dist/Kobo.tgz "$SITE_DIR"/files/Kobo.tgz
-size=$(stat -c %s "$SITE_DIR"/files/Kobo.tgz)
-sum=$(sha256sum "$SITE_DIR"/files/Kobo.tgz | cut -d' ' -f1)
-tested=$(printf '"%s", ' "${TESTED_FIRMWARE[@]}"); tested="[${tested%, }]"
+publish() { # file, the plugin's path in it
+  [ -f "dist/$1" ] || { echo "no dist/$1: build first"; exit 1; }
+  local contents; contents=$(tar tzf "dist/$1" | grep -v '/$' | sed 's#^\./##')
+  [ "$contents" = "$2" ] || { echo "unexpected contents of $1: $contents"; exit 1; }
+  cp "dist/$1" "$SITE_DIR/files/$1"
+}
+publish Kobo.tgz imageformats/libnickelgrid.so
+publish KoboRoot.tgz usr/local/Kobo/imageformats/libnickelgrid.so
+size() { stat -c %s "$SITE_DIR/files/$1"; }
+sum() { sha256sum "$SITE_DIR/files/$1" | cut -d' ' -f1; }
 
 cat > "$SITE_DIR"/files/manifest.json <<EOF
 {
   "version": "$version",
-  "file": "Kobo.tgz",
-  "size": $size,
-  "sha256": "$sum",
-  "tested_firmware": $tested,
-  "released": "$(date -u +%Y-%m-%d)"
+  "released": "$(date -u +%Y-%m-%d)",
+  "packages": [
+    {
+      "software": 6,
+      "file": "Kobo.tgz",
+      "size": $(size Kobo.tgz),
+      "sha256": "$(sum Kobo.tgz)",
+      "tested_firmware": [$TESTED_6]
+    },
+    {
+      "software": 4,
+      "file": "KoboRoot.tgz",
+      "size": $(size KoboRoot.tgz),
+      "sha256": "$(sum KoboRoot.tgz)",
+      "tested_firmware": [$TESTED_4],
+      "emulator_only": true
+    }
+  ]
 }
 EOF
 python3 release-widgets.py "$SITE_DIR"
-echo "$SITE_DIR/files: NickelGrid $version, $size bytes, sha256 $sum"
+echo "$SITE_DIR/files: NickelGrid $version"
+(cd "$SITE_DIR/files" && sha256sum Kobo.tgz KoboRoot.tgz)
