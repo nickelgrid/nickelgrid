@@ -10,6 +10,7 @@ public:
 protected:
     void setGroup(int g) {
         group = g;
+        page = 0;
         items.clear();
         NHUIData data;
         NHUIGrid *grid = ed->home->grid();
@@ -47,6 +48,11 @@ protected:
             hit(chip, 1000 + g);
             x += w + 8 * s();
         }
+        if (items.size() > PerPage) {
+            const QRectF more(r.right() - 44 * s(), r.top() + 5 * s(), 44 * s(), 34 * s());
+            nhui_button(p, more, QStringLiteral("%1/%2").arg(page + 1).arg(pages()), false, s() * 13 / 14.0);
+            hit(more, 2000);
+        }
     }
 
     void paintBody(QPainter &p, const QRectF &body) override {
@@ -58,8 +64,9 @@ protected:
                        QStringLiteral("All of Nickel's tiles are on Home"));
             return;
         }
-        for (int i = 0; i < items.size(); i++) {
-            const QRectF cell(body.left() + (i % 3) * (cw + gap), body.top() + (i / 3) * (ch + label + gap), cw, ch);
+        for (int i = page * PerPage; i < items.size() && i < (page + 1) * PerPage; i++) {
+            const int at = i - page * PerPage;
+            const QRectF cell(body.left() + (at % 3) * (cw + gap), body.top() + (at / 3) * (ch + label + gap), cw, ch);
             nhui_backdrop(p, cell, 10 * s());
             nhui_draw_fit(p, cell.adjusted(8 * s(), 8 * s(), -8 * s(), -8 * s()), items[i].pm);
             p.setPen(QPen(Qt::black, 1.5 * s()));
@@ -73,6 +80,7 @@ protected:
     }
 
     void tapped(int id) override {
+        if (id == 2000) { page = (page + 1) % pages(); update(); return; }
         if (id >= 1000) { setGroup(id - 1000); return; }
         if (id < 0 || id >= items.size()) return;
         const QString type = items[id].type;
@@ -85,7 +93,9 @@ protected:
 private:
     struct Item { QString type, label; QPixmap pm; };
     QList<Item> items;
-    int group = NHUI_READING;
+    enum { PerPage = 9 }; // three rows of three
+    int pages() const { return int(items.size() + PerPage - 1) / PerPage; }
+    int group = NHUI_READING, page = 0;
     QPoint hint;
 };
 
