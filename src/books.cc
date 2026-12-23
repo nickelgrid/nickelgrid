@@ -7,14 +7,14 @@
 // the whole sequence (download checks, OverDrive and subscription books, then
 // AbstractReadingViewMixin::showReader).
 //
-// The mod has to allocate ReadBookActionProxy itself, so it must know the
-// object's size, listed below for each firmware checked: 112 bytes on 6.1 and 5.18 (its
-// deleting destructor frees 0x70), 52 on 4.46 (what Nickel allocates). On any other firmware opening stays off, so a
-// layout change there can never write past the object.
+// The mod has to allocate ReadBookActionProxy and the book menu itself. Their
+// sizes change between Kobo versions (52 and 284 bytes on 4.46, 112 and 376 on
+// 5.18 and 6.1), so each gets far more than it needs. Where their base classes
+// are is read from Nickel's own type information. If a function or a base is
+// missing, the feature is off.
 
 #include "books.h"
 
-#include <QFile>
 #include <QObject>
 #include <QCoreApplication>
 #include <QPointer>
@@ -23,7 +23,9 @@
 #include <QString>
 
 #include <cstring>
+#include <cxxabi.h>
 #include <new>
+#include <typeinfo>
 
 #include <NickelHook.h>
 
@@ -35,54 +37,58 @@ void           (*NHUI_Volume_dtor)(void *volume);
 void           (*NHUI_ReadBookActionProxy_ctor)(void *self, QObject *parent, const void *volume);
 void           (*NHUI_ReadBookActionProxy_onSelected)(void *self);
 void           (*NHUI_ThisBookMenu_ctor)(void *self, QWidget *parent, const void *volume, const void *tab, bool flag);
+void           (*NHUI_ThisBookMenu_ctor3)(void *self, QWidget *parent, const void *volume, const void *tab); // before 5
+void           (*NHUI_ThisBookMenu_show)(void *self);
+const void    *NHUI_ReadBookActionProxy_vtable;
+const void    *NHUI_ThisBookMenu_vtable;
 void           (*NHUI_Tab_ctor)(void *self);
 void           (*NHUI_AbstractController_forceCleanup)(void *self);
 
-// Firmware versions whose ReadBookActionProxy size has been checked.
-// proxySize: ReadBookActionProxy; menuSize: ThisBookMenuController (what
-// SingleBookHomeWidget::longPress allocates); menuShow: the vtable slot it
-// calls to show the menu; menuBase: where its AbstractController is, which it
-// closes an earlier menu through.
-static const struct { const char *version; unsigned proxySize, menuSize, menuShow, menuBase; } nhui_known_firmware[] = {
-#ifdef NHUI_QT5
-    { "4.46.23852", 52, 284, 13, 12 },
-#else
-    { "6.1.286258", 112, 376, 13, 8 },
-    { "5.18.270971", 112, 376, 13, 8 },
-    { "5.18.264769", 112, 376, 13, 8 }, // Tolino
-#endif
-};
-static unsigned nhui_menu_size = 0, nhui_menu_show = 0, nhui_menu_base = 0;
+// Room for an object of Nickel's, many times the largest size seen.
+static const unsigned NHUI_OBJECT_BUFFER = 4096;
 
-// Volume is 12 bytes on 6.1 and 8 on 4.46 (vtable, shared data pointer, flags); the buffer
-// leaves plenty of room should a firmware grow it.
+// Volume is 12 bytes on 6.1 and 8 on 4.46 (vtable, shared data pointer, flags).
 static const unsigned NHUI_VOLUME_BUFFER = 256;
 
-static unsigned nhui_proxy_size() {
-    static int size = -1;
-    if (size >= 0)
-        return (unsigned)size;
-    size = 0;
+static void *nhui_object_buffer() {
+    void *mem = ::operator new(NHUI_OBJECT_BUFFER);
+    memset(mem, 0, NHUI_OBJECT_BUFFER);
+    return mem;
+}
 
-    // .kobo/version: serial,kernel,firmware,...
-    QFile f(QStringLiteral("/mnt/onboard/.kobo/version"));
-    QString fw;
-    if (f.open(QIODevice::ReadOnly))
-        fw = QString::fromLatin1(f.readLine()).trimmed().section(QLatin1Char(','), 2, 2);
-    for (const auto &k : nhui_known_firmware)
-        if (fw == QLatin1String(k.version))
-            size = (int)k.proxySize, nhui_menu_size = k.menuSize, nhui_menu_show = k.menuShow,
-            nhui_menu_base = k.menuBase;
-    if (!size)
-        nh_log("books: firmware '%s' has not been checked, opening books from custom tiles is off", qPrintable(fw));
-    return (unsigned)size;
+// Where a class has the base with that mangled name, or -1 without one.
+static long nhui_base_offset(const std::type_info *t, const char *base) {
+    if (!t)
+        return -1;
+    if (!strcmp(t->name(), base))
+        return 0;
+    if (auto si = dynamic_cast<const abi::__si_class_type_info*>(t))
+        return nhui_base_offset(si->__base_type, base);
+    if (auto vmi = dynamic_cast<const abi::__vmi_class_type_info*>(t)) {
+        for (unsigned i = 0; i < vmi->__base_count; i++) {
+            const abi::__base_class_type_info &b = vmi->__base_info[i];
+            if (b.__is_virtual_p())
+                continue;
+            const long in = nhui_base_offset(b.__base_type, base);
+            if (in >= 0)
+                return in + (long)b.__offset();
+        }
+    }
+    return -1;
+}
+
+// The same from a class's vtable symbol: its second word is the type information.
+static long nhui_vtable_base(const void *vtable, const char *base) {
+    return vtable ? nhui_base_offset(static_cast<const std::type_info *const *>(vtable)[1], base) : -1;
 }
 
 bool nhui_can_open_books() {
+    // It is handed to Qt as a QObject, so that has to come first in it.
+    static const bool proxyOk = nhui_vtable_base(NHUI_ReadBookActionProxy_vtable, "7QObject") == 0;
     return NHUI_Device_getCurrentDevice && NHUI_Device_getDbName && NHUI_VolumeManager_getById
         && NHUI_Volume_isValid && NHUI_Volume_dtor
         && NHUI_ReadBookActionProxy_ctor && NHUI_ReadBookActionProxy_onSelected
-        && nhui_proxy_size();
+        && proxyOk;
 }
 
 bool nhui_open_book(const QString &contentId, QObject *owner) {
@@ -106,12 +112,9 @@ bool nhui_open_book(const QString &contentId, QObject *owner) {
         if (last)
             last->deleteLater();
 
-        // BookActionProxyBase, a QObject, is the primary base at offset 0, so
-        // the object is a QObject owned by owner. Its deleting destructor
-        // frees it with operator delete, matching operator new here.
-        const unsigned size = nhui_proxy_size();
-        void *mem = ::operator new(size);
-        memset(mem, 0, size);
+        // A QObject owned by owner. Its deleting destructor frees it with
+        // operator delete, matching operator new here.
+        void *mem = nhui_object_buffer();
         NHUI_ReadBookActionProxy_ctor(mem, owner, volume);
         last = static_cast<QObject*>(mem);
         nh_log("books: opening %s", qPrintable(contentId));
@@ -123,9 +126,20 @@ bool nhui_open_book(const QString &contentId, QObject *owner) {
     return valid;
 }
 
+// Where the menu's AbstractController is, which closes an earlier menu.
+static long nhui_menu_controller() {
+    static const long at = nhui_vtable_base(NHUI_ThisBookMenu_vtable, "7QObject") == 0
+                         ? nhui_vtable_base(NHUI_ThisBookMenu_vtable, "18AbstractController") : -1;
+    static bool said = false;
+    if (!said)
+        nh_log("books: the menu's controller is at %ld", at);
+    said = true;
+    return at;
+}
+
 bool nhui_can_book_menu() {
-    return nhui_can_open_books() && NHUI_ThisBookMenu_ctor && NHUI_Tab_ctor
-        && NHUI_AbstractController_forceCleanup && nhui_menu_size && nhui_menu_show;
+    return nhui_can_open_books() && (NHUI_ThisBookMenu_ctor || NHUI_ThisBookMenu_ctor3) && NHUI_ThisBookMenu_show
+        && NHUI_Tab_ctor && NHUI_AbstractController_forceCleanup && nhui_menu_controller() >= 0;
 }
 
 bool nhui_book_menu(const QString &contentId, QWidget *widget, const QRect &anchor) {
@@ -152,7 +166,7 @@ bool nhui_book_menu(const QString &contentId, QWidget *widget, const QRect &anch
     // Like Nickel, close a menu that is still up first.
     static QPointer<QObject> last;
     if (last)
-        NHUI_AbstractController_forceCleanup(reinterpret_cast<char*>(last.data()) + nhui_menu_base);
+        NHUI_AbstractController_forceCleanup(reinterpret_cast<char*>(last.data()) + nhui_menu_controller());
 
     // Nickel's default Tab, made once and kept, as Nickel does.
     static void *tab = nullptr;
@@ -169,9 +183,11 @@ bool nhui_book_menu(const QString &contentId, QWidget *widget, const QRect &anch
     pin->setGeometry(anchor.isValid() ? anchor : widget->rect());
     pin->show();
 
-    void *mem = ::operator new(nhui_menu_size + 64);
-    memset(mem, 0, nhui_menu_size + 64);
-    NHUI_ThisBookMenu_ctor(mem, pin, volume, tab, false);
+    void *mem = nhui_object_buffer();
+    if (NHUI_ThisBookMenu_ctor)
+        NHUI_ThisBookMenu_ctor(mem, pin, volume, tab, false);
+    else
+        NHUI_ThisBookMenu_ctor3(mem, pin, volume, tab);
     QObject *menu = static_cast<QObject*>(mem);
     last = menu;
     QPointer<QWidget> pinp(pin);
@@ -182,7 +198,6 @@ bool nhui_book_menu(const QString &contentId, QWidget *widget, const QRect &anch
             pinp->deleteLater();
     });
     nh_log("books: menu for %s", qPrintable(contentId));
-    void **vtable = *static_cast<void***>(mem);
-    reinterpret_cast<void (*)(void*)>(vtable[nhui_menu_show])(mem);
+    NHUI_ThisBookMenu_show(mem);
     return true;
 }

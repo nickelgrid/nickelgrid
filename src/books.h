@@ -19,11 +19,15 @@ extern void           (*NHUI_ReadBookActionProxy_ctor)(void *self, QObject *pare
 extern void           (*NHUI_ReadBookActionProxy_onSelected)(void *self);
 // Nickel's book long-press menu (Read now, View details, Add to collection...).
 extern void           (*NHUI_ThisBookMenu_ctor)(void *self, QWidget *parent, const void *volume, const void *tab, bool flag);
+extern void           (*NHUI_ThisBookMenu_ctor3)(void *self, QWidget *parent, const void *volume, const void *tab);
+extern void           (*NHUI_ThisBookMenu_show)(void *self);
+extern const void     *NHUI_ReadBookActionProxy_vtable;
+extern const void     *NHUI_ThisBookMenu_vtable;
 extern void           (*NHUI_Tab_ctor)(void *self);
 extern void           (*NHUI_AbstractController_forceCleanup)(void *self);
 
-// True when this firmware has every entry point and is one whose object
-// layout has been checked (see books.cc).
+// True when this firmware has every entry point and its helper object is laid
+// out as expected (see books.cc).
 bool nhui_can_open_books();
 
 // Opens a book the way Nickel's own "Read" action does. owner parents the

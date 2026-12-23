@@ -199,11 +199,11 @@ static struct nh_dlsym NickelGridDlsym[] = {
     NHUI_BOOK_SYM("_ZN6VolumeD1Ev", NHUI_Volume_dtor),                                              // libnickel 6.1.286258
     NHUI_BOOK_SYM("_ZN19ReadBookActionProxyC1EP7QObjectRK6Volume", NHUI_ReadBookActionProxy_ctor),  // libnickel 6.1.286258
     NHUI_BOOK_SYM("_ZN19ReadBookActionProxy10onSelectedEv", NHUI_ReadBookActionProxy_onSelected),   // libnickel 6.1.286258
-#ifdef NHUI_QT5
-    NHUI_BOOK_SYM("_ZN22ThisBookMenuControllerC1EP7QWidgetRK6VolumeRK3Tab", NHUI_ThisBookMenu_ctor),  // libnickel 4.46.23852; ignores the last argument
-#else
+    NHUI_BOOK_SYM("_ZTV19ReadBookActionProxy", NHUI_ReadBookActionProxy_vtable),                    // libnickel 6.1.286258
+    NHUI_BOOK_SYM("_ZN22ThisBookMenuControllerC1EP7QWidgetRK6VolumeRK3Tab", NHUI_ThisBookMenu_ctor3), // libnickel 4.46.23852
     NHUI_BOOK_SYM("_ZN22ThisBookMenuControllerC1EP7QWidgetRK6VolumeRK3Tabb", NHUI_ThisBookMenu_ctor), // libnickel 6.1.286258
-#endif
+    NHUI_BOOK_SYM("_ZN22ThisBookMenuController4showEv", NHUI_ThisBookMenu_show),                    // libnickel 6.1.286258
+    NHUI_BOOK_SYM("_ZTV22ThisBookMenuController", NHUI_ThisBookMenu_vtable),                        // libnickel 6.1.286258
     NHUI_BOOK_SYM("_ZN3TabC1Ev", NHUI_Tab_ctor),                                                    // libnickel 6.1.286258
     NHUI_BOOK_SYM("_ZN18AbstractController12forceCleanupEv", NHUI_AbstractController_forceCleanup),  // libnickel 6.1.286258
 #undef NHUI_BOOK_SYM
