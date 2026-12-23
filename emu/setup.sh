@@ -1,11 +1,11 @@
 #!/bin/bash
-# Build a writable Kobo rootfs under /opt/kobo from the firmware zip in the project folder.
+# Build a writable Kobo rootfs under /opt/kobo (or $KOBO) from the firmware zip in the project folder.
 # Run inside WSL as root:  wsl -d Ubuntu-24.04 -u root -- bash emu/setup.sh
 set -euo pipefail
 
 PROJECT="$(cd "$(dirname "$0")/.." && pwd)"
 ZIP="${1:-$(ls "$PROJECT"/*update*.zip | head -1)}"
-KOBO=/opt/kobo
+KOBO=${KOBO:-/opt/kobo}
 FW=$KOBO/fw
 ROOT=$KOBO/root
 ONBOARD=$KOBO/onboard

@@ -7,10 +7,15 @@
 # watchdog and e-ink device files, and passing the host's through crashes WSL.
 set -uo pipefail
 
-KOBO=/opt/kobo
+KOBO=${KOBO:-/opt/kobo}
 ROOT=$KOBO/root
 ONBOARD=$KOBO/onboard
-SIZE="${KOBO_SIZE:-1072x1448}"   # Clara Colour panel, portrait
+# KOBO_MODEL as in make-hwcfg.sh. The panel's size is in portrait.
+ROTATE=
+case "${KOBO_MODEL:-clara}" in
+  vision) SIZE=1264x1680 PRODUCT=monzaTolino ROTATE=:rotate=90 KOBO_SERIAL="${KOBO_SERIAL:-T428B0EMU000001}" ;;
+  *)      SIZE=1072x1448 PRODUCT=spaKoboColour ;;
+esac
 PORT="${KOBO_VNC_PORT:-5900}"
 LOG="${KOBO_LOG:-$(cd "$(dirname "$0")" && pwd)/logs/nickel.log}"
 mkdir -p "$(dirname "$LOG")"
@@ -21,7 +26,7 @@ cleanup() {
   pkill -f 'touch/touch-bridge.py' 2>/dev/null
   pkill -9 -f 'vncviewer .*localhost::' 2>/dev/null
   sleep 1
-  for m in mnt/onboard run tmp dev/shm dev/pts dev sys proc; do
+  for m in mnt/onboard mnt run tmp dev/shm dev/pts dev sys proc; do
     mountpoint -q "$ROOT/$m" && umount -l "$ROOT/$m"
   done
 }
@@ -31,7 +36,9 @@ cleanup 2>/dev/null
 mount -t tmpfs -o size=1m tmpfs "$ROOT/sys"          # fake, not the host's
 # Fake hardware nodes Nickel polls. KOBO_BATTERY sets the charge (0-100).
 fake() { mkdir -p "$(dirname "$ROOT/sys/$1")"; printf '%s\n' "$2" > "$ROOT/sys/$1"; }
-for B in class/power_supply/battery devices/platform/pmic_battery.1/power_supply/battery; do
+# Software 5 looks in other places than 6.
+P=devices/platform/pmic_battery.1/power_supply
+for B in class/power_supply/{battery,bd71827_bat,mc13892_bat} $P/battery $P/mc13892_bat; do
   fake $B/status Discharging
   fake $B/capacity "${KOBO_BATTERY:-87}"
   fake $B/time_to_full_now 0
@@ -69,7 +76,11 @@ ln -sf pts/ptmx "$ROOT/dev/ptmx"
 mount -t tmpfs tmpfs "$ROOT/dev/shm"
 mount -t tmpfs tmpfs "$ROOT/tmp"
 mount -t tmpfs tmpfs "$ROOT/run"
-mkdir -p "$ROOT/run/user/0" "$ROOT/mnt/onboard"
+# Nickel only saves covers when /mnt/onboard is on another disk than /mnt's parent.
+DIRS=$(cd "$ROOT/mnt" && ls)
+mount -t tmpfs -o size=1m tmpfs "$ROOT/mnt"
+(cd "$ROOT/mnt" && mkdir -p onboard $DIRS)
+mkdir -p "$ROOT/run/user/0"
 mount --bind "$ONBOARD" "$ROOT/mnt/onboard"
 cp /etc/resolv.conf "$ROOT/etc/resolv.conf" 2>/dev/null || true
 
@@ -128,6 +139,9 @@ echo "Nickel starting; VNC on localhost:$PORT ($SIZE). Log: $LOG"
 # It also needs its own /proc there, or qemu can't fake /proc/self/auxv and
 # OpenCV aborts thinking the CPU lacks NEON.
 ulimit -c 0
+# Plain debug messages are off because Nickel can hang on them: it forks to run a
+# program, the copy logs a line first, and if another thread was logging at that
+# moment the copy waits forever, and Nickel for it. Rare on a Kobo, common here.
 unshare --pid --fork --kill-child --mount --mount-proc="$ROOT/proc" \
 setpriv --bounding-set -sys_boot,-sys_module,-sys_time,-sys_rawio,-sys_admin \
 chroot "$ROOT" /usr/bin/env -i \
@@ -135,15 +149,15 @@ chroot "$ROOT" /usr/bin/env -i \
   LANG=en_US.UTF-8 XDG_RUNTIME_DIR=/run/user/0 \
   LD_LIBRARY_PATH=/usr/local/Kobo \
   NICKEL_HOME=/mnt/onboard/.kobo \
-  PRODUCT=spaKoboColour PLATFORM=mt8113t-ntx CPU_CORES=4 \
+  PRODUCT=$PRODUCT PLATFORM=mt8113t-ntx CPU_CORES=4 \
   INTERFACE=wlan0 WIFI_MODULE=wlan_drv_gen4m WIFI=MT8113T \
-  QT_QPA_PLATFORM="$QPA" ${PRELOAD:+LD_PRELOAD=$PRELOAD} \
-  ${TOUCH:+QT_QPA_GENERIC_PLUGINS=evdevtouch:$TOUCH QT_QPA_EVDEV_TOUCHSCREEN_PARAMETERS=$TOUCH} \
+  FAKEFB_SIZE=$SIZE QT_QPA_PLATFORM="$QPA" ${PRELOAD:+LD_PRELOAD=$PRELOAD} \
+  ${TOUCH:+QT_QPA_GENERIC_PLUGINS=evdevtouch:$TOUCH QT_QPA_EVDEV_TOUCHSCREEN_PARAMETERS=$TOUCH$ROTATE} \
   QT_IM_MODULE=qtvirtualkeyboard \
   QT_QUICK_BACKEND=software QSG_RENDER_LOOP=basic \
   QT_USE_SYSTEM_LINE_METRICS=1 QT_DISABLE_TAB_CONTROL=1 \
-  QTWEBENGINE_CHROMIUM_FLAGS="--no-sandbox --single-process --disable-gpu" \
-  QT_LOGGING_RULES="${QT_LOGGING_RULES:-}" \
+  QTWEBENGINE_CHROMIUM_FLAGS="${KOBO_CHROMIUM:---no-sandbox --single-process --disable-gpu}" \
+  QT_LOGGING_RULES="${QT_LOGGING_RULES:-default.debug=false}" \
   ${KOBO_STRACE:+QEMU_STRACE=1} \
   /bin/sh -c 'export DBUS_SESSION_BUS_ADDRESS=$(dbus-daemon --session --print-address --fork); exec /usr/local/Kobo/nickel "$@"' nickel "$@" \
   2>&1 | tee "$LOG"

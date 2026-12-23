@@ -21,8 +21,22 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define XRES 1072
-#define YRES 1448
+// The screen, from FAKEFB_SIZE (1072x1448 unless set).
+static int side(int which) {
+    static int d[2];
+    if (!d[0]) {
+        // By hand: sscanf would need a newer glibc than the Kobo's.
+        const char *s = getenv("FAKEFB_SIZE");
+        int w = 0, h = 0;
+        for (; s && *s >= '0' && *s <= '9'; s++) w = w * 10 + *s - '0';
+        if (s && *s == 'x') for (s++; *s >= '0' && *s <= '9'; s++) h = h * 10 + *s - '0';
+        if (!w || !h) { w = 1072; h = 1448; }
+        d[1] = h; d[0] = w;
+    }
+    return d[which];
+}
+#define XRES side(0)
+#define YRES side(1)
 #define BPP 32
 
 // Every fd that refers to the fake fb0 (the plugin and Nickel each open it).

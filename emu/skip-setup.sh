@@ -49,3 +49,5 @@ if not done:
 open(path, "w", encoding="utf-8").write("\n".join(out) + "\n")
 PY
 echo "sideloaded mode: $mode"
+# Without a language, software 5 stops at its list of languages.
+grep -q '^CurrentLocale=' "$CONF" || sed -i 's/^\[ApplicationPreferences\]$/&\nCurrentLocale=en/' "$CONF"

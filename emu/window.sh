@@ -3,7 +3,7 @@
 # through WSLg). Usage: emu/window.sh [scale], e.g. 1/2 or 0.6 (default 2/3).
 # A second x11vnc serves the scaled view on port 5901 and maps clicks back to
 # full-size coordinates; port 5900 stays full size for the test scripts.
-KOBO=/opt/kobo; ROOT=$KOBO/root; SIZE=1072x1448; VPORT=5901
+KOBO=${KOBO:-/opt/kobo}; ROOT=$KOBO/root; SIZE=1072x1448; VPORT=5901
 LOGS="$(cd "$(dirname "$0")" && pwd)/logs"
 SCALE="${1:-2/3}"
 pkill -f "x11vnc .*-rfbport $VPORT" 2>/dev/null; pkill -9 -f 'vncviewer .*localhost::' 2>/dev/null; sleep 1

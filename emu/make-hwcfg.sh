@@ -1,10 +1,18 @@
 #!/bin/bash
 # Build a fake Netronix "HW CONFIG" block describing a Clara Colour (spa, CFA).
 # Values are educated guesses: hwdetect maps PCB E60T00 + mt8113t to "spa".
-# Output: /opt/kobo/hwcfg.img (served to the chroot as /dev/disk/by-partlabel/hwcfg)
+# Output: $KOBO/hwcfg.img (served to the chroot as /dev/disk/by-partlabel/hwcfg)
 set -e
-R=/opt/kobo/root
-OUT=${1:-/opt/kobo/hwcfg.img}
+KOBO=${KOBO:-/opt/kobo}
+# KOBO_MODEL: clara (Clara Colour), or vision (Tolino Vision Color: PCB E70T00
+# is "monza", and Customer 0x21 is what makes it a Tolino).
+case "${KOBO_MODEL:-clara}" in
+  clara)  PCB=E60T00 PANEL='6" Bottom EPD' RES=1448x1072 CUSTOMER= ;;
+  vision) PCB=E70T00 PANEL='7" Bottom EPD' RES=1680x1264 CUSTOMER=0x21 ;;
+  *) echo "unknown KOBO_MODEL $KOBO_MODEL"; exit 1 ;;
+esac
+R=$KOBO/root
+OUT=${1:-$KOBO/hwcfg.img}
 mkdir -p "$R/var/hwprobe"
 mountpoint -q "$R/proc" || { mount -t proc proc "$R/proc"; UMP=1; }
 f=$R/var/hwprobe/cfg.bin
@@ -13,7 +21,7 @@ truncate -s 512 "$f"
 
 set_s() { chroot "$R" /usr/bin/ntx_hwconfig -f /var/hwprobe/cfg.bin "$1" "$2" >/dev/null || echo "WARN: $1=$2 rejected"; }
 
-set_s PCB E60T00
+set_s PCB $PCB
 set_s CPU mt8113t
 set_s KeyPad NO_Key
 set_s Wifi MT8113T
@@ -21,8 +29,8 @@ set_s BT MT8113T
 set_s TouchCtrl GTXX_NO_PEN
 set_s TouchType C-Type
 set_s DisplayCtrl "MT8113T+JD9930"
-set_s DisplayPanel '6" Bottom EPD'
-set_s DisplayResolution 1448x1072
+set_s DisplayPanel "$PANEL"
+set_s DisplayResolution $RES
 set_s RamSize 512MB
 set_s IFlash eMMC
 set_s ExternalMem No
@@ -31,6 +39,7 @@ set_s Battery 1500mA
 set_s MicroP No
 set_s UIStyle "Customer UI"
 set_s EPD_CFA_REV Gen4
+[ -z "$CUSTOMER" ] || chroot "$R" /usr/bin/ntx_hwconfig -f /var/hwprobe/cfg.bin Customer -d $CUSTOMER >/dev/null
 # EPD_Flags is a bitfield ntx_hwconfig won't set from the CLI: write it raw.
 # Field N lives at byte 16+N; bit 3 = CFA (colour filter, i.e. Kaleido).
 printf '\x08' | dd of="$f" bs=1 seek=$((16+64)) conv=notrunc status=none

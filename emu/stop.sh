@@ -8,7 +8,7 @@ pkill -f 'vncviewer .*localhost::' 2>/dev/null; sleep 1; pkill -9 -f 'vncviewer 
 pkill -f '^/usr/libexec/qemu-binfmt/arm-binfmt-P ' 2>/dev/null
 sleep 2
 pkill -9 -f '^/usr/libexec/qemu-binfmt/arm-binfmt-P ' 2>/dev/null
-for m in mnt/onboard run tmp dev/shm dev/pts dev sys proc; do
+for m in mnt/onboard mnt run tmp dev/shm dev/pts dev sys proc; do
   mountpoint -q "$ROOT/$m" && umount -l "$ROOT/$m"
 done
 echo "stopped; emulated processes left: $(pgrep -fc '^/usr/libexec/qemu-binfmt/arm-binfmt-P ')"

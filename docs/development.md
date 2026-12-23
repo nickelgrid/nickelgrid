@@ -2,8 +2,9 @@
 
 How the mod is put together, how to build it, and how to test it in the
 emulator. Kobo software 6 (6.1.286258) is tested on a real Kobo and in the QEMU
-emulator (`emu/`). Kobo software 4 (4.46.23852) builds from the same source and
-is tested in the emulator only.
+emulator (`emu/`). Software 5.18 on Kobo (5.18.270971) and Tolino (5.18.264769)
+uses the same package, and Kobo software 4 (4.46.23852) builds from the same
+source. Those are tested in the emulator only.
 
 ## Layout
 | Path | What |
@@ -75,6 +76,24 @@ wsl -d Ubuntu-24.04 -u root --cd . -- bash emu/run-nickel.sh
 wsl -d Ubuntu-24.04 -u root --cd . -- bash emu/modlog.sh --wait 120
 ```
 Don't boot with `KOBO_SIDELOADED=1`: sideloaded mode has no Home tab.
+
+## Software 5.18 and Tolinos
+5.18 runs the version 6 package. Give it its own folder with `KOBO`, and pass
+its firmware zip to `emu/setup.sh`. `skip-setup.sh` needs one start first, which
+makes the database. `KOBO_MODEL=vision` makes the emulator a
+Tolino Vision Color; leave it out for a Clara Colour. Its reader needs other
+Chromium flags than version 6.
+```powershell
+wsl -d Ubuntu-24.04 -u root --cd . -- env KOBO=/opt/tolino518 bash emu/setup.sh /path/to/kobo-update-5.18.264769.zip
+wsl -d Ubuntu-24.04 -u root --cd . -- env KOBO=/opt/tolino518 bash emu/skip-setup.sh
+wsl -d Ubuntu-24.04 -u root --cd . -- env KOBO=/opt/tolino518 bash emu/install-mod.sh
+wsl -d Ubuntu-24.04 -u root --cd . -- env KOBO=/opt/tolino518 KOBO_MODEL=vision "KOBO_CHROMIUM=--no-sandbox --no-zygote --disable-gpu" bash emu/run-nickel.sh
+```
+What differs on a Tolino:
+- One font for everything (Bariol), and a blue accent (`#007dcb`).
+- Covers are one full-size JPEG per book, `.kobo-images/<ImageId>`.
+- In the emulator, taps are upside down once a book has been opened: Nickel
+  turns the screen for reading and the emulated one doesn't follow.
 
 ## Kobo software 4
 Version 4 has Qt 5.2 and an older compiler, so it gets its own build and its
