@@ -18,8 +18,10 @@ SITE_DIR="${SITE_DIR:-../nickelgrid.github.io}"
 [ -d "$SITE_DIR" ] || { echo "no website checkout at $SITE_DIR (set SITE_DIR)"; exit 1; }
 
 # Kobo software versions this release was checked on (every feature on).
-TESTED_6='"6.1.286258"'
-TESTED_4='"4.46.23852"' # in the emulator only: see "emulator_only" below
+TESTED='"6.1.286258"'
+# In the emulator only: Kobo and Tolino 5.18, and 4.46.
+EMULATOR_56='"5.18.270971", "5.18.264769"'
+EMULATOR_4='"4.46.23852"'
 
 build=1
 version=""
@@ -63,7 +65,8 @@ cat > "$SITE_DIR"/files/manifest.json <<EOF
       "file": "Kobo.tgz",
       "size": $(size Kobo.tgz),
       "sha256": "$(sum Kobo.tgz)",
-      "tested_firmware": [$TESTED_6]
+      "tested_firmware": [$TESTED],
+      "emulator_firmware": [$EMULATOR_56]
     },
     {
       "from": "4.23.0",
@@ -71,8 +74,8 @@ cat > "$SITE_DIR"/files/manifest.json <<EOF
       "file": "KoboRoot.tgz",
       "size": $(size KoboRoot.tgz),
       "sha256": "$(sum KoboRoot.tgz)",
-      "tested_firmware": [$TESTED_4],
-      "emulator_only": true
+      "tested_firmware": [],
+      "emulator_firmware": [$EMULATOR_4]
     }
   ]
 }
