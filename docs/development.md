@@ -3,7 +3,7 @@
 How the mod is put together, how to build it, and how to test it in the
 emulator. Kobo software 6 (6.1.286258) is tested on a real Kobo and in the QEMU
 emulator (`emu/`). Software 5.18 on Kobo (5.18.270971) and Tolino (5.18.264769)
-uses the same package, and Kobo software 4 (4.46.23852) builds from the same
+uses the same package, and Kobo software 4 (4.40.23081 and 4.46.23852) builds from the same
 source. Those are tested in the emulator only.
 
 ## Layout
@@ -23,7 +23,7 @@ source. Those are tested in the emulator only.
 | `src/widgets/buttons.cc` | the quick-action buttons |
 | `src/widgets/decor.cc` | quote, image, label |
 | `src/widgets/script.cc` | widgets people write in JavaScript: the engine, its time limit, their saved state, painting what scripts draw, and a fix for a crash in the firmware's JavaScript memory |
-| `src/books.cc` | opens a book through Nickel, with the per-firmware size table |
+| `src/books.cc` | opens a book through Nickel, and shows its book menu |
 | `src/actions.cc` | the quick actions: Nickel's tab signals, sync, Wi-Fi and sleep |
 | `src/editor/common.h` | shared by the editor: widget kinds and options, drawing helpers, the cog, the editor and the sheet base |
 | `src/editor/session.cc` | starting and finishing an edit, opening sheets, the cogs, and the debug gallery |
@@ -106,6 +106,9 @@ wsl -d Ubuntu-24.04 -u root --cd . -- env KOBO=/opt/kobo4 bash emu/stop.sh
 wsl -d Ubuntu-24.04 -u root --cd . -- env KOBO=/opt/kobo4 bash emu/install-mod.sh
 wsl -d Ubuntu-24.04 -u root --cd . -- bash emu/run-nickel4.sh
 ```
+For another 4.x version, give `emu/setup4.sh` its zip and set `KOBO` to another
+folder starting with `/opt/kobo4` in every command, such as `/opt/kobo440`.
+
 Both builds share the object files, so run one build at a time. Code that only
 version 4 needs is inside `#ifdef NHUI_QT5`. What differs there:
 - Nickel paints every widget white, so Home, the status bar and the tab bar

@@ -33,7 +33,7 @@
 
 - **Works on** the Clara Colour, Libra Colour and Clara BW.
 - **Needs** Kobo software 4.23 or later. Find yours in More, Settings, Device information.
-- **Tested on** 6.1.286258. In an emulator only: 4.46.23852, 5.18.270971 and, on a Tolino Vision Color, 5.18.264769. Other versions are untested.
+- **Tested on** 6.1.286258. In an emulator only: 4.40.23081, 4.46.23852, 5.18.270971 and, on a Tolino Vision Color, 5.18.264769. Other versions are untested.
 - **Incompatible** with other Home screen mods like NickelHome.
 
 ## Installing

@@ -7,7 +7,7 @@
 set -uo pipefail
 cd "$(dirname "$0")"
 
-export KOBO=/opt/kobo4
+export KOBO=${KOBO:-/opt/kobo4}
 ROOT=$KOBO/root
 ONBOARD=$KOBO/onboard
 SIZE=1072x1448

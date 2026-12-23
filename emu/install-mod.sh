@@ -16,7 +16,7 @@ if [ "${1:-}" = --remove ]; then
   exit 0
 fi
 case "$ROOT" in
-  */kobo4/root) tar xzf dist/KoboRoot.tgz -C "$ROOT" ;;
+  */kobo4*/root) tar xzf dist/KoboRoot.tgz -C "$ROOT" ;;
   *)            tar xzf dist/Kobo.tgz -C "$DIR" ;;
 esac
 ls -l "$DIR/imageformats/"

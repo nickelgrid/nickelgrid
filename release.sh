@@ -19,9 +19,9 @@ SITE_DIR="${SITE_DIR:-../nickelgrid.github.io}"
 
 # Kobo software versions this release was checked on (every feature on).
 TESTED='"6.1.286258"'
-# In the emulator only: Kobo and Tolino 5.18, and 4.46.
+# In the emulator only: Kobo and Tolino 5.18, and 4.40 and 4.46.
 EMULATOR_56='"5.18.270971", "5.18.264769"'
-EMULATOR_4='"4.46.23852"'
+EMULATOR_4='"4.40.23081", "4.46.23852"'
 
 build=1
 version=""

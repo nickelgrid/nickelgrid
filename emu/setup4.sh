@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 URL=https://ereaderfiles.kobo.com/firmwares/kobo12/Oct2026/kobo-update-4.46.23852.zip
-KOBO=/opt/kobo4
+KOBO=${KOBO:-/opt/kobo4}
 ROOT=$KOBO/root
 ONBOARD=$KOBO/onboard
 TC=/opt/nickeltc
@@ -48,7 +48,7 @@ for d in lib usr/lib; do
     [ -z "$so" ] || [ -e "$ROOT/$d/$so" ] || ln -sf "$(basename "$f")" "$ROOT/$d/$so"
   done
 done
-cp "$ROOT/etc/passwd_update" "$ROOT/etc/passwd"
+cp "$ROOT/etc/passwd_update" "$ROOT/etc/passwd" 2>/dev/null || touch "$ROOT/etc/passwd" # not in older ones
 grep -q '^root:' "$ROOT/etc/passwd" || echo 'root::0:0:root:/:/bin/sh' >> "$ROOT/etc/passwd"
 printf 'root:x:0:\nmessagebus:x:30:\n' > "$ROOT/etc/group"
 echo 'hosts: files dns' > "$ROOT/etc/nsswitch.conf"
