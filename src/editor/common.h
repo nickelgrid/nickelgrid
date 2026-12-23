@@ -276,14 +276,14 @@ inline QImage nhui_thumb(const QString &file, const QSize &box) {
 // units of a 536 px wide screen.
 
 inline QFont nhui_ui_font(qreal px, bool bold = false) {
-    QFont f(QStringLiteral("DefaultSansSerif"));
+    QFont f(nhui_sans_family());
     f.setPixelSize(qMax(8, qRound(px)));
     f.setBold(bold);
     return f;
 }
 
 inline QFont nhui_serif_font(qreal px, bool italic = false) {
-    QFont f(QStringLiteral("DefaultSerif"));
+    QFont f(nhui_title_family());
     f.setPixelSize(qMax(8, qRound(px)));
     f.setItalic(italic);
     return f;

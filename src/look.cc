@@ -22,7 +22,7 @@
 #include "look.h"
 #include "safety.h"
 
-const NHUIAccent nhui_accents[] = {
+NHUIAccent nhui_accents[] = {
     { "red",    "Kobo red", "#bf0000" },
     { "black",  "Black",    "#000000" },
     { "blue",   "Blue",     "#1f5fbf" },
@@ -52,7 +52,30 @@ const NHUIStatusItem nhui_status_items[] = {
 };
 const int nhui_status_item_count = int(sizeof(nhui_status_items) / sizeof(nhui_status_items[0]));
 
-static const QLatin1String NHUI_NICKEL_RED("#bf0000");
+// Nickel's own accent, as its style sheets have it.
+static QLatin1String nhui_own_hex() {
+    return QLatin1String(nhui_tolino() ? "#007dcb" : "#bf0000");
+}
+
+// Whether a style sheet has that colour. Asks for the device last: Nickel sets
+// style sheets and makes colours from very early on.
+static bool nhui_has_own(const QString &qss) {
+    return (qss.contains(QLatin1String("#bf0000"), Qt::CaseInsensitive)
+            || qss.contains(QLatin1String("#007dcb"), Qt::CaseInsensitive))
+        && qss.contains(nhui_own_hex(), Qt::CaseInsensitive);
+}
+
+// Every name works everywhere, also the ones this device's list leaves out.
+static const char *nhui_accent_hex(const QString &name) {
+    static const NHUIAccent more[] = {
+        { "red", "", "#bf0000" }, { "sky", "", "#3b8fd9" }, { "tolino", "", "#007dcb" },
+    };
+    for (int i = 0; i < nhui_accent_count; i++)
+        if (name == QLatin1String(nhui_accents[i].name)) return nhui_accents[i].hex;
+    for (const NHUIAccent &m : more)
+        if (name == QLatin1String(m.name)) return m.hex;
+    return nullptr;
+}
 
 // --- settings
 
@@ -70,27 +93,33 @@ Look &look() { static Look l; return l; }
 void load() {
     Look &l = look();
     l.loaded = true;
+    if (nhui_tolino()) {
+        // Tolino's blue first, and red in the place of the nearly equal sky.
+        nhui_accents[0] = { "tolino", "Tolino blue", "#007dcb" };
+        for (int i = 1; i < nhui_accent_count; i++)
+            if (qstrcmp(nhui_accents[i].name, "sky") == 0) nhui_accents[i] = { "red", "Red", "#bf0000" };
+    }
+    const QString own = QLatin1String(nhui_accents[0].name);
+    const QColor ownColour = QColor(QLatin1String(nhui_accents[0].hex));
 
     QString a = nhui_config_get(QStringLiteral("look"), QStringLiteral("accent")).trimmed().toLower();
-    l.accentName = QStringLiteral("red");
-    l.accent = QColor(0xbf, 0x00, 0x00);
-    for (int i = 0; i < nhui_accent_count; i++) {
-        if (a == QLatin1String(nhui_accents[i].name)) {
-            l.accentName = a;
-            l.accent = QColor(QLatin1String(nhui_accents[i].hex));
-        }
+    l.accentName = own;
+    l.accent = ownColour;
+    if (const char *hex = nhui_accent_hex(a)) {
+        l.accentName = a;
+        l.accent = QColor(QLatin1String(hex));
     }
     if (a.startsWith(QLatin1Char('#')) && QColor::isValidColorName(a)) {
         l.accentName = a;
         l.accent = QColor(a);
     } else if (!a.isEmpty() && l.accentName != a) {
-        nh_log("look: unknown accent '%s', using red", qPrintable(a));
+        nh_log("look: unknown accent '%s', using Nickel's own", qPrintable(a));
     }
 
-    if (!nhui_colour_screen() && l.accentName != QLatin1String("red")) {
+    if (!nhui_colour_screen() && l.accentName != own) {
         nh_log("look: black-and-white screen, accent '%s' left as Nickel's own", qPrintable(l.accentName));
-        l.accentName = QStringLiteral("red");
-        l.accent = QColor(0xbf, 0x00, 0x00);
+        l.accentName = own;
+        l.accent = ownColour;
     }
 
     bool ok = false;
@@ -117,12 +146,12 @@ const Look &cur() {
     return look();
 }
 
-bool isDefaultAccent() { return cur().accent == QColor(0xbf, 0x00, 0x00); }
+bool isDefaultAccent() { return cur().accent == QColor(nhui_own_hex()); }
 
 QString accented(const QString &qss) {
-    static const QRegularExpression red(QStringLiteral("#bf0000\\b"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression own(nhui_own_hex() + QStringLiteral("\\b"), QRegularExpression::CaseInsensitiveOption);
     QString out = qss;
-    out.replace(red, cur().accent.name());
+    out.replace(own, cur().accent.name());
     return out;
 }
 } // namespace
@@ -130,6 +159,19 @@ QString accented(const QString &qss) {
 QColor nhui_accent() { return cur().accent; }
 
 bool (*NHUI_Device_hasColorDisplay)(const void *) = nullptr;
+bool (*NHUI_Device_isTolino)(const void *) = nullptr;
+
+bool nhui_tolino() {
+    static int known = -1;
+    if (known < 0) {
+        if (!NHUI_Device_isTolino || !NHUI_Device_getCurrentDevice) return false;
+        const void *d = NHUI_Device_getCurrentDevice();
+        if (!d) return false; // too early to tell
+        known = NHUI_Device_isTolino(d) ? 1 : 0;
+        if (known) nh_log("look: this is a Tolino");
+    }
+    return known;
+}
 
 bool nhui_colour_screen() {
     static int known = -1;
@@ -159,9 +201,8 @@ QColor nhui_named_colour(const QString &name) {
         return QColor();
     if (n == QLatin1String("accent"))
         return cur().accent;
-    for (int i = 0; i < nhui_accent_count; i++)
-        if (n == QLatin1String(nhui_accents[i].name))
-            return QColor(QLatin1String(nhui_accents[i].hex));
+    if (const char *hex = nhui_accent_hex(n))
+        return QColor(QLatin1String(hex));
     if (n.startsWith(QLatin1Char('#')) && QColor::isValidColorName(n))
         return QColor(n);
     return QColor();
@@ -188,7 +229,7 @@ extern "C" __attribute__((visibility("default")))
 void _nhui_qwidget_setstylesheet(QWidget *w, const QString &qss) {
     if (nhui_off)
         return NHUI_QWidget_setStyleSheet(w, qss);
-    if (qss.contains(NHUI_NICKEL_RED, Qt::CaseInsensitive)) {
+    if (nhui_has_own(qss)) {
         // Keep Nickel's version, so a later accent change can start from it.
         w->setProperty(NHUI_QSS_PROP, qss);
         NHUI_QWidget_setStyleSheet(w, isDefaultAccent() ? qss : accented(qss));
@@ -204,7 +245,7 @@ void _nhui_qwidget_setstylesheet(QWidget *w, const QString &qss) {
 // so this looks at the sheet itself, before the widget shows.
 static void nhui_adopt_sheet(QWidget *w) {
     const QString qss = w->styleSheet();
-    if (qss.isEmpty() || !qss.contains(NHUI_NICKEL_RED, Qt::CaseInsensitive)) return;
+    if (qss.isEmpty() || !nhui_has_own(qss)) return;
     w->setProperty(NHUI_QSS_PROP, qss);
     if (!isDefaultAccent()) NHUI_QWidget_setStyleSheet(w, accented(qss));
 }
@@ -222,7 +263,7 @@ void _nhui_qapplication_setstylesheet(QApplication *app, const QString &qss) {
 #ifdef NHUI_QT5
 extern "C" __attribute__((visibility("default")))
 void _nhui_qcolor_setnamedcolor(QColor *c, const QString &name) {
-    if (!nhui_off && name.size() == 7 && name.compare(NHUI_NICKEL_RED, Qt::CaseInsensitive) == 0)
+    if (!nhui_off && name.size() == 7 && nhui_has_own(name))
         *c = cur().accent;
     else
         NHUI_QColor_setNamedColor(c, name);
@@ -232,14 +273,14 @@ extern "C" __attribute__((visibility("default")))
 QColor _nhui_qcolor_fromstring(QAnyStringView name) {
     if (nhui_off)
         return NHUI_QColor_fromString(name);
-    if (name.size() == 7 && QAnyStringView::compare(name, NHUI_NICKEL_RED, Qt::CaseInsensitive) == 0)
+    if (name.size() == 7 && nhui_has_own(name.toString()))
         return cur().accent;
     return NHUI_QColor_fromString(name);
 }
 #endif
 
-// Icons: Nickel's active tab icons are red pictures. Small pictures with
-// red in them get the red turned into the accent; covers and other large
+// Icons: Nickel's active tab icons are red pictures (blue on Tolinos). Small
+// pictures with that colour in them get it turned into the accent; covers and other large
 // pictures are left alone.
 void (*NHUI_QLabel_setPixmap)(QLabel *, const QPixmap &);
 static const char NHUI_PIX_PROP[] = "_nhuiPix"; // Nickel's own picture, before the accent
@@ -248,8 +289,8 @@ static bool nhui_is_icon(const QPixmap &pm) {
     return !pm.isNull() && pm.width() <= 160 && pm.height() <= 160;
 }
 
-// The picture with its red turned into the accent, or a null pixmap when it
-// has no red.
+// The picture with Nickel's own accent turned into the chosen one, or a null
+// pixmap when it has none.
 static QPixmap nhui_recolour(const QPixmap &pm) {
     static QHash<qint64, QPixmap> cache;
     static QRgb cachedFor = 0;
@@ -259,6 +300,7 @@ static QPixmap nhui_recolour(const QPixmap &pm) {
     if (it != cache.constEnd()) return *it;
 
     QImage img = pm.toImage().convertToFormat(QImage::Format_ARGB32);
+    const bool tolino = nhui_tolino();
     bool any = false;
     for (int y = 0; y < img.height(); y++) {
         QRgb *line = reinterpret_cast<QRgb*>(img.scanLine(y));
@@ -267,11 +309,13 @@ static QPixmap nhui_recolour(const QPixmap &pm) {
             const int al = qAlpha(c);
             if (al == 0) continue;
             // Un-premultiply is not needed: ARGB32 is straight alpha.
-            const int r = qRed(c), g = qGreen(c), b = qBlue(c), mx = qMax(g, b);
-            if (r - mx < 40) continue;
+            // Tolino's blue has no red in it, Kobo's red no green or blue.
+            const int r = qRed(c), g = qGreen(c), b = qBlue(c), mx = tolino ? r : qMax(g, b);
+            const int own = (tolino ? b : r) - mx;
+            if (own < 40) continue;
             any = true;
-            // How much of Nickel's red is in the pixel, over grey of mx.
-            const qreal t = qBound(0.0, (r - mx) / 191.0, 1.0);
+            // How much of Nickel's accent is in the pixel, over grey of mx.
+            const qreal t = qBound(0.0, own / (tolino ? 203.0 : 191.0), 1.0);
             const int nr = qRound(a.red() * t + mx * (1 - t));
             const int ng = qRound(a.green() * t + mx * (1 - t));
             const int nb = qRound(a.blue() * t + mx * (1 - t));

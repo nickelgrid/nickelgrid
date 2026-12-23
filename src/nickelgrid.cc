@@ -94,6 +94,7 @@ extern void       (*NHUI_Cfm_setRejectButtonText)(QDialog *self, const QString &
 extern void       (*NHUI_TextEditField_onLoadKeyboard)(void *self, int keyboardScript);
 extern void (*NHUI_QApplication_setStyleSheet)(QApplication *, const QString &);
 extern bool (*NHUI_Device_hasColorDisplay)(const void *);
+extern bool (*NHUI_Device_isTolino)(const void *);
 #ifdef NHUI_QT5
 extern void (*NHUI_QColor_setNamedColor)(QColor *, const QString &);
 #else
@@ -212,6 +213,12 @@ static struct nh_dlsym NickelGridDlsym[] = {
         .desc     = "colour screen check (else .kobo/version)",
         .optional = true,
     }, // libnickel 6.1.286258 * _ZNK6Device15hasColorDisplayEv
+    {
+        .name     = "_ZNK6Device8isTolinoEv",
+        .out      = nh_symoutptr(NHUI_Device_isTolino),
+        .desc     = "Tolino's own colour and font",
+        .optional = true,
+    }, // libnickel 6.1.286258 * _ZNK6Device8isTolinoEv
 #define NHUI_ACTION_SYM(sym, ptr) { .name = sym, .out = nh_symoutptr(ptr), .desc = "quick action buttons", .optional = true }
     NHUI_ACTION_SYM("_ZN13N3SyncManager14sharedInstanceEv", NHUI_N3SyncManager_sharedInstance),                     // libnickel 6.1.286258
     NHUI_ACTION_SYM("_ZN13N3SyncManager4syncEv", NHUI_N3SyncManager_sync),                                          // libnickel 6.1.286258

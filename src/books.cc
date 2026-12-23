@@ -8,7 +8,7 @@
 // AbstractReadingViewMixin::showReader).
 //
 // The mod has to allocate ReadBookActionProxy itself, so it must know the
-// object's size, listed below for each firmware checked: 112 bytes on 6.1 (its
+// object's size, listed below for each firmware checked: 112 bytes on 6.1 and 5.18 (its
 // deleting destructor frees 0x70), 52 on 4.46 (what Nickel allocates). On any other firmware opening stays off, so a
 // layout change there can never write past the object.
 
@@ -48,6 +48,8 @@ static const struct { const char *version; unsigned proxySize, menuSize, menuSho
     { "4.46.23852", 52, 284, 13, 12 },
 #else
     { "6.1.286258", 112, 376, 13, 8 },
+    { "5.18.270971", 112, 376, 13, 8 },
+    { "5.18.264769", 112, 376, 13, 8 }, // Tolino
 #endif
 };
 static unsigned nhui_menu_size = 0, nhui_menu_show = 0, nhui_menu_base = 0;

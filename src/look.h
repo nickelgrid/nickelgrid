@@ -13,7 +13,8 @@
 //   hide=clock,light,wifi,bluetooth,battery,sync,search   ; any of these
 //
 // The accent is applied by rewriting Nickel's red (#bf0000) in every style
-// sheet Nickel sets, and in the colours it makes from that name.
+// sheet Nickel sets, and in the colours it makes from that name. Tolinos have
+// a blue (#007dcb) in its place, which is the default there (accent=tolino).
 
 #include <QColor>
 #include <QString>
@@ -22,7 +23,7 @@
 class QWidget;
 
 struct NHUIAccent { const char *name, *label, *hex; };
-extern const NHUIAccent nhui_accents[];
+extern NHUIAccent nhui_accents[]; // the first is Nickel's own
 extern const int nhui_accent_count;
 
 struct NHUIStatusItem { const char *name, *label, *widget; };
@@ -35,7 +36,19 @@ extern const int nhui_status_item_count;
 // accent is always Nickel's own (no Accent row) and widgets have no colour.
 bool nhui_colour_screen();
 
-QColor nhui_accent();          // the accent colour (Nickel's red unless set)
+// Whether this is a Tolino: Nickel's Device::isTolino(). They have their own
+// accent colour, and one font of their own where Kobo has a sans and a serif.
+bool nhui_tolino();
+
+// Nickel's own font: for plain text, and for titles.
+inline QString nhui_sans_family() {
+    return nhui_tolino() ? QStringLiteral("Bariol") : QStringLiteral("DefaultSansSerif");
+}
+inline QString nhui_title_family() {
+    return nhui_tolino() ? QStringLiteral("Bariol") : QStringLiteral("DefaultSerif");
+}
+
+QColor nhui_accent();          // the accent colour (Nickel's own unless set)
 // A colour by name: "accent", a name from nhui_accents, or #rrggbb. Invalid
 // for anything else (and for "" or "none").
 QColor nhui_named_colour(const QString &name);

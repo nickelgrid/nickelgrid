@@ -20,7 +20,7 @@ style=classic        ; classic (Nickel's Home), clock, focus, shelf or custom
 file=home.json       ; the grid for style=custom, relative to this folder
 
 [look]
-accent=red           ; red (Nickel's own), black, blue, teal, green, purple, pink,
+accent=red           ; red (Kobo's own), tolino (Tolino's own blue), black, blue, teal, green, purple, pink,
                      ; orange, navy, sky, olive, brown, amber, wine, slate, or any
                      ; #rrggbb. Used everywhere in Nickel, not only Home
 text_size=100        ; 100, 115, 130 or 150: the size of the mod's widget text, in %
@@ -263,10 +263,10 @@ Nickel set in the window. Those are the rules any restyling has to outrank. A pa
 Nickel's text hard to read; `opacity=50`-`70` helps. Changes apply after a reboot.
 
 ## Look: accent colour, text size and status bar
-- **Accent** replaces Nickel's red everywhere: the active tab's line, label and
+- **Accent** replaces Nickel's red (blue on a Tolino) everywhere: the active tab's line, label and
   icon, buttons and highlights in Nickel's own screens, and the mod's widgets.
-  It works by swapping `#bf0000` in Nickel's style sheets and named colours,
-  and by recolouring the red in small icons (up to 160 px). Book covers and
+  It works by swapping `#bf0000` (`#007dcb` on a Tolino) in Nickel's style sheets and named colours,
+  and by recolouring small icons (up to 160 px). Book covers and
   photos are never touched. A colour Nickel worked out before the change may
   stay red until that screen is rebuilt, or after a restart.
 - **Text size** scales headings, body text and captions in the mod's widgets.

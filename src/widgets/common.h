@@ -65,7 +65,7 @@ inline NHUILook nhui_look(const QJsonObject &o, NHUILook::Kind def) {
 // --- drawing helpers
 
 inline QFont nhui_font(bool serif, int px, bool bold = false) {
-    QFont f(serif ? QStringLiteral("DefaultSerif") : QStringLiteral("DefaultSansSerif"));
+    QFont f(serif ? QStringLiteral("DefaultSerif") : nhui_sans_family());
     f.setPixelSize(qMax(8, px));
     f.setBold(bold);
     return f;
@@ -232,9 +232,15 @@ inline int nhui_streak(const QMap<QDate, int> &days) {
 
 // Nickel keeps cover thumbnails under .kobo-images/<d1>/<d2>/<ImageId> - <kind>.parsed
 // (JPEG), where d1 and d2 are the low two bytes of a PJW-style hash of the ImageId.
+// Tolinos keep one full-size JPEG per book instead, .kobo-images/<ImageId>: an
+// empty kind.
 inline QString nhui_cover_path(const NHUIBook &b, const char *kind) {
     if (b.imageId.isEmpty())
         return QString();
+    const QString root = b.id.startsWith(QLatin1String("file:///mnt/sd/"))
+                       ? QStringLiteral("/mnt/sd") : QStringLiteral("/mnt/onboard");
+    if (!*kind)
+        return QStringLiteral("%1/.kobo-images/%2").arg(root, b.imageId);
     quint32 h = 0;
     const QByteArray id = b.imageId.toUtf8();
     for (char c : id) {
@@ -242,8 +248,6 @@ inline QString nhui_cover_path(const NHUIBook &b, const char *kind) {
         h ^= (h & 0xf0000000u) >> 23;
         h &= 0x0fffffffu;
     }
-    const QString root = b.id.startsWith(QLatin1String("file:///mnt/sd/"))
-                       ? QStringLiteral("/mnt/sd") : QStringLiteral("/mnt/onboard");
     return QStringLiteral("%1/.kobo-images/%2/%3/%4 - %5.parsed")
         .arg(root).arg(h & 0xff).arg((h >> 8) & 0xff).arg(b.imageId, QLatin1String(kind));
 }
@@ -259,7 +263,7 @@ struct NHUICoverEntry { QImage image; QDateTime stamp; };
 
 inline QImage nhui_load_cover(const NHUIBook &b) {
     static QCache<QString, NHUICoverEntry> cache(NHUI_COVER_CACHE_KB);
-    for (const char *kind : { "N3_LIBRARY_FULL", "N3_LIBRARY_GRID", "N3_FULL" }) {
+    for (const char *kind : { "N3_LIBRARY_FULL", "N3_LIBRARY_GRID", "N3_FULL", "" }) {
         const QString path = nhui_cover_path(b, kind);
         const QFileInfo fi(path);
         if (path.isEmpty() || !fi.exists())
