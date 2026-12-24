@@ -6,7 +6,7 @@
 KOBO=${KOBO:-/opt/kobo}; ROOT=$KOBO/root; SIZE=1072x1448; VPORT=5901
 LOGS="$(cd "$(dirname "$0")" && pwd)/logs"
 SCALE="${1:-2/3}"
-pkill -f "x11vnc .*-rfbport $VPORT" 2>/dev/null; pkill -9 -f 'vncviewer .*localhost::' 2>/dev/null; sleep 1
+pkill -f "x11vnc .*-rfbport $VPORT" 2>/dev/null; pkill -9 -f "vncviewer .*localhost::$VPORT" 2>/dev/null; sleep 1
 x11vnc -quiet -localhost -forever -shared -nopw -rfbport "$VPORT" \
   -desktop "Kobo Clara Colour" -scale "$SCALE" \
   -rawfb "map:$ROOT/tmp/fb0.raw@${SIZE}x32:0000ff/00ff00/ff0000" -noxdamage \

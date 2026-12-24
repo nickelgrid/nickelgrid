@@ -20,16 +20,8 @@ PORT="${KOBO_VNC_PORT:-5900}"
 LOG="${KOBO_LOG:-$(cd "$(dirname "$0")" && pwd)/logs/nickel.log}"
 mkdir -p "$(dirname "$LOG")"
 
-cleanup() {
-  pkill -f '^/usr/libexec/qemu-binfmt/arm-binfmt-P ' 2>/dev/null
-  pkill -f 'x11vnc .*-rawfb' 2>/dev/null
-  pkill -f 'touch/touch-bridge.py' 2>/dev/null
-  pkill -9 -f 'vncviewer .*localhost::' 2>/dev/null
-  sleep 1
-  for m in mnt/onboard mnt run tmp dev/shm dev/pts dev sys proc; do
-    mountpoint -q "$ROOT/$m" && umount -l "$ROOT/$m"
-  done
-}
+EMU="$(cd "$(dirname "$0")" && pwd)"
+cleanup() { KOBO="${ROOT%/root}" bash "$EMU/stop.sh" >/dev/null 2>&1; }
 trap cleanup EXIT INT TERM
 cleanup 2>/dev/null
 
