@@ -188,6 +188,8 @@ styles. Leave `variant` out for the usual look.
 | | `words` | "quarter past nine" in serif |
 | | `flip` | split number cards like a flip clock |
 | `calendar` | `tearoff` | a desk-calendar page: month strip with binding rings, the date huge |
+| | `bars` | the books you read, each a bar in its cover's colour across the days you read it. Tap a bar to open the book |
+| | `covers` | the cover of the book you read most each day, with the day's reading time (`marks` false hides it) and a second book showing behind it. Tap a cover to open it |
 | `battery` | `segments` | five bars, like a signal meter |
 | `actions` | `dock` | icons only, in one row |
 | | `chips` | pill buttons with icon and name |
@@ -203,6 +205,10 @@ growth in Nickel's total to today. `week`, `calendar`, `pace`, `streak` and `tod
 it, so they start empty when the mod is installed and fill in from then on.
 Reading done while the mod isn't installed is credited to the day Home next
 appears.
+
+It also keeps each book's time per day, for the calendar's `bars` and
+`covers`. That starts with the version that added them: earlier days only have
+a total, so they get the usual mark instead of a book.
 
 **Where the actions come from.** The tab buttons emit the same signals as
 Nickel's own tab bar, so they need no private Nickel functions. `sync`, `wifi`

@@ -254,23 +254,257 @@ private:
 // --- calendar
 
 // This month, Monday first, today circled, and a mark under each day you read
-// (solid when you met goal_minutes).
+// (solid when you met goal_minutes). Two of its variants show the books you read
+// instead: bars across the days, or each day's cover.
 class NHUICalendar : public NHUIWidget {
 public:
     NHUICalendar(QWidget *parent, const QJsonObject &o) : NHUIWidget(parent) {
         goalMin = qMax(1, o.value(QStringLiteral("goal_minutes")).toInt(15));
         marks   = o.value(QStringLiteral("marks")).toBool(true);
     }
+    ~NHUICalendar() override { qDeleteAll(arts); }
 
     void refresh(NHUIData &data) override {
         days = data.history();
+        if (withBooks()) {
+            // This month, and this week where it starts in the last one.
+            const QDate today = QDate::currentDate();
+            read = data.bookHistory(qMin(QDate(today.year(), today.month(), 1), today.addDays(1 - today.dayOfWeek())));
+            QStringList ids;
+            for (const QMap<QString, int> &day : read)
+                for (auto it = day.begin(); it != day.end(); ++it)
+                    if (!ids.contains(it.key())) ids << it.key();
+            const QHash<QString, NHUIBook> found = data.booksById(ids);
+            books.clear();
+            index.clear();
+            for (const QString &id : ids) {
+                index.insert(id, books.size());
+                books << found.value(id);
+            }
+            nhui_sync_arts(arts, books);
+        }
         update();
     }
 
 protected:
+    // A tap opens the book it lands on, and holding shows its menu.
+    void mousePressEvent(QMouseEvent *ev) override {
+        if (!withBooks()) { NHUIWidget::mousePressEvent(ev); return; }
+        pressed = hits.at(ev->position().toPoint());
+        hold.press(this, pressed, hits.rectAt(ev->position().toPoint()));
+        ev->accept();
+    }
+    void mouseReleaseEvent(QMouseEvent *ev) override {
+        if (!withBooks()) { NHUIWidget::mouseReleaseEvent(ev); return; }
+        ev->accept();
+        const QString id = hits.at(ev->position().toPoint());
+        const bool held = hold.release();
+        if (!id.isEmpty() && id == pressed && !held)
+            nhui_open_book(id, this);
+        pressed.clear();
+    }
+
     void paintEvent(QPaintEvent*) override {
         if (variant == QLatin1String("tearoff")) { paintTearoff(); return; }
+        if (withBooks() && paintBooks()) return;
         paintDefault();
+    }
+
+    bool withBooks() const { return variant == QLatin1String("bars") || variant == QLatin1String("covers"); }
+
+    // The month, or this week when it is too short for it, with the books in
+    // the days. False when it is too small for either.
+    bool paintBooks() {
+        hits.clear();
+        const bool covers = variant == QLatin1String("covers");
+        const QDate today = QDate::currentDate();
+        const QDate first(today.year(), today.month(), 1);
+        const QLocale loc = QLocale::system();
+        const int kh = QFontMetrics(nhui_font(false, NHUI_HEAD)).height();
+        const int lh = QFontMetrics(nhui_font(false, NHUI_SMALL)).height() + 4;
+        const int pad = qBound(14, qMin(width(), height()) / 14, 26);
+
+        QPainter p(this);
+        const QRect in = paintFrame(p, rect(), look, pad);
+        const int cw = in.width() / 7;
+        int top = in.top() + kh + 8 + lh, space = in.bottom() - top;
+        int weeks = (first.dayOfWeek() - 1 + today.daysInMonth() + 6) / 7;
+        QDate start = first.addDays(1 - first.dayOfWeek());
+        bool month = true, heading = true;
+        if (cw < 40 || space / weeks < (covers ? 58 : 46)) {
+            month = false;
+            weeks = 1;
+            start = today.addDays(1 - today.dayOfWeek());
+            if (space < 60) { // the books matter more than the month's name
+                heading = false;
+                top -= kh + 8;
+                space += kh + 8;
+            }
+        }
+        // A week's row is no taller than its covers.
+        const int rh = month ? space / weeks : qMin(space, covers ? cw * 3 / 2 : space);
+        if (cw < 40 || rh < 46)
+            return false; // the frame is painted again, over this one
+        const int y0 = month ? top : top + (space - rh) / 2;
+
+        if (heading)
+            nhui_draw_kicker(p, in, loc.toString(today, QStringLiteral("MMMM yyyy")), look.fg());
+        paintLetters(p, in.left(), y0 - lh, cw, lh, look.fg());
+        for (int w = 0; w < weeks; w++) {
+            const QRect row(in.left(), y0 + w * rh, cw * 7, rh);
+            if (covers) paintCoverWeek(p, row, start.addDays(w * 7), month);
+            else        paintBarWeek(p, row, start.addDays(w * 7), month);
+        }
+        return true;
+    }
+
+    // A day's books, the most read first.
+    QStringList readOn(const QDate &d) const {
+        const QMap<QString, int> day = read.value(d);
+        QStringList ids = day.keys();
+        std::stable_sort(ids.begin(), ids.end(), [&day](const QString &a, const QString &b) { return day.value(a) > day.value(b); });
+        return ids;
+    }
+
+    // "40m" or "3h", short enough for a corner.
+    static QString shortTime(int secs) {
+        const int m = qMax(1, secs / 60);
+        return m < 60 ? QStringLiteral("%1m").arg(m) : QStringLiteral("%1h").arg((m + 30) / 60);
+    }
+
+    // The cover of each day's book, with a second one behind it and the time
+    // read in the corner. Days without a book show their number.
+    void paintCoverWeek(QPainter &p, const QRect &row, const QDate &monday, bool month) {
+        const QDate today = QDate::currentDate();
+        const int cw = row.width() / 7;
+        const QFont df = nhui_font(false, qMin(NHUI_BODY, qMax(14, qMin(cw, row.height()) * 4 / 10)));
+        const QRect room(0, 0, cw - 12, row.height() - 10);
+        const int peek = qMax(3, room.width() / 14);
+        const QSize size = nhui_cover_rect(room.adjusted(0, 0, -peek, -peek)).size();
+        for (int i = 0; i < 7; i++) {
+            const QDate d = monday.addDays(i);
+            if (month && d.month() != today.month()) continue;
+            const QRect cell(row.left() + i * cw, row.top(), cw, row.height());
+            const QStringList ids = readOn(d);
+            if (ids.isEmpty()) {
+                paintDay(p, cell, d, df, look.fg());
+                continue;
+            }
+            const QRect c(QPoint(cell.center().x() - size.width() / 2, cell.center().y() - size.height() / 2), size);
+            if (ids.size() > 1) {
+                const QRect back = c.translated(peek, peek);
+                arts[index.value(ids[1])]->paint(p, back);
+                hits.add(back, ids[1]);
+            }
+            arts[index.value(ids[0])]->paint(p, c);
+            hits.add(c, ids[0]);
+            p.save();
+            p.setRenderHint(QPainter::Antialiasing);
+            if (d == today) {
+                p.setPen(QPen(look.mark(), 4));
+                p.setBrush(Qt::NoBrush);
+                p.drawRect(QRectF(c).adjusted(-1, -1, 1, 1));
+            }
+            if (marks && size.width() >= 44) {
+                const QFont tf = nhui_font(false, qBound(14, size.width() / 5, NHUI_SMALL), true);
+                const QFontMetrics fm(tf);
+                const QString t = shortTime(qMax(days.value(d), read.value(d).value(ids[0])));
+                const qreal bh = fm.height() + 2, bw = qMax(bh, qreal(fm.horizontalAdvance(t)) + 12);
+                const QRectF b(qMin(c.right() + 7.0, cell.right() + 1.0) - bw, qMax(c.top() - 6.0, row.top() + 0.0), bw, bh);
+                p.setPen(QPen(Qt::black, 1.5));
+                p.setBrush(Qt::white);
+                p.drawRoundedRect(b, bh / 2, bh / 2);
+                p.setFont(tf);
+                p.drawText(b, Qt::AlignCenter, t);
+            }
+            p.restore();
+        }
+    }
+
+    // A bar for each book across the days it was read, as in KOReader. A
+    // square end means it goes on in the next or previous week.
+    void paintBarWeek(QPainter &p, const QRect &row, const QDate &monday, bool month) {
+        const QDate today = QDate::currentDate();
+        const int cw = row.width() / 7;
+        const auto shown = [&](const QDate &d) { return !month || d.month() == today.month(); };
+        const auto has = [&](const QDate &d, const QString &id) { return shown(d) && read.value(d).contains(id); };
+
+        const int numPx = qBound(15, qMin(cw, row.height()) * 3 / 10, NHUI_BODY);
+        const QFont nf = nhui_font(false, numPx);
+        const int nh = QFontMetrics(nf).height() + 4;
+        const int room = row.height() - nh - 6;
+        const int lanes = qMax(1, qMin(3, room / 21));
+        const int bh = qBound(6, (room - (lanes - 1) * 3) / lanes, 34);
+
+        p.save();
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(QPen(look.fg(), 1));
+        p.setOpacity(0.35);
+        p.drawLine(row.left(), row.top(), row.right(), row.top());
+        p.setOpacity(1);
+        for (int i = 0; i < 7; i++) {
+            const QDate d = monday.addDays(i);
+            if (!shown(d)) continue;
+            const QRectF num(row.left() + i * cw, row.top() + 2, cw, nh);
+            if (d == today) {
+                const qreal w = qMax(qreal(nh), QFontMetrics(nf).horizontalAdvance(QString::number(d.day())) + 14.0);
+                p.setPen(Qt::NoPen);
+                p.setBrush(look.mark());
+                p.drawRoundedRect(QRectF(num.center().x() - w / 2, num.top(), w, nh), nh / 2.0, nh / 2.0);
+            }
+            p.setPen(d == today ? nhui_ink_on(look.mark()) : look.fg());
+            p.setFont(nf);
+            p.drawText(num, Qt::AlignCenter, QString::number(d.day()));
+            // Read before the books were kept: a mark, as in the plain month.
+            const int secs = marks && d <= today && read.value(d).isEmpty() ? days.value(d) : 0;
+            if (secs > 0) {
+                const bool met = secs >= goalMin * 60;
+                p.setPen(met ? QPen(Qt::NoPen) : QPen(look.mark(), 1.5));
+                p.setBrush(met ? QBrush(look.mark()) : QBrush(Qt::NoBrush));
+                p.drawRoundedRect(QRectF(num.center().x() - cw * 0.2, num.bottom() + 4, cw * 0.4, 5), 2.5, 2.5);
+            }
+        }
+
+        QList<QDate> freeFrom; // per lane, the first day with room
+        for (int l = 0; l < lanes; l++) freeFrom << monday;
+        for (int i = 0; i < 7; i++) {
+            const QDate d = monday.addDays(i);
+            if (!shown(d)) continue;
+            for (const QString &id : readOn(d)) {
+                if (i > 0 && has(d.addDays(-1), id)) continue; // part of a bar already there
+                int lane = 0;
+                while (lane < lanes && freeFrom[lane] > d) lane++;
+                if (lane == lanes) continue; // no room
+                int n = 1;
+                while (i + n < 7 && has(d.addDays(n), id)) n++;
+                freeFrom[lane] = d.addDays(n);
+
+                const bool before = has(d.addDays(-1), id), after = has(d.addDays(n), id);
+                const QRectF bar(row.left() + i * cw + (before ? 0 : 4), row.top() + nh + 4 + lane * (bh + 3),
+                                 n * cw - (before ? 0 : 4) - (after ? 0 : 4), bh);
+                const int at = index.value(id);
+                const QColor tone = nhui_tone(arts, at);
+                const qreal r = qMin(bh / 2.0, 8.0);
+                QPainterPath path;
+                path.setFillRule(Qt::WindingFill);
+                path.addRoundedRect(bar, r, r);
+                if (before) path.addRect(QRectF(bar.left(), bar.top(), r, bar.height()));
+                if (after)  path.addRect(QRectF(bar.right() - r, bar.top(), r, bar.height()));
+                p.setPen(Qt::NoPen);
+                p.setBrush(tone);
+                p.drawPath(path);
+                hits.add(bar.toRect(), id);
+                if (bh >= 18) {
+                    const QFont tf = nhui_font(false, qBound(14, bh * 6 / 10, NHUI_SMALL), true);
+                    p.setFont(tf);
+                    p.setPen(nhui_ink_on(tone));
+                    const QRectF tr = bar.adjusted(8, 0, -6, 0);
+                    p.drawText(tr, Qt::AlignVCenter | Qt::AlignLeft,
+                               QFontMetrics(tf).elidedText(books[at].title, Qt::ElideRight, int(tr.width())));
+                }
+            }
+        }
+        p.restore();
     }
 
     // A desk calendar page: the month on a bound strip, the day huge.
@@ -470,6 +704,15 @@ private:
     int goalMin;
     bool marks;
     QMap<QDate, int> days;
+
+    // For bars and covers.
+    QMap<QDate, QMap<QString, int>> read;
+    QList<NHUIBook> books;
+    QList<NHUICoverArt*> arts;  // one for each of books
+    QHash<QString, int> index;  // where a ContentID is in both
+    NHUIHits hits;
+    NHUIHold hold;
+    QString pressed;
 };
 
 // --- battery

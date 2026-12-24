@@ -7,11 +7,13 @@
 #include <QColor>
 #include <QDate>
 #include <QDateTime>
+#include <QHash>
 #include <QJsonObject>
 #include <QList>
 #include <QMap>
 #include <QSqlDatabase>
 #include <QString>
+#include <QStringList>
 #include <QWidget>
 
 struct NHUIBook {
@@ -114,7 +116,11 @@ public:
     bool seriesNext(NHUISeriesNext &out);
     // Seconds read per day, kept by the mod itself (see recordHistory).
     const QMap<QDate, int> &history();
-    // Credits growth in Nickel's total reading time since the last call to today.
+    // Seconds read per book on each day since from, by ContentID. Kept since 0.4.0.
+    QMap<QDate, QMap<QString, int>> bookHistory(const QDate &from);
+    // Those books; one that is gone keeps the title it had.
+    QHash<QString, NHUIBook> booksById(const QStringList &ids);
+    // Credits growth in Nickel's reading times since the last call to today.
     void recordHistory();
 
     // What every JavaScript widget is given, built by the first one to refresh.
@@ -128,6 +134,7 @@ private:
     bool haveReading = false, haveHistory = false;
     NHUIReading r;
     QMap<QDate, int> days;
+    QJsonObject hist; // history.json, once haveHistory
 };
 
 // How a widget is framed. Every widget accepts "style" (bare, card, inverted,

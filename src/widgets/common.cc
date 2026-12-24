@@ -73,6 +73,7 @@ QList<NHUIVariant> nhui_variants(const QString &type) {
         { "clock", { "", "Digital" } }, { "clock", { "analog", "Analog" } }, { "clock", { "words", "Words" } },
         { "clock", { "flip", "Flip" } },
         { "calendar", { "", "Month" } }, { "calendar", { "tearoff", "Tear-off" } },
+        { "calendar", { "bars", "Bars" } }, { "calendar", { "covers", "Covers" } },
         { "battery", { "", "Battery" } }, { "battery", { "segments", "Segments" } },
         { "actions", { "", "Buttons" } }, { "actions", { "dock", "Dock" } }, { "actions", { "chips", "Chips" } },
         { "highlight", { "", "Passage" } }, { "highlight", { "card", "Index card" } }, { "highlight", { "pull", "Pull quote" } },

@@ -453,7 +453,10 @@ bool NHUIData::author(const QString &name, NHUIAuthor &out) {
 }
 
 // history.json: {"total": <Nickel's total reading seconds when last seen>,
-//                "days": {"2026-12-18": <seconds read that day>, ...}}
+//                "days": {"2026-12-18": <seconds read that day>, ...},
+//                "spent": {"<ContentID>": <that book's seconds when last seen>, ...},
+//                "books": {"2026-12-18": {"<ContentID>": <seconds that day>, ...}, ...},
+//                "titles": {"<ContentID>": "<title>", ...}} for the books in "books"
 static void nhui_read_history(QJsonObject &o, QMap<QDate, int> &days) {
     QFile f(QStringLiteral(NHUI_HISTORY));
     if (f.open(QIODevice::ReadOnly))
@@ -469,25 +472,94 @@ static void nhui_read_history(QJsonObject &o, QMap<QDate, int> &days) {
 
 const QMap<QDate, int> &NHUIData::history() {
     if (!haveHistory) {
-        QJsonObject o;
-        nhui_read_history(o, days);
+        nhui_read_history(hist, days);
         haveHistory = true;
     }
     return days;
+}
+
+QMap<QDate, QMap<QString, int>> NHUIData::bookHistory(const QDate &from) {
+    history();
+    QMap<QDate, QMap<QString, int>> out;
+    const QJsonObject all = hist.value(QStringLiteral("books")).toObject();
+    for (QDate d = from; d <= QDate::currentDate(); d = d.addDays(1)) {
+        const QJsonObject day = all.value(d.toString(Qt::ISODate)).toObject();
+        for (auto it = day.begin(); it != day.end(); ++it)
+            out[d].insert(it.key(), it.value().toInt());
+    }
+    return out;
+}
+
+QHash<QString, NHUIBook> NHUIData::booksById(const QStringList &ids) {
+    QHash<QString, NHUIBook> out;
+    if (ids.isEmpty())
+        return out;
+    history();
+    const QJsonObject titles = hist.value(QStringLiteral("titles")).toObject();
+    QStringList marks;
+    for (const QString &id : ids) {
+        NHUIBook b;
+        b.id    = id;
+        b.title = titles.value(id).toString();
+        out.insert(id, b);
+        marks << QStringLiteral("?");
+    }
+    if (!open)
+        return out;
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("SELECT ") + QLatin1String(nhui_book_cols) + booksFrom()
+              + QStringLiteral(" AND ContentID IN (%1)").arg(marks.join(QLatin1Char(','))));
+    for (const QString &id : ids)
+        q.addBindValue(id);
+    if (!q.exec())
+        nh_log("data: could not look up books: %s", qPrintable(q.lastError().text()));
+    while (q.next()) {
+        const NHUIBook b = nhui_book_from(q, 0);
+        out.insert(b.id, b);
+    }
+    return out;
 }
 
 void NHUIData::recordHistory() {
     const NHUIReading &rd = reading();
     if (!rd.ok)
         return;
-    QJsonObject o;
-    nhui_read_history(o, days);
+    nhui_read_history(hist, days);
     haveHistory = true;
+    QJsonObject &o = hist;
+
+    // Each book's own growth. The first time only notes where they all are.
+    const QString today = QDate::currentDate().toString(Qt::ISODate);
+    const bool firstBooks = !o.contains(QStringLiteral("spent"));
+    QJsonObject spent = o.value(QStringLiteral("spent")).toObject();
+    QJsonObject books = o.value(QStringLiteral("books")).toObject();
+    QJsonObject titles = o.value(QStringLiteral("titles")).toObject();
+    QJsonObject day = books.value(today).toObject();
+    bool changed = firstBooks;
+    QSqlQuery q(db);
+    if (q.exec(QStringLiteral("SELECT ContentID, TimeSpentReading, Title") + booksFrom()
+               + QStringLiteral(" AND TimeSpentReading > 0"))) {
+        while (q.next()) {
+            const QString id = q.value(0).toString();
+            const int now = q.value(1).toInt(), was = spent.value(id).toInt();
+            if (now == was)
+                continue;
+            changed = true;
+            spent.insert(id, now);
+            if (!firstBooks && now > was) {
+                day.insert(id, day.value(id).toInt() + now - was);
+                titles.insert(id, q.value(2).toString());
+            }
+        }
+    } else {
+        nh_log("data: could not read each book's time: %s", qPrintable(q.lastError().text()));
+        changed = false;
+    }
 
     const qint64 total = rd.secondsRead;
     const bool first = !o.contains(QStringLiteral("total"));
     const qint64 last = o.value(QStringLiteral("total")).toVariant().toLongLong();
-    if (!first && total == last)
+    if (!first && total == last && !changed)
         return;
     // Growth since the last look goes to today. A drop (books removed) only
     // moves the baseline.
@@ -501,6 +573,24 @@ void NHUIData::recordHistory() {
             d.insert(it.key().toString(Qt::ISODate), it.value());
     o.insert(QStringLiteral("total"), double(total));
     o.insert(QStringLiteral("days"), d);
+
+    if (changed) {
+        if (!day.isEmpty())
+            books.insert(today, day);
+        // Old days go, and the titles only they used.
+        QJsonObject keep, keepTitles;
+        const QString from = oldest.toString(Qt::ISODate);
+        for (auto it = books.constBegin(); it != books.constEnd(); ++it) {
+            if (it.key() < from) continue;
+            keep.insert(it.key(), it.value());
+            const QJsonObject ids = it.value().toObject();
+            for (auto b = ids.constBegin(); b != ids.constEnd(); ++b)
+                keepTitles.insert(b.key(), titles.value(b.key()));
+        }
+        o.insert(QStringLiteral("spent"), spent);
+        o.insert(QStringLiteral("books"), keep);
+        o.insert(QStringLiteral("titles"), keepTitles);
+    }
 
     QSaveFile f(QStringLiteral(NHUI_HISTORY));
     if (f.open(QIODevice::WriteOnly)) {
