@@ -199,6 +199,11 @@ styles. Leave `variant` out for the usual look.
 | `word` | `entry` | set like a dictionary entry, with a dot leader to the book |
 | | `flash` | a flash card with the word alone; tap to turn it over (book and date), it turns back after 30 seconds, and a tap on the back opens the book |
 
+**What counts as finished.** The numbers match My Books: books you own but
+haven't downloaded count, archived ones and ones from another account don't. A
+book's year is when you read it to the end, or when it was last open if you
+marked it as finished or another app did.
+
 **Reading history.** Nickel only keeps a running total of reading time per
 book, not a daily log, so the mod keeps its own in
 `.adds/nickelgrid/history.json`. Each time Home appears, it credits the
