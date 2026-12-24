@@ -1,8 +1,7 @@
 # Developing NickelGrid
 
-How the mod is put together, how to build it, and how to test it in the
-emulator. Kobo software 6 (6.1.286258) is tested on a real Kobo and in the QEMU
-emulator (`emu/`). Software 5.18 on Kobo (5.18.270971) and Tolino (5.18.264769)
+How the mod is put together and how to build it. Kobo software 6 (6.1.286258) is tested on a real Kobo and in an
+emulator. Software 5.18 on Kobo (5.18.270971) and Tolino (5.18.264769)
 uses the same package, and Kobo software 4 (4.40.23081 and 4.46.23852) builds from the same
 source. Those are tested in the emulator only.
 
@@ -33,81 +32,44 @@ source. Those are tested in the emulator only.
 | `src/safety.cc` | crash protection: the start counter, safe mode and the `disable` switch |
 | `src/userwidgets.cc` | finds the widgets people write in `.adds/nickelgrid/widgets/` and reads their `widget.json` |
 | `src/qt5/` | only in the version 4 build: stand-ins for what Qt 5.2 lacks, and QuickJS behind the same names as Qt's JavaScript engine |
-| `NickelHook/` | vendored `nicoverbruggen/NickelHook` qt6-support (commit in `NickelHook/UPSTREAM`) |
+| `NickelHook/` | `nicoverbruggen/NickelHook` qt6-support, downloaded by the build scripts |
 | `build.sh` | cross-compiles for version 6 and packages `dist/Kobo.tgz` |
 | `build4.sh` | the same for version 4, as `dist/KoboRoot.tgz` |
-| `emu/install-mod.sh` | installs the built package into the emulator (`--remove` to take it out) |
-| `emu/modlog.sh` | the mod's syslog lines (`--wait N` to wait for the tree dump) |
-| `emu/modcheck.sh` | failsafe state, tree summary and a VNC snapshot after a boot |
-| `emu/rebuild-boot.sh` | builds, stops the emulator and installs the mod in one step |
-| `emu/tab-roundtrip.sh` | snapshots Home, My Books, then Home again (`logs/rt-*.jpg`) |
-| `emu/test-wallpaper.sh` | puts a generated test wallpaper and a config in the emulator (`[mode] [opacity] [tabbar]`; env `LAYOUT=clock\|focus\|shelf`, `RESCAN=true`) |
-| `emu/make-sample-books.py`, `emu/add-sample-books.sh` | six generated EPUBs with covers, copied into the emulator's `Books/` |
-| `emu/set-reading-state.sh` | with Nickel stopped: gives the sample books reading state, a "Favourites" collection, three highlights, a series ("The Orchard Cycle", books 1-3), two weeks of `history.json`, looked-up words, a second collection, a book last opened 45 days ago, a `quotes.txt` and a fake battery folder, and excludes `.adds` from Nickel's book scan |
-| `emu/test-layout.sh` | sets the layout style (`custom` takes an optional JSON file to install as `home.json`) |
-| `emu/snap-layouts.sh` | boots once per style given and snapshots Home to `logs/grid-<style>.jpg` |
-| `emu/make-test-pictures.py` | writes test pictures into `<dir>/Pictures` and `<dir>/Pictures/Trips`, for the wallpaper browser |
-| `emu/window.sh` | opens a scaled, clickable window on the running emulator (`emu/window.sh 1/2`); port 5900 stays full size |
-| `emu/tapseq.sh` | runs taps, drags, waits and snapshots against the running emulator (`"tap X Y"`, `"drag X1 Y1 X2 Y2"`, `"wait N"`, `"snap NAME"`) |
-| `emu/snap-custom.sh` | boots once per custom layout file given and snapshots Home to `logs/<name>.jpg`, without tapping anything |
-| `emu/layouts/sample-custom.json` | a custom grid using the first widget types, a Nickel tile and one deliberate overlap |
-| `emu/layouts/sample-widgets.json`, `sample-widgets-2.json` | custom grids using the highlight, goal, week and series widgets and every style |
-| `emu/make-test-images.py` | writes `emblem.png` and `fade.png`, transparent test images, into a folder (`/opt/kobo/onboard/.adds/nickelgrid`) |
-| `emu/layouts/sample-image.json` | the image widget in every mode and several styles, a missing file and a tap action |
-| `emu/layouts/sample-widgets-3.json`, `sample-widgets-4.json` | custom grids using the chapter, pace, mosaic, rediscover, collections, word, author, battery, calendar, quote and actions widgets |
 
 ## Toolchain (WSL Ubuntu 24.04, once)
 ```sh
-apt-get install g++-arm-linux-gnueabihf python3-venv make
+apt-get install g++-arm-linux-gnueabihf python3-venv make curl unzip zstd
 python3 -m venv /opt/aqt && /opt/aqt/bin/pip install aqtinstall
 /opt/aqt/bin/aqt install-qt -b https://mirrors.ocf.berkeley.edu/qt/ linux desktop 6.5.2 gcc_64 -O /opt/qt --archives qtbase qtdeclarative
 ```
 These are Qt 6.5.2's headers and moc, to match the firmware's Qt. The plugin
-links against the firmware's own Qt libraries in `/opt/kobo/root`
-(`emu/setup.sh`). `build.sh` fails a build that needs a newer glibc than 2.35 or
+links against the firmware's own Qt libraries in `/opt/kobo/root`, from a
+version 6 update zip:
+```sh
+unzip kobo-update-6*.zip update.tar && tar xf update.tar rootfs.img && zstd -d rootfs.img -o rootfs.raw
+mkdir -p /opt/kobo/root && mount -o loop,ro rootfs.raw /opt/kobo/root
+```
+`build.sh` fails a build that needs a newer glibc than 2.35 or
 libstdc++ than GLIBCXX_3.4.29.
 
-## Build and test loop
+## Build
 ```powershell
 wsl -d Ubuntu-24.04 -u root --cd . -- bash build.sh
-wsl -d Ubuntu-24.04 -u root --cd . -- bash emu/stop.sh
-wsl -d Ubuntu-24.04 -u root --cd . -- bash emu/install-mod.sh
-wsl -d Ubuntu-24.04 -u root --cd . -- bash emu/run-nickel.sh
-wsl -d Ubuntu-24.04 -u root --cd . -- bash emu/modlog.sh --wait 120
 ```
-Don't boot with `KOBO_SIDELOADED=1`: sideloaded mode has no Home tab.
 
-## Software 5.18 and Tolinos
-5.18 runs the version 6 package. Give it its own folder with `KOBO`, and pass
-its firmware zip to `emu/setup.sh`. `skip-setup.sh` needs one start first, which
-makes the database. `KOBO_MODEL=vision` makes the emulator a
-Tolino Vision Color; leave it out for a Clara Colour. Its reader needs other
-Chromium flags than version 6.
-```powershell
-wsl -d Ubuntu-24.04 -u root --cd . -- env KOBO=/opt/tolino518 bash emu/setup.sh /path/to/kobo-update-5.18.264769.zip
-wsl -d Ubuntu-24.04 -u root --cd . -- env KOBO=/opt/tolino518 bash emu/skip-setup.sh
-wsl -d Ubuntu-24.04 -u root --cd . -- env KOBO=/opt/tolino518 bash emu/install-mod.sh
-wsl -d Ubuntu-24.04 -u root --cd . -- env KOBO=/opt/tolino518 KOBO_MODEL=vision "KOBO_CHROMIUM=--no-sandbox --no-zygote --disable-gpu" bash emu/run-nickel.sh
-```
-What differs on a Tolino:
+## What differs on a Tolino
 - One font for everything (Bariol), and a blue accent (`#007dcb`).
 - Covers are one full-size JPEG per book, `.kobo-images/<ImageId>`.
-- In the emulator, taps are upside down once a book has been opened: Nickel
-  turns the screen for reading and the emulated one doesn't follow.
 
 ## Kobo software 4
-Version 4 has Qt 5.2 and an older compiler, so it gets its own build and its
-own emulator, next to the version 6 ones. `emu/setup4.sh` downloads the
-software and the toolchain (NickelTC) once; `build4.sh` downloads QuickJS.
-```powershell
-wsl -d Ubuntu-24.04 -u root --cd . -- bash emu/setup4.sh
-wsl -d Ubuntu-24.04 -u root --cd . -- bash build4.sh
-wsl -d Ubuntu-24.04 -u root --cd . -- env KOBO=/opt/kobo4 bash emu/stop.sh
-wsl -d Ubuntu-24.04 -u root --cd . -- env KOBO=/opt/kobo4 bash emu/install-mod.sh
-wsl -d Ubuntu-24.04 -u root --cd . -- bash emu/run-nickel4.sh
+Version 4 has Qt 5.2 and an older compiler, so it gets its own build. It needs
+NickelTC's `/tc` folder in WSL:
+```sh
+docker create --name tc ghcr.io/pgaskin/nickeltc:1.0 && docker cp tc:/tc /tc
 ```
-For another 4.x version, give `emu/setup4.sh` its zip and set `KOBO` to another
-folder starting with `/opt/kobo4` in every command, such as `/opt/kobo440`.
+```powershell
+wsl -d Ubuntu-24.04 -u root --cd . -- bash build4.sh
+```
 
 Both builds share the object files, so run one build at a time. Code that only
 version 4 needs is inside `#ifdef NHUI_QT5`. What differs there:
@@ -127,8 +89,7 @@ Copy `dist/Kobo.tgz` to `KOBOeReader/.kobo/` and eject, or use the web
 installer at [nickelgrid.github.io](https://nickelgrid.github.io) (source:
 [nickelgrid/nickelgrid.github.io](https://github.com/nickelgrid/nickelgrid.github.io)),
 which does this from Chrome or Edge and can also turn the mod off or remove it.
-`release.sh` builds a release for both versions and puts it in a checkout of the website next to
-this folder (`SITE_DIR` to change that). On version 6 a firmware update
+On version 6 a firmware update
 removes the mod (it replaces `/usr/local/Kobo`) but keeps its folder in
 `.adds`; version 4 keeps both. After an update that removed it, copy `Kobo.tgz` in again, or let NickelModManager
 restore it.

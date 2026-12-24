@@ -3,14 +3,19 @@
 # Run inside WSL from the project folder:
 #   wsl -d Ubuntu-24.04 -u root --cd . -- bash build4.sh
 #
-# Toolchain: NickelTC in /tc (from emu/setup4.sh), and QuickJS, downloaded here.
+# Toolchain: NickelTC in /tc (docs/development.md), and QuickJS, downloaded here.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 P=/tc/arm-nickel-linux-gnueabihf
 X=$P/bin/arm-nickel-linux-gnueabihf-
 INC=$P/arm-nickel-linux-gnueabihf/sysroot/usr/include
-[ -x "${X}g++" ] || { echo "missing NickelTC in /tc (run emu/setup4.sh)"; exit 1; }
+[ -x "${X}g++" ] || { echo "missing NickelTC in /tc (see docs/development.md)"; exit 1; }
+
+# NickelHook, at the commit this was made with.
+[ -f NickelHook/NickelHook.mk ] || { mkdir -p NickelHook && curl -fsSL \
+  https://github.com/nicoverbruggen/NickelHook/archive/0611c65bdd17f1dfee5ac91b30e3fe4dd7dcc625.tar.gz |
+  tar xz -C NickelHook --strip-components=1; }
 
 # QuickJS runs the JavaScript widgets: this Qt has no engine recent enough.
 export QUICKJS=${QUICKJS:-/opt/quickjs-0.18.0}
@@ -34,7 +39,7 @@ MAKEVARS=(
 
 make NH_QT_MAJOR=5 clean >/dev/null
 make -k -j"$(nproc)" "${MAKEVARS[@]}" all
-mkdir -p /opt/kobo4 && cp src/libnickelgrid.so /opt/kobo4/libnickelgrid.debug.so # for emu/shim/crash.c
+[ ! -d /opt/kobo4 ] || cp src/libnickelgrid.so /opt/kobo4/libnickelgrid.debug.so # with symbols, for the emulator
 make "${MAKEVARS[@]}" strip koboroot
 
 # Refuse a build that needs newer symbols than it does today: version 4 has

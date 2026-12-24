@@ -5,14 +5,19 @@
 #
 # Toolchain: Ubuntu's arm-linux-gnueabihf-g++, Qt 6.5.2 headers and moc from
 # /opt/qt (aqtinstall, qtbase only), and the firmware's own Qt libraries in
-# /opt/kobo/root (from emu/setup.sh) to link against.
+# /opt/kobo/root to link against. docs/development.md says how to get them.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 QT=${QT:-/opt/qt/6.5.2/gcc_64}
 SYSROOT=${SYSROOT:-/opt/kobo/root}
-[ -x "$QT/libexec/moc" ] || { echo "missing Qt 6.5.2 at $QT (see README)"; exit 1; }
-[ -f "$SYSROOT/usr/lib/libQt6Core.so.6" ] || { echo "missing firmware rootfs at $SYSROOT (run emu/setup.sh)"; exit 1; }
+[ -x "$QT/libexec/moc" ] || { echo "missing Qt 6.5.2 at $QT (see docs/development.md)"; exit 1; }
+[ -f "$SYSROOT/usr/lib/libQt6Core.so.6" ] || { echo "missing firmware rootfs at $SYSROOT (see docs/development.md)"; exit 1; }
+
+# NickelHook, at the commit this was made with.
+[ -f NickelHook/NickelHook.mk ] || { mkdir -p NickelHook && curl -fsSL \
+  https://github.com/nicoverbruggen/NickelHook/archive/0611c65bdd17f1dfee5ac91b30e3fe4dd7dcc625.tar.gz |
+  tar xz -C NickelHook --strip-components=1; }
 
 # The firmware's Qt has no unversioned dev symlinks; give the linker some.
 LIBS=$(mktemp -d)

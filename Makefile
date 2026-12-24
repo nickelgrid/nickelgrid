@@ -24,3 +24,6 @@ strip:
 .PHONY: strip
 
 include $(patsubst %/,%,$(NICKELHOOK))/NickelHook.mk
+
+# NickelHook asks for C++11 with Qt 5; this needs 14.
+override CXXFLAGS := $(patsubst -std=gnu++11,-std=gnu++1y,$(CXXFLAGS))

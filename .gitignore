@@ -3,12 +3,18 @@
 *.d
 *.so
 *.moc
-NickelHook/nhplugin.json
 dist/
 
-# Emulator snapshots, galleries and logs
-emu/logs/
+# Downloaded by the build scripts
+NickelHook/
+
+# The local test emulator
+emu/
 __pycache__/
+
+# Local release scripts
+/release.sh
+/release-widgets.py
 
 # Firmware and toolchain downloads (large, not ours to redistribute)
 *.zip
