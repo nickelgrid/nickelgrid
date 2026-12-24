@@ -17,7 +17,7 @@ source. Those are tested in the emulator only.
 | `src/widgets/factory.cc` | creates a widget from its `home.json` entry |
 | `src/widgets/time.cc` | clock, calendar, battery |
 | `src/widgets/progress.cc` | stats, reading goal, week strip |
-| `src/widgets/reading.cc` | current read, series next, pace, rediscover |
+| `src/widgets/reading.cc` | current read, up next, series next, pace, rediscover |
 | `src/widgets/notes.cc` | highlight, chapter, word of the day |
 | `src/widgets/library.cc` | shelf, year in books, collections, author |
 | `src/widgets/buttons.cc` | the quick-action buttons |

@@ -70,6 +70,7 @@ NHUI_TABLE const struct NHUIKind {
     { "highlight",   "Highlight",    NHUI_READING, 4, 2, "paper" },
     { "word",        "Word",         NHUI_READING, 2, 2, "paper" },
     { "shelf",       "Shelf",        NHUI_LIBRARY, 4, 2, "bare" },
+    { "upnext",      "Up next",      NHUI_LIBRARY, 4, 2, "card" },
     { "series",      "Series",       NHUI_LIBRARY, 2, 2, "card" },
     { "mosaic",      "Mosaic",       NHUI_LIBRARY, 4, 2, "bare" },
     { "rediscover",  "Rediscover",   NHUI_LIBRARY, 2, 2, "card" },
@@ -157,6 +158,7 @@ NHUI_TABLE const struct NHUIOptSpec {
     { "week",       "goal_minutes", NHUI_OPT_STEPPER, "%1 min a day", "15", 5, 180, 5 },
     { "series",     "cover",   NHUI_OPT_BOOL,      "|Auto;true|Show;false|Hide", "", 0, 0, 0 },
     { "shelf",      "source",  NHUI_OPT_SOURCE,    "recent|Recent;reading|Reading;new|New;unread|Unread;finished|Finished", "recent", 0, 0, 0 },
+    { "upnext",     "source",  NHUI_OPT_SOURCE,    "auto|Automatic", "auto", 0, 0, 0 },
     { "pace",       "days",    NHUI_OPT_INTCHOICE, "7|7 days;14|14 days;30|30 days", "14", 0, 0, 0 },
     { "pace",       "cover",   NHUI_OPT_BOOL,      "|Auto;true|Show;false|Hide", "", 0, 0, 0 },
     { "mosaic",     "source",  NHUI_OPT_SOURCE,    "year|This year;recent|Recent;unread|Unread;finished|Finished", "year", 0, 0, 0 },
@@ -180,6 +182,7 @@ NHUI_TABLE const struct NHUIOptSpec {
     { "label",      "serif",   NHUI_OPT_BOOL,      "true|Serif;false|Sans", "true", 0, 0, 0 },
     // Headings: empty is the widget's own, "None" removes it.
     { "shelf",      "title",   NHUI_OPT_TEXT,      "Heading", "", 0, 0, 0 },
+    { "upnext",     "title",   NHUI_OPT_TEXT,      "Heading", "", 0, 0, 0 },
     { "mosaic",     "title",   NHUI_OPT_TEXT,      "Heading", "", 0, 0, 0 },
     { "highlight",  "title",   NHUI_OPT_TEXT,      "Heading", "", 0, 0, 0 },
     { "week",       "title",   NHUI_OPT_TEXT,      "Heading", "", 0, 0, 0 },

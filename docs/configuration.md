@@ -101,6 +101,7 @@ The mod's own widgets draw to whatever size they get, and change their layout to
 | `goal` | books finished against a goal, as a ring or a bar | `goal` (12), `period` (`year`, `month`), `display` (`ring`, `bar`; default ring unless the widget is wide) |
 | `week` | one box per day: filled when you read at least `goal_minutes`, hatched when you read less, today drawn heavier, with your streak. Without `days` it shows as many weeks as fit; at 1×1 it is the streak as a big number over this week's dots | `days` (as many weeks as fit; e.g. 28 for four), `goal_minutes` (15), `title` |
 | `series` | the next unfinished book in the series you read most recently. Tap to open it | `cover` (as for `current`) |
+| `upnext` | the book to read next, with the ones after it numbered where there is room. The queue is a collection of yours, the book you added first at the top; books leave it when you start them. With no collection, or nothing unread in it, it shows the next book in your series and then the unread books you have had longest. Tap a book to open it | `collection` (a collection name; default none); `title` |
 | `shelf` | as many covers as fit, in whichever rows and columns fill the widget best, with progress under them when there is room. Tap a cover to open it | `source`: `recent`, `reading`, `new`, `unread`, `finished` or `collection`; `collection` (a collection name; implies that source); `title` (default from the source; `""` for none); `columns`; `exclude_current` (false) |
 | `chapter` | the current book's chapter: its name, how far through it you are, the time Nickel estimates is left in it, and a map of the book with one segment per chapter. Tap to open the book | none |
 | `pace` | the day you will finish the current book at your recent pace (your average reading time per day, from the reading history), with that pace and the time left. Tap to open the book | `days` (14: how many recent days make the average), `cover` |
@@ -127,7 +128,7 @@ Every widget also takes a `style`, plus `radius` and `border` (px) to fine-tune 
 
 | style | look | default for |
 |---|---|---|
-| `card` | white, black border, rounded corners | `stats`, `current`, `goal`, `week`, `series`, `chapter`, `pace`, `rediscover`, `collections`, `author`, `battery`, `calendar`, `actions` |
+| `card` | white, black border, rounded corners | `stats`, `current`, `goal`, `week`, `upnext`, `series`, `chapter`, `pace`, `rediscover`, `collections`, `author`, `battery`, `calendar`, `actions` |
 | `bare` | no box, text straight on the wallpaper | `clock`, `shelf`, `label`, `mosaic`, `image` |
 | `inverted` | white on black; one per screen makes a strong focal point | |
 | `outline` | border only, the wallpaper shows through; needs a calm wallpaper | |

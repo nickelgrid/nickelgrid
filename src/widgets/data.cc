@@ -137,6 +137,9 @@ QList<NHUIBook> NHUIData::books(const QString &source, const QString &arg, int l
     } else if (source == QLatin1String("unread")) {
         filter = QStringLiteral(" AND ReadStatus = 0");
         order  = QStringLiteral("DateCreated DESC, rowid DESC");
+    } else if (source == QLatin1String("waiting")) { // unread, the longest here first
+        filter = QStringLiteral(" AND ReadStatus = 0");
+        order  = QStringLiteral("DateCreated IS NULL, DateCreated, rowid");
     } else if (source == QLatin1String("finished")) {
         filter = QStringLiteral(" AND ReadStatus = 2");
         order  = QStringLiteral("LastTimeFinishedReading DESC, DateLastRead DESC");
@@ -247,6 +250,38 @@ bool NHUIData::seriesNext(NHUISeriesNext &out) {
     out.book   = nhui_book_from(q, 0);
     out.number = q.value(6).toString();
     return true;
+}
+
+QList<NHUIBook> NHUIData::upNext(const QString &collection, int limit, QString &series) {
+    QList<NHUIBook> out;
+    series.clear();
+    if (!open)
+        return out;
+    if (!collection.isEmpty()) {
+        QHash<QString, NHUIBook> unread;
+        for (const NHUIBook &b : books(QStringLiteral("collection"), collection, 1000))
+            if (b.status == 0) unread.insert(b.id, b);
+        QSqlQuery q(db);
+        q.prepare(QStringLiteral("SELECT ContentId FROM ShelfContent WHERE ShelfName = :name"
+                                 " AND _IsDeleted IN (0, 'false') ORDER BY DateModified, rowid"));
+        q.bindValue(QStringLiteral(":name"), collection);
+        if (!q.exec())
+            nh_log("data: up next query failed: %s", qPrintable(q.lastError().text()));
+        while (out.size() < limit && q.next()) {
+            const QString id = q.value(0).toString();
+            if (unread.contains(id)) out << unread.take(id);
+        }
+        if (!out.isEmpty())
+            return out;
+    }
+    NHUISeriesNext s;
+    if (seriesNext(s) && s.book.status == 0) {
+        series = s.series;
+        out << s.book;
+    }
+    for (const NHUIBook &b : books(QStringLiteral("waiting"), QString(), limit))
+        if (out.size() < limit && (out.isEmpty() || b.id != out.first().id)) out << b;
+    return out;
 }
 
 // Whether a spine entry (its ContentID or file name) is the file in path.

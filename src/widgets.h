@@ -114,6 +114,10 @@ public:
     bool highlight(const QString &pick, int maxLength, NHUIHighlight &out);
     // The next unfinished book after the most recently read one in a series.
     bool seriesNext(NHUISeriesNext &out);
+    // What to read next: the collection's unread books, the first one added
+    // first. Without any (or a collection), the next book of your series and
+    // then the unread books you have had longest; series is set if it leads.
+    QList<NHUIBook> upNext(const QString &collection, int limit, QString &series);
     // Seconds read per day, kept by the mod itself (see recordHistory).
     const QMap<QDate, int> &history();
     // Seconds read per book on each day since from, by ContentID. Kept since 0.4.0.

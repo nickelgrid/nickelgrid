@@ -1,4 +1,4 @@
-// Widgets about one book: the current read, series next, pace, rediscover.
+// Widgets about one book: the current read, up next, series next, pace, rediscover.
 
 #include "common.h"
 
@@ -267,6 +267,136 @@ private:
     bool showTitle = true;
     NHUIReading r;
     NHUICoverArt art;
+};
+
+// --- up next
+
+// The book to read next, large, with the ones after it numbered where there is
+// room: a collection you keep for it, or a pick from your library. Books leave
+// when you start them. Tapping one opens it.
+class NHUIUpNext : public NHUIWidget {
+public:
+    NHUIUpNext(QWidget *parent, const QJsonObject &o) : NHUIWidget(parent) {
+        collection = o.value(QStringLiteral("collection")).toString();
+        heading    = nhui_title(o, QStringLiteral("Up next"));
+    }
+    ~NHUIUpNext() override { qDeleteAll(arts); }
+
+    void refresh(NHUIData &data) override {
+        books = data.upNext(collection, 10, series);
+        nhui_sync_arts(arts, books);
+        update();
+    }
+
+protected:
+    void mousePressEvent(QMouseEvent *ev) override {
+        pressed = hits.at(ev->position().toPoint());
+        hold.press(this, pressed, hits.rectAt(ev->position().toPoint()));
+        ev->accept();
+    }
+    void mouseReleaseEvent(QMouseEvent *ev) override {
+        ev->accept();
+        const QString id = hits.at(ev->position().toPoint());
+        const bool held = hold.release();
+        if (!id.isEmpty() && id == pressed && !held)
+            nhui_open_book(id, this);
+        pressed.clear();
+    }
+
+    void paintEvent(QPaintEvent*) override {
+        QPainter p(this);
+        hits.clear();
+        const int pad = qBound(16, width() / 16, 30);
+        QRect in = paintFrame(p, rect(), look, pad);
+        p.setPen(look.fg());
+        if (!books.isEmpty() && in.width() < 260) { // no room for words beside it
+            QRect c = nhui_cover_rect(in);
+            c.moveCenter(in.center());
+            arts[0]->paint(p, c);
+            hits.add(rect(), books[0].id);
+            return;
+        }
+        if (!heading.isEmpty())
+            in.setTop(in.top() + nhui_draw_kicker(p, in, heading, look.fg()) + 10);
+        if (books.isEmpty()) {
+            p.setPen(look.fg());
+            p.setFont(nhui_font(false, NHUI_BODY));
+            nhui_draw_wrapped(p, in, QStringLiteral("No unread books here."));
+            return;
+        }
+
+        // The rest beside the first book in a wide widget, under it in a tall one.
+        QRect first = in, rest;
+        const int rowH = qMax(64, QFontMetrics(nhui_font(true, NHUI_BODY, true)).height()
+                                  + QFontMetrics(nhui_font(false, NHUI_SMALL)).height() + 10);
+        if (books.size() > 1 && in.width() >= 640 && in.height() >= 2 * rowH) {
+            const int w = in.width() * 48 / 100;
+            rest  = in.adjusted(w + pad, 0, 0, 0);
+            first = QRect(in.left(), in.top(), w - pad, in.height());
+        } else if (books.size() > 1 && in.height() >= 220 + pad + 2 * rowH) {
+            const int rows = qMin(books.size() - 1, (in.height() - 220 - pad) / rowH);
+            const int h = qMin(in.height() - pad - rows * rowH, in.width() * coverPart / 100 * 3 / 2);
+            rest  = in.adjusted(0, h + pad, 0, 0);
+            first = QRect(in.left(), in.top(), in.width(), h);
+        }
+        paintFirst(p, first, pad);
+        if (!rest.isEmpty()) // few books get taller rows
+            paintRest(p, rest, qBound(rowH, rest.height() / qMax(1, qMin(books.size() - 1, rest.height() / rowH)), 2 * rowH));
+    }
+
+private:
+    static const int coverPart = 48; // the first cover's share of the width, at most
+
+    void paintFirst(QPainter &p, const QRect &r, int pad) {
+        const NHUIBook &b = books[0];
+        hits.add(r, b.id);
+        const int h = qMin(r.height(), r.width() * coverPart / 100 * 3 / 2), w = h * 2 / 3;
+        arts[0]->paint(p, QRect(r.left(), r.top(), w, h));
+        const QRect t = r.adjusted(w + pad * 3 / 4, 0, 0, 0);
+        const QFont tf = nhui_font(true, NHUI_TITLE, true), bf = nhui_font(false, NHUI_BODY);
+        const int th = QFontMetrics(tf).height(), bh = QFontMetrics(bf).height();
+        p.setPen(look.fg());
+        p.setFont(tf);
+        const int lines = qBound(1, (t.height() - bh - 6) / th, 4);
+        int y = nhui_draw_lines(p, t, b.title, lines) + 6;
+        p.setFont(bf);
+        for (const QString &s : { b.author, series.isEmpty() ? QString() : QStringLiteral("Next in %1").arg(series) })
+            if (!s.isEmpty() && t.bottom() - y >= bh - 4)
+                y = nhui_draw_lines(p, QRect(t.left(), y, t.width(), t.bottom() - y + 4), s, 2) + 4;
+    }
+
+    void paintRest(QPainter &p, const QRect &r, int rowH) {
+        const int rows = qMin(books.size() - 1, r.height() / rowH);
+        const QFont nf = nhui_font(false, NHUI_BODY), tf = nhui_font(true, NHUI_BODY, true), af = nhui_font(false, NHUI_SMALL);
+        const int nw = QFontMetrics(nf).horizontalAdvance(QString::number(rows + 1)) + 14;
+        const int ch = rowH - 10, cw = ch * 2 / 3;
+        const int th = QFontMetrics(tf).height(), ah = QFontMetrics(af).height();
+        for (int i = 1; i <= rows; i++) {
+            const QRect row(r.left(), r.top() + (i - 1) * rowH, r.width(), rowH);
+            hits.add(row, books[i].id);
+            p.setPen(look.fg());
+            p.setFont(nf);
+            p.drawText(QRect(row.left(), row.top(), nw, ch), Qt::AlignLeft | Qt::AlignVCenter, QString::number(i + 1));
+            arts[i]->paint(p, QRect(row.left() + nw, row.top(), cw, ch));
+            const int x = row.left() + nw + cw + 14, w = row.right() - x;
+            const bool author = !books[i].author.isEmpty();
+            int y = row.top() + (ch - th - (author ? ah : 0)) / 2;
+            p.setPen(look.fg());
+            p.setFont(tf);
+            p.drawText(QRect(x, y, w, th), Qt::AlignLeft | Qt::AlignVCenter,
+                       QFontMetrics(tf).elidedText(books[i].title, Qt::ElideRight, w));
+            p.setFont(af);
+            if (author)
+                p.drawText(QRect(x, y + th, w, ah), Qt::AlignLeft | Qt::AlignVCenter,
+                           QFontMetrics(af).elidedText(books[i].author, Qt::ElideRight, w));
+        }
+    }
+
+    QString collection, heading, series, pressed;
+    QList<NHUIBook> books;
+    QList<NHUICoverArt*> arts;
+    NHUIHits hits;
+    NHUIHold hold;
 };
 
 // --- series next
@@ -581,6 +711,7 @@ private:
 };
 
 NHUI_MAKER(current) { return new NHUICurrent(parent, o); }
+NHUI_MAKER(upnext) { return new NHUIUpNext(parent, o); }
 NHUI_MAKER(series) { return new NHUISeries(parent, o); }
 NHUI_MAKER(pace) { return new NHUIPace(parent, o); }
 NHUI_MAKER(rediscover) { return new NHUIRediscover(parent, o); }

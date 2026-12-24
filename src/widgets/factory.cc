@@ -16,6 +16,7 @@ NHUIWidget *nhui_create_widget(const QString &type, const QJsonObject &o, QWidge
     else if (type == QLatin1String("goal"))      { w = nhui_new_goal(parent, o); }
     else if (type == QLatin1String("week"))      { w = nhui_new_week(parent, o); }
     else if (type == QLatin1String("series"))    { w = nhui_new_series(parent, o); }
+    else if (type == QLatin1String("upnext"))    { w = nhui_new_upnext(parent, o); }
     else if (type == QLatin1String("chapter"))   { w = nhui_new_chapter(parent, o); }
     else if (type == QLatin1String("pace"))      { w = nhui_new_pace(parent, o); }
     else if (type == QLatin1String("mosaic"))    { w = nhui_new_mosaic(parent, o);          look = NHUILook::Bare; }
