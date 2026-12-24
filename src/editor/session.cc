@@ -128,6 +128,14 @@ QList<QWidget*> NHUIEditor::uiWidgets() const {
     return l;
 }
 
+// Nickel replaces Home after a USB connection but keeps the window and its
+// status bar, so what this put there has to go with it.
+NHUIEditor::~NHUIEditor() {
+    for (const QPointer<NHUICog> &c : cogs) delete c.data();
+    delete sheet.data();
+    delete bar.data();
+}
+
 void NHUIEditor::updateUi() {
     raiseUi();
     if (bar) bar->update();
@@ -149,8 +157,13 @@ void NHUIEditor::ensureCogs() {
             continue;
         QWidget *icons = sb->findChild<QWidget*>(QStringLiteral("iconContainer"));
         QBoxLayout *layout = icons ? qobject_cast<QBoxLayout*>(icons->layout()) : nullptr;
-        if (!layout || icons->findChild<NHUICog*>(QStringLiteral("nhuiCog"), Qt::FindDirectChildrenOnly))
+        if (!layout)
             continue;
+        if (NHUICog *old = static_cast<NHUICog*>(icons->findChild<QWidget*>(QStringLiteral("nhuiCog"), Qt::FindDirectChildrenOnly))) {
+            if (old->isFor(this))
+                continue;
+            delete old; // the Home before this one's
+        }
         QWidget *light = icons->findChild<QWidget*>(QStringLiteral("lightIcon"));
         const int at = light ? layout->indexOf(light) : 0;
         NHUICog *cog = new NHUICog(icons, this);

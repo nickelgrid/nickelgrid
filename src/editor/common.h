@@ -539,6 +539,7 @@ public:
         setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
     }
     void setActive(bool a) { if (a != active) { active = a; update(); } }
+    bool isFor(const NHUIEditor *e) const { return ed == e; }
 
 protected:
     void paintEvent(QPaintEvent*) override {
@@ -581,6 +582,7 @@ public:
     explicit NHUIEditor(NHUIHome *home) : QObject(home), home(home), view(home->view()) {
         view->installEventFilter(this);
     }
+    ~NHUIEditor() override;
 
     void cogTapped() { if (editing) finish(); else begin(); }
 
@@ -915,7 +917,7 @@ private:
     QList<QPointer<NHUICog>> cogs;
     QPointer<QWidget> watchedWindow;
     NHUIOverlay *overlay = nullptr;
-    NHUIEditBar *bar = nullptr;
+    QPointer<NHUIEditBar> bar;
     QPointer<NHUISheet> sheet;
     struct Undo { QJsonObject whole; int page; };
     QList<Undo> undo;
@@ -935,7 +937,8 @@ class NHUIMenu : public QWidget {
 public:
     static constexpr qreal RowH = 35;
 
-    // anchor: the drop-down's label, in the window's coordinates.
+    // anchor: the drop-down's label, in the window's coordinates. A list too
+    // long for the screen comes in pages, opening on the current choice's.
     NHUIMenu(QWidget *win, const QRect &anchor, const QStringList &labels, int current, qreal s,
              std::function<void(int)> done)
         : QWidget(win), labels(labels), current(current), s(s), done(std::move(done)) {
@@ -944,9 +947,16 @@ public:
         int w = qMax(anchor.width(), qRound(150 * s));
         for (const QString &l : labels) w = qMax(w, fm.horizontalAdvance(l) + qRound(66 * s));
         w = qMin(w, win->width() - qRound(44 * s));
-        const int h = qMin(qRound(labels.size() * RowH * s + 10 * s), win->height());
+        rows = labels.size();
+        const int fit = int((win->height() - 60 * s) / (RowH * s));
+        if (rows > fit) {
+            rows = fit - 1; // the last row turns the pages
+            w = qMax(w, qRound(230 * s));
+            page = qMax(0, current) / rows;
+        }
+        const int h = qRound((rows + (pages() > 1 ? 1 : 0)) * RowH * s + 10 * s);
         above = anchor.bottom() + 1 + h > win->height() - qRound(8 * s);
-        const int y = above ? qMax(0, anchor.top() - h) : anchor.bottom() + 1;
+        const int y = above ? qMax(qRound(8 * s), anchor.top() - h) : anchor.bottom() + 1;
         setGeometry(qMax(0, anchor.right() + 1 - w), y, w, h);
         show();
         raise();
@@ -960,21 +970,41 @@ protected:
         const int b = qMax(1, qRound(s));
         p.fillRect(rect().adjusted(b, b, -b, -b), Qt::white);
         p.setFont(nhui_serif_font(14.5 * s, true));
-        for (int i = 0; i < labels.size(); i++) {
-            const QRectF r(5 * s, 5 * s + i * RowH * s, width() - 10 * s, RowH * s);
+        const auto rowRect = [this](int row) { return QRectF(5 * s, 5 * s + row * RowH * s, width() - 10 * s, RowH * s); };
+        const int first = page * rows, end = qMin(first + rows, int(labels.size()));
+        for (int i = first; i < end; i++) {
+            const QRectF r = rowRect(i - first);
             if (i == current) nhui_icon_check(p, QPointF(r.left() + 15 * s, r.center().y()), s);
             p.setPen(Qt::black);
             const QRectF t = r.adjusted(33 * s, 0, -11 * s, 0);
             p.drawText(t, Qt::AlignVCenter | Qt::AlignLeft,
                        p.fontMetrics().elidedText(labels[i], Qt::ElideRight, int(t.width())));
-            if (i + 1 < labels.size()) nhui_hline(p, r.left(), r.right(), r.bottom(), NHUI_LINE);
+            if (i + 1 < end || pages() > 1) nhui_hline(p, r.left(), r.right(), r.bottom(), NHUI_LINE);
+        }
+        if (pages() > 1) {
+            const QRectF r = rowRect(rows);
+            p.setPen(Qt::black);
+            p.drawText(r, Qt::AlignCenter, QStringLiteral("Page %1 of %2").arg(page + 1).arg(pages()));
+            for (int dir : { -1, 1 }) {
+                if (page + dir < 0 || page + dir >= pages()) continue;
+                const QPointF c(dir < 0 ? r.left() + 22 * s : r.right() - 22 * s, r.center().y());
+                p.setRenderHint(QPainter::Antialiasing);
+                p.setPen(QPen(Qt::black, 1.5 * s, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                p.drawPolyline(QPolygonF() << c + QPointF(-3 * dir * s, -6 * s) << c + QPointF(3 * dir * s, 0) << c + QPointF(-3 * dir * s, 6 * s));
+            }
         }
     }
     void mousePressEvent(QMouseEvent *ev) override { ev->accept(); }
     void mouseReleaseEvent(QMouseEvent *ev) override {
         ev->accept();
-        const int i = int((ev->position().y() - 5 * s) / (RowH * s));
-        if (!rect().contains(ev->position().toPoint()) || i < 0 || i >= labels.size()) return;
+        const int row = int((ev->position().y() - 5 * s) / (RowH * s)), i = page * rows + row;
+        if (!rect().contains(ev->position().toPoint()) || row < 0) return;
+        if (pages() > 1 && row >= rows) {
+            const int to = qBound(0, page + (ev->position().x() < width() / 2.0 ? -1 : 1), pages() - 1);
+            if (to != page) { page = to; update(); }
+            return;
+        }
+        if (i >= labels.size()) return;
         QTimer::singleShot(0, this, [this, i] {
             const auto d = done; // this may delete us
             d(i);
@@ -982,8 +1012,10 @@ protected:
     }
 
 private:
+    int pages() const { return rows > 0 ? (labels.size() + rows - 1) / rows : 1; }
+
     QStringList labels;
-    int current;
+    int current, rows = 0, page = 0;
     qreal s;
     std::function<void(int)> done;
 };

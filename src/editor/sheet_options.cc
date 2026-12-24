@@ -3,6 +3,8 @@
 
 #include "common.h"
 
+#include <algorithm>
+
 // Options: the selected widget's choices.
 class NHUIOptionsSheet : public NHUISheet {
 public:
@@ -17,9 +19,11 @@ public:
                     row.choices.append({ x.first, x.second });
             } else if (spec.kind == NHUI_OPT_SOURCE) {
                 NHUIData data;
-                if (data.isOpen())
-                    for (const NHUICollection &c : data.collections(8, 0))
-                        row.choices.append({ QStringLiteral("collection:") + c.name, c.name });
+                QStringList names;
+                for (const NHUICollection &c : data.collections(1000, 0)) names << c.name;
+                std::sort(names.begin(), names.end(), [](const QString &a, const QString &b) { return a.localeAwareCompare(b) < 0; });
+                for (const QString &n : names)
+                    row.choices.append({ QStringLiteral("collection:") + n, n });
             } else if (spec.kind == NHUI_OPT_IMAGE) {
                 for (const QString &f : nhui_images()) {
                     if (f.startsWith(QLatin1String("wallpaper"))) continue;
