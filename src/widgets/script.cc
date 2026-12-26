@@ -625,7 +625,7 @@ private:
 
     QString lookKey() const {
         return QString::number(look.kind) + look.tint + QString::number(look.tintCard) + variant + QLatin1Char(' ')
-             + nhui_accent().name() + QString::number(nhui_text_pct());
+             + nhui_accent().name() + QString::number(nhui_text_pct()) + nhui_look_font();
     }
 
     void follow() {
@@ -757,8 +757,8 @@ private:
         dirty = false;
         ops.clear();
         taps.clear();
-        if (!kind) { error = QStringLiteral("This widget's folder is gone"); return; }
-        if (!jsReady()) { error = QStringLiteral("Your own widgets don't work on this firmware yet"); return; }
+        if (!kind) { error = nhui_tr("This widget's folder is gone"); return; }
+        if (!jsReady()) { error = nhui_tr("Your own widgets don't work on this firmware yet"); return; }
         Engine *e = engine();
         if (e->runner.isError()) { setError(e->runner.toString()); return; }
         QJSValue fn = functionsOf(e, kind);
@@ -773,7 +773,7 @@ private:
         info.setProperty(QStringLiteral("colour"), nhui_colour_screen());
         info.setProperty(QStringLiteral("color"), nhui_colour_screen());
         info.setProperty(QStringLiteral("clock24"),
-            !QLocale::system().timeFormat(QLocale::ShortFormat).contains(QLatin1Char('a'), Qt::CaseInsensitive));
+            !nhui_locale().timeFormat(QLocale::ShortFormat).contains(QLatin1Char('a'), Qt::CaseInsensitive));
         drawnState = loadState(kind);
         drawnAt = QDateTime::currentDateTime();
         const QJSValue result = callLimited(e, e->runner.property(QStringLiteral("draw")),
@@ -1014,8 +1014,8 @@ private:
     void paintError(QPainter &p, const QRect &in) {
         p.setPen(look.fg());
         p.setFont(nhui_font(false, NHUI_SMALL));
-        const QString name = kind ? QString::fromUtf8(kind->label) : type.mid(5);
-        nhui_draw_lines(p, in, name + QStringLiteral(" couldn't draw: ") + error, 12);
+        const QString name = kind ? nhui_tr(kind->label.constData()) : type.mid(5);
+        nhui_draw_lines(p, in, nhui_tr("%1 couldn't draw: %2").arg(name, error), 12);
     }
 
     QJsonObject entry, data;

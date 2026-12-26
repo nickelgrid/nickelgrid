@@ -20,11 +20,16 @@ protected:
     static int swatchRows() { return (nhui_accent_count + 1 + PerRow - 1) / PerRow; }
 
     static qreal fullHeight() {
-        return HeadH + RowH + (nhui_colour_screen() ? CaptionH + swatchRows() * SwatchRowH + 8 : 0)
+        return HeadH + 2 * RowH + (nhui_colour_screen() ? CaptionH + swatchRows() * SwatchRowH + 8 : 0)
              + CaptionH + ((nhui_status_item_count + StatusCols - 1) / StatusCols) * CheckH + 16;
     }
 
-    QString title() const override { return QStringLiteral("Look"); }
+    QString title() const override { return nhui_tr("Look"); }
+
+    // Kobo's own mix of its two, or one font for everything.
+    static QStringList fontValues() { return QStringList{ QString() } + nhui_font_choices(); }
+    static QStringList fontLabels() { return QStringList{ nhui_tr("Automatic") } + nhui_font_choices(); }
+    QRectF fontAnchor;
 
     void paintBody(QPainter &p, const QRectF &body) override {
         // Text size: the same letters, larger.
@@ -38,12 +43,16 @@ protected:
             fonts << nhui_serif_font((13 + 3 * i) * s());
             if (pct == textSize(i)) cur = i;
         }
-        buttonRow(p, row, QStringLiteral("Text size"), labels, cur, 100, true, fonts);
+        buttonRow(p, row, nhui_tr("Text size"), labels, cur, 100, true, fonts);
         rowLine(p, row);
-        qreal y = row.bottom();
+        const QRectF frow = rowAt(body, row.bottom());
+        const QString font = nhui_look_font();
+        fontAnchor = dropRow(p, frow, nhui_tr("Font"), font.isEmpty() ? nhui_tr("Automatic") : fontLabel(font), 150, font);
+        rowLine(p, frow);
+        qreal y = frow.bottom();
 
         if (nhui_colour_screen()) {
-            rowLabel(p, QRectF(body.left(), y + 4 * s(), body.width(), (CaptionH - 4) * s()), QStringLiteral("Accent colour"));
+            rowLabel(p, QRectF(body.left(), y + 4 * s(), body.width(), (CaptionH - 4) * s()), nhui_tr("Accent colour"));
             y += CaptionH * s();
             const int n = nhui_accent_count + 1;
             const qreal cell = body.width() / PerRow, d = qMin(cell - 14 * s(), 36 * s()), rowH = SwatchRowH * s();
@@ -69,13 +78,13 @@ protected:
         }
 
         // Status bar: the parts that show there.
-        rowLabel(p, QRectF(body.left(), y + 4 * s(), body.width(), (CaptionH - 4) * s()), QStringLiteral("Status bar"));
+        rowLabel(p, QRectF(body.left(), y + 4 * s(), body.width(), (CaptionH - 4) * s()), nhui_tr("Status bar"));
         y += CaptionH * s();
         const QStringList hidden = nhui_status_hidden();
         QStringList names;
         QList<bool> shown;
         for (int i = 0; i < nhui_status_item_count; i++) {
-            names << QLatin1String(nhui_status_items[i].label);
+            names << nhui_tr(nhui_status_items[i].label);
             shown << !hidden.contains(QLatin1String(nhui_status_items[i].name));
         }
         checkGrid(p, body, y, StatusCols, names, shown, 300);
@@ -86,6 +95,15 @@ protected:
             nhui_config_set(QStringLiteral("look"), QStringLiteral("text_size"), QString::number(textSize(id - 100)));
             nhui_look_reload();
             ed->rebuild(ed->home->doc());
+        } else if (id == 150) {
+            openMenu(id, fontAnchor, fontLabels(), fontValues().indexOf(nhui_look_font()), [this](int i) {
+                nhui_config_set(QStringLiteral("look"), QStringLiteral("font"), fontValues()[i]);
+                nhui_look_reload();
+                ed->rebuild(ed->home->doc());
+                ed->updateUi();
+                update();
+            }, fontValues());
+            return;
         } else if (id >= 200 && id < 200 + nhui_accent_count && nhui_colour_screen()) {
             nhui_config_set(QStringLiteral("look"), QStringLiteral("accent"), QLatin1String(nhui_accents[id - 200].name));
             nhui_look_reload();
@@ -95,7 +113,7 @@ protected:
             QPointer<NHUIEditor> edp = ed;
             QPointer<NHUISheet> self = this;
             const QString cur = nhui_accent_name().startsWith(QLatin1Char('#')) ? nhui_accent_name() : QString();
-            nhui_nickel_text(ed, QStringLiteral("Accent colour"), cur, QStringLiteral("#rrggbb, like #2a7f62"),
+            nhui_nickel_text(ed, nhui_tr("Accent colour"), cur, nhui_tr("#rrggbb, like #2a7f62"),
                              [edp, self](const QString &text) {
                 QString t = text.trimmed().toLower();
                 if (!t.startsWith(QLatin1Char('#'))) t.prepend(QLatin1Char('#'));

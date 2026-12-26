@@ -24,6 +24,8 @@ accent=red           ; red (Kobo's own), tolino (Tolino's own blue), black, blue
                      ; orange, navy, sky, olive, brown, amber, wine, slate, or any
                      ; #rrggbb. Used everywhere in Nickel, not only Home
 text_size=100        ; 100, 115, 130 or 150: the size of the mod's widget text, in %
+font=                ; serif, sans or a font's name, for the mod's widgets; empty is Kobo's own mix
+language=            ; en, es or your own (translating.md); empty follows the Kobo
 
 [statusbar]
 hide=                ; status bar parts to hide, comma-separated: clock, light,
@@ -86,15 +88,19 @@ A restart opens the default page, and so does tapping the **Home** tab while
 Home is already up. That's the first page unless you set another next to
 `columns` at the top, such as `"default": 2` for the second. Its dot is a house.
 
-The wallpaper, accent and text size are the same on every page, and each
-of Nickel's tiles can only be on one. Pages you aren't looking at don't refresh
+A page can have its own wallpaper: put `"wallpaper": { "file": "dawn.png" }`
+next to its `columns`. `opacity` and `mode` work there too, and `"file": "none"`
+is plain white. Anything left out follows `config`.
+
+The accent, font and text size are the same on every page, and each of Nickel's
+tiles can only be on one. Pages you aren't looking at don't refresh
 or tick, and only the ones next to the current page stay loaded.
 
 The mod's own widgets draw to whatever size they get, and change their layout to suit it: a book card puts its cover beside the text when wide, on top when tall, and drops it at 1×1; stat cards shrink to one line each; text that does not fit ends in an ellipsis rather than being cut off. To see every widget at nine sizes, set `gallery=true` under `[debug]` (or a list of types, such as `gallery=shelf,clock`): about 8 seconds after Home appears, one sheet per widget and variant is written to `.adds/nickelgrid/gallery/`.
 
 | type | what | options |
 |---|---|---|
-| `clock` | time and date, sized to fill the widget | `date` (true), `time` (true; false makes it a date widget), `align` (`center`, `left`, `right`) |
+| `clock` | time and date, sized to fill the widget | `date` (true), `time` (true; false makes it a date widget) |
 | `stats` | stat cards side by side, or stacked when the widget is tall | `metrics`: any of `finished`, `in_progress`, `time`, `library`, `year` (finished this year), `streak`, `today` (default the first three); `dark_last` (true when more than one) |
 | `current` | the book in progress: cover when the widget is wide, title, author, progress, time left in the book and chapter. Tap to open it | `cover` (true, false; default when there is room); `book_title` (false hides the title) |
 | `highlight` | one of your highlights, set large in serif type, with its book. Tap to open the book | `pick`: `daily` (one per day, default), `random`, `latest`; `max_length` (400 characters); `title` |
@@ -102,10 +108,10 @@ The mod's own widgets draw to whatever size they get, and change their layout to
 | `week` | one box per day: filled when you read at least `goal_minutes`, hatched when you read less, today drawn heavier, with your streak. Without `days` it shows as many weeks as fit; at 1×1 it is the streak as a big number over this week's dots | `days` (as many weeks as fit; e.g. 28 for four), `goal_minutes` (15), `title` |
 | `series` | the next unfinished book in the series you read most recently. Tap to open it | `cover` (as for `current`) |
 | `upnext` | the book to read next, with the ones after it numbered where there is room. The queue is a collection of yours, the book you added first at the top; books leave it when you start them. With no collection, or nothing unread in it, it shows the next book in your series and then the unread books you have had longest. Tap a book to open it | `collection` (a collection name; default none); `title` |
-| `shelf` | as many covers as fit, in whichever rows and columns fill the widget best, with progress under them when there is room. Tap a cover to open it | `source`: `recent`, `reading`, `new`, `unread`, `finished` or `collection`; `collection` (a collection name; implies that source); `title` (default from the source; `""` for none); `columns`; `exclude_current` (false) |
+| `shelf` | as many covers as fit, in whichever rows and columns fill the widget best, with progress under them when there is room. Tap a cover to open it | `source`: `recent`, `reading`, `new`, `unread`, `finished` or `collection`; `collection` (a collection name; implies that source); `title` (default from the source; `""` for none); `status` (of a collection's books: `unread`, `reading`, `finished`); `limit` (the most covers to show); `columns`; `exclude_current` (false) |
 | `chapter` | the current book's chapter: its name, how far through it you are, the time Nickel estimates is left in it, and a map of the book with one segment per chapter. Tap to open the book | none |
 | `pace` | the day you will finish the current book at your recent pace (your average reading time per day, from the reading history), with that pace and the time left. Tap to open the book | `days` (14: how many recent days make the average), `cover` |
-| `mosaic` | covers of every book finished this year, packed as large as they fit, with the count. Tap a cover to open it | `source` (`year`, or any `shelf` source), `collection`, `author`, `limit` (60), `title` |
+| `mosaic` | covers of every book finished this year, packed as large as they fit, with the count. Tap a cover to open it | `source` (`year`, or any `shelf` source), `collection`, `status` (as for `shelf`), `author`, `limit` (60), `title` |
 | `rediscover` | one book picked for you each day: unread, put down more than a month ago, or any unfinished one, with when it arrived or was last opened. Tap to open it | `source`: `unread` (default), `forgotten`, `unfinished`; `pick`: `daily`, `random`, `oldest`; `cover`; `title` |
 | `collections` | your collections, most recently used first, each with a fan of covers and its book count. Tap to go to My Books | `limit` (6), `title` |
 | `word` | a word you looked up in the dictionary while reading, with the book and when. Tap to open the book | `pick`: `daily` (default), `random`, `latest`; `title` |
@@ -115,7 +121,7 @@ The mod's own widgets draw to whatever size they get, and change their layout to
 | `quote` | a quote from a text file you keep, a new one each day. In the file, quotes are separated by blank lines, a last line starting with a dash names the source, and lines starting with `#` are ignored | `file` (`quotes.txt` in `.adds/nickelgrid/`), `pick` (`daily`, `random`), `title` |
 | `actions` | buttons, laid out to stay as square as possible; names are left off when buttons are too small to read them, and wide buttons put the name beside the icon. Tap one to run it | `actions`: any of `books`, `discover`, `notebooks`, `activity`, `more` (Nickel's tabs), `sync`, `wifi` (turns airplane mode on or off; the icon shows the state), `sleep`, `koreader` (only when KOReader is installed), `button:NAME` (a custom button; see below) (default `books`, `sync`, `wifi`, `sleep`); `labels` (true) |
 | `image` | a picture from a file (PNG, JPEG, GIF or BMP). Transparent PNGs keep their transparency: the wallpaper, or the card's fill when the style has one, shows through, with clean soft edges. Tap to run `action`, if set | `file` (`image.png`; relative to `.adds/nickelgrid/` unless it starts with `/`), `mode`: `fit` (default, whole image), `fill` (cover and crop), `stretch`, `center` (natural size), `tile`; `opacity` (0-100, 100); `padding` (px; default none when bare, a little when framed); `align` (for `fit` and `center`); `action` (any `actions` action) |
-| `label` | text | `text`, `size` (px, 32), `bold`, `serif` (true), `align` |
+| `label` | text | `text`, `size` (px, 32), `bold` |
 
 **Headings.** A heading is one line of plain bold text, written as given.
 Widgets only show one by default when it says something the content doesn't:
@@ -123,6 +129,18 @@ Widgets only show one by default when it says something the content doesn't:
 pace"), `series` ("Next in The Orchard Cycle"), `calendar` (the month) and
 `rediscover` with the `forgotten` or `unfinished` source. Any widget with a
 `title` option takes your own heading; `""` removes it.
+
+**Text.** These work on every built-in widget they make a difference to:
+
+| option | what |
+|---|---|
+| `align` | `left`, `center` or `right`. Not for calendars, weeks, collections, the battery and buttons |
+| `font` | `serif`, `sans` or a font's name; without it, the one from **Look** |
+| `text_size` | 50 to 200, in %, instead of the one from **Look**. A label has `size` instead |
+
+Fonts are the ones Nickel offers for reading and any you put in the `fonts`
+folder. The editor lists them, each drawn in itself.
+One that isn't there falls back to Kobo's own.
 
 Every widget also takes a `style`, plus `radius` and `border` (px) to fine-tune it:
 
@@ -212,8 +230,8 @@ book, not a daily log, so the mod keeps its own in
 growth to the day you read it, when Home appears and when Nickel saves your
 reading while a book is open (as the Kobo goes to sleep). `week`, `calendar`, `pace`, `streak` and `today` are built from
 it, so they start empty when the mod is installed and fill in from then on.
-Reading done while the mod isn't installed is credited to the day Home next
-appears.
+Reading done while the mod isn't installed is credited to the day you last had
+the book open. Reading in KOReader isn't counted, as it keeps its own log.
 
 It also keeps each book's time per day, for the calendar's `bars` and
 `covers`. That starts with the version that added them: earlier days only have
@@ -277,7 +295,7 @@ Nickel set in the window. Those are the rules any restyling has to outrank. A pa
 (1072x1448 on the Clara Colour) avoids scaling. Busy or dark images make
 Nickel's text hard to read; `opacity=50`-`70` helps. Changes apply after a reboot.
 
-## Look: accent colour, text size and status bar
+## Look: accent colour, text and status bar
 - **Accent** replaces Nickel's red (blue on a Tolino) everywhere: the active tab's line, label and
   icon, buttons and highlights in Nickel's own screens, and the mod's widgets.
   It works by swapping `#bf0000` (`#007dcb` on a Tolino) in Nickel's style sheets and named colours,
@@ -286,6 +304,8 @@ Nickel's text hard to read; `opacity=50`-`70` helps. Changes apply after a reboo
   stay red until that screen is rebuilt, or after a restart.
 - **Text size** scales headings, body text and captions in the mod's widgets.
   Nickel's own screens keep their size (use Nickel's own font settings there).
+- **Font** changes the mod's widgets, JavaScript ones included. Nickel's own
+  screens keep theirs.
 - **Hidden status bar parts** are hidden on Home only; My Books, the reader and
   every other screen show the full status bar. On Home they keep their space for
   the clock, so the icons stay on the right, and hiding brightness or search also
@@ -331,9 +351,9 @@ A cog sits first in the status bar, before brightness, while Home is showing. Ta
 - **Resize:** drag the corner handle, or tap the handle and then the cell for the new corner.
 - **Add:** with nothing selected, tap a free cell (the widget goes there) or **Add** in the bar. The sheet shows each widget as it would look, with your own data, in groups: Reading, Library, Device, Nickel (Nickel's tiles that are not on any page) and Yours (JavaScript widgets, if there are any).
 - **Pages:** swipe to change page. Swiping past the last one gives you a new page, and pages left empty are dropped when you finish. To move a widget to another page, select it, swipe (starting outside the widget, unless it's as wide as the page), then tap a free cell or **Place here**.
-- **Style** shows the selected widget in all six looks, then its colour: none, the accent (marked **A**) or a palette colour, and whether it colours the marks or the whole card. **Options** shows its few choices as rows of buttons, switches, tick boxes, lists and steppers.
-- **Page** has arrows to go to another page, the bin to remove this one and **+** to add one. Tap **Page 1 of 3** between the arrows to move the page earlier or later, or to make it the default, which a house marks. It also sets this page's grid size (3 × 5, 4 × 6 or 4 × 8), the wallpaper, its strength (100, 80, 60 or 40%), and whether it runs under the status bar, both bars, or neither. These apply straight away, by editing `config`. The thumbnails are none, images in `.adds/nickelgrid/`, and the current picture if it lives elsewhere. The folder tile opens a browser for the whole Kobo storage: folders first, then pictures (PNG, JPEG, GIF, BMP), twelve to a page, with a back arrow to go up. Hidden folders (starting with a dot) are skipped, except the mod's own `.adds/nickelgrid/`, which is pinned first as "Home screen" so every picture there can be picked even when the row only has room for four. The browser opens in the folder of the current wallpaper. Picking a picture outside the mod's folder saves its full path, for example `file=/mnt/onboard/Pictures/dawn.png`. Changing the grid size scales every widget to the new grid; one that no longer fits moves to the nearest free space, shrinking if it must, and is only dropped when nothing is left (Undo brings it back).
-- **Look** (with nothing selected) sets the text size, the accent colour and which status bar parts show. The accent has fifteen colours plus a **#** swatch that opens Nickel's keyboard for any `#rrggbb` (the `#` can be left out). Each applies straight away, everywhere. Ticked status bar parts are shown.
+- **Style** shows the selected widget in all six looks, then its colour: none, the accent (marked **A**) or a palette colour, and whether it colours the marks or the whole card. **Options** shows its few choices as rows of buttons, switches, tick boxes, lists and steppers. **Advanced** opens the rest: alignment, font, text size and, for covers, how many.
+- **Page** has arrows to go to another page, the bin to remove this one and **+** to add one. Tap **Page 1 of 3** between the arrows to move the page earlier or later, or to make it the default, which a house marks. It also sets this page's grid size (3 × 5, 4 × 6 or 4 × 8), the wallpaper and its strength (100, 80, 60 or 40%). **Advanced** has a switch to use the wallpaper only on this page, and whether wallpapers run under the status bar, both bars, or neither. Apart from a page's own wallpaper, which is saved with the layout, these apply straight away by editing `config`. The thumbnails are none, images in `.adds/nickelgrid/`, and the current picture if it lives elsewhere. The folder tile opens a browser for the whole Kobo storage: folders first, then pictures (PNG, JPEG, GIF, BMP), twelve to a page, with a back arrow to go up. Hidden folders (starting with a dot) are skipped, except the mod's own `.adds/nickelgrid/`, which is pinned first as "Home screen" so every picture there can be picked even when the row only has room for four. The browser opens in the folder of the current wallpaper. Picking a picture outside the mod's folder saves its full path, for example `file=/mnt/onboard/Pictures/dawn.png`. Changing the grid size scales every widget to the new grid; one that no longer fits moves to the nearest free space, shrinking if it must, and is only dropped when nothing is left (Undo brings it back).
+- **Look** (with nothing selected) sets the text size, the font, the accent colour and which status bar parts show. The accent has fifteen colours plus a **#** swatch that opens Nickel's keyboard for any `#rrggbb` (the `#` can be left out). Each applies straight away, everywhere. Ticked status bar parts are shown.
 - **Typing:** a label's text and the heading of shelf, highlight, week, collections, word, author, quote and similar widgets are fields under **Options**. Tapping one opens Nickel's own text dialog and keyboard (the same ones Nickel uses for renaming, with its accents and symbol pages); **Save** or **Go** keeps the text, **Cancel** leaves it. For headings, the switch beside the field turns the heading off (on again brings back the automatic one), and saving an empty field goes back to the widget's own. If a firmware lacks Nickel's dialog, the sheet falls back to a simple keyboard of its own.
 - **Undo** steps back through layout changes, on every page. **Done**, or the cog again, saves.
 

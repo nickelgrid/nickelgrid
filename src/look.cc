@@ -3,12 +3,18 @@
 #include <QAnyStringView>
 #include <QApplication>
 #include <QEvent>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QFont>
+#include <QFontDatabase>
 #include <QHash>
 #include <QImage>
 #include <QLabel>
+#include <QMap>
 #include <QPixmap>
 #include <QPointer>
+#include <QRawFont>
 #include <QRegularExpression>
 #include <QSizePolicy>
 #include <QTimer>
@@ -85,6 +91,7 @@ struct Look {
     QString accentName = QStringLiteral("red");
     QColor accent = QColor(0xbf, 0x00, 0x00);
     int textPct = 100;
+    QString font;                // "serif", "sans", a family, or empty
     QStringList hidden;          // nhui_status_items names
     QStringList hiddenWidgets;   // their widget object names
 };
@@ -125,6 +132,8 @@ void load() {
     bool ok = false;
     const int t = nhui_config_get(QStringLiteral("look"), QStringLiteral("text_size")).toInt(&ok);
     l.textPct = ok ? qBound(100, t, 150) : 100;
+
+    l.font = nhui_config_get(QStringLiteral("look"), QStringLiteral("font")).trimmed();
 
     l.hidden.clear();
     l.hiddenWidgets.clear();
@@ -209,6 +218,91 @@ QColor nhui_named_colour(const QString &name) {
 }
 QString nhui_accent_name() { return cur().accentName; }
 int nhui_text_pct() { return cur().textPct; }
+QString nhui_look_font() { return cur().font; }
+
+// --- fonts
+
+// The family of each file in the Kobo's fonts folder, read again when the
+// folder changes. Read into memory: an open file would keep the Kobo from
+// connecting to a computer.
+static const QMap<QString, QString> &nhui_own_fonts() {
+    static QMap<QString, QString> families; // by file
+    static QStringList seen;
+    const QDir dir(QStringLiteral("/mnt/onboard/fonts"));
+    const QStringList files = dir.entryList({ QStringLiteral("*.ttf"), QStringLiteral("*.otf"), QStringLiteral("*.ttc") }, QDir::Files, QDir::Name);
+    if (files == seen) return families;
+    seen = files;
+    families.clear();
+    for (const QString &name : files) {
+        QFile f(dir.filePath(name));
+        if (name.startsWith(QLatin1Char('.')) || f.size() > 24 * 1024 * 1024 || !f.open(QIODevice::ReadOnly)) continue;
+        const QRawFont raw(f.readAll(), 12);
+        if (raw.isValid() && !raw.familyName().isEmpty()) families.insert(dir.filePath(name), raw.familyName());
+    }
+    return families;
+}
+
+// Which fonts are there. Asked again each time Home shows: Nickel drops added
+// ones, ours too, when a computer connects.
+static QHash<QString, bool> nhui_known_fonts;
+
+QString nhui_font_family(const QString &font, bool serif) {
+    const QString want = font.isEmpty() ? cur().font : font;
+    if (want == QLatin1String("sans") || (want.isEmpty() && !serif)) return nhui_sans_family();
+    if (want.isEmpty() || want == QLatin1String("serif")) return QStringLiteral("DefaultSerif");
+    QHash<QString, bool> &known = nhui_known_fonts;
+    auto it = known.constFind(want);
+    if (it == known.constEnd()) {
+        bool have = QFontDatabase().families().contains(want);
+        if (!have) {
+            const QMap<QString, QString> &own = nhui_own_fonts();
+            for (auto o = own.constBegin(); o != own.constEnd(); ++o) {
+                QFile f(o.key());
+                if (o.value() == want && f.open(QIODevice::ReadOnly))
+                    have |= QFontDatabase::addApplicationFontFromData(f.readAll()) >= 0;
+            }
+        }
+        if (!have) nh_log("look: no font called '%s', using Kobo's", qPrintable(want));
+        it = known.insert(want, have);
+    }
+    return *it ? want : serif ? QStringLiteral("DefaultSerif") : nhui_sans_family();
+}
+
+QStringList nhui_font_choices() {
+    // Nickel leaves these out of its own list: stand-ins, and fonts for its
+    // screens or a single script.
+    static const char *const hidden[] = { "Default", "DejaVu ", "M+ ", "Monospace", "Noto Sans ", "Noto Serif ",
+                                          "Sans Serif", "Serif", "TeX Gyre " };
+    QStringList out;
+    for (const QString &f : QFontDatabase().families()) {
+        bool skip = f.startsWith(QLatin1Char('.')) || (f == QLatin1String("Bariol") && !nhui_tolino());
+        for (const char *h : hidden) skip |= f.startsWith(QLatin1String(h));
+        if (!skip) out << f;
+    }
+    // One font under two names on Qt 6; Nickel lists it as the second.
+    if (out.contains(QStringLiteral("Texturina Medium"))) out.removeAll(QStringLiteral("Texturina"));
+    out += nhui_own_fonts().values();
+    out.removeDuplicates();
+    out.sort(Qt::CaseInsensitive);
+    return out;
+}
+
+QFont nhui_font_sample(const QString &font, const QString &text, int px) {
+    QFont plain(nhui_title_family());
+    plain.setPixelSize(px);
+    // A big one of the reader's own would take long to load just for this.
+    if (!nhui_known_fonts.value(font)) {
+        const QMap<QString, QString> &own = nhui_own_fonts();
+        for (auto o = own.constBegin(); o != own.constEnd(); ++o)
+            if (o.value() == font && QFileInfo(o.key()).size() > 4 * 1024 * 1024) return plain;
+    }
+    QFont f(nhui_font_family(font, true));
+    f.setPixelSize(px);
+    const QRawFont raw = QRawFont::fromFont(f);
+    for (const QChar &c : text)
+        if (!raw.supportsCharacter(c)) return plain;
+    return f;
+}
 QStringList nhui_status_hidden() { return cur().hidden; }
 
 // --- hooks (registered in nickelgrid.cc)
@@ -403,6 +497,7 @@ public:
     using QObject::QObject;
 protected:
     bool eventFilter(QObject *, QEvent *ev) override {
+        if (ev->type() == QEvent::Show) nhui_known_fonts.clear();
         if (ev->type() == QEvent::Show || ev->type() == QEvent::Hide)
             QTimer::singleShot(0, this, [] { applyStatusParts(); });
         return false;

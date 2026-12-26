@@ -38,6 +38,12 @@ NHUIWidget *nhui_create_widget(const QString &type, const QJsonObject &o, QWidge
     }
     if (w) {
         w->setVariant(nhui_variant(o));
+        NHUIText t;
+        t.font = o.value(QStringLiteral("font")).toString();
+        const int pct = o.value(QStringLiteral("text_size")).toInt(0);
+        t.pct = pct > 0 ? qBound(50, pct, 200) : 0;
+        t.align = int(nhui_align(o, Qt::Alignment()));
+        w->setText(t);
         w->setLook(nhui_look(o, look));
     }
     return w;

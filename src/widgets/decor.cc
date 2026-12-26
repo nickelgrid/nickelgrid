@@ -62,7 +62,7 @@ protected:
         if (index < 0) {
             p.setFont(nhui_font(false, NHUI_BODY));
             nhui_draw_wrapped(p, QRect(in.left(), top, in.width(), in.bottom() - top),
-                              QStringLiteral("Add quotes to %1, separated by blank lines.").arg(file.section(QLatin1Char('/'), -3)));
+                              nhui_tr("Add quotes to %1, separated by blank lines.").arg(file.section(QLatin1Char('/'), -3)));
             return;
         }
         const Q &q = quotes[index];
@@ -72,10 +72,10 @@ protected:
         const QString text = QStringLiteral("\u201c%1\u201d").arg(q.text);
         const int px = nhui_fit_wrapped(text, nhui_font(true, 0), textR, qMin(textR.height() / 3, 46), 16);
         p.setFont(nhui_font(true, px));
-        p.drawText(textR, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, text);
+        p.drawText(textR, nhui_side() | Qt::AlignVCenter | Qt::TextWordWrap, text);
         if (sh) {
             p.setFont(sf);
-            p.drawText(QRect(in.left(), in.bottom() - sh, in.width(), sh), Qt::AlignLeft | Qt::AlignVCenter,
+            p.drawText(QRect(in.left(), in.bottom() - sh, in.width(), sh), nhui_side() | Qt::AlignVCenter,
                        QFontMetrics(sf).elidedText(QStringLiteral("\u2014 ") + q.source, Qt::ElideRight, in.width()));
         }
     }
@@ -155,7 +155,7 @@ protected:
             p.setPen(look.fg());
             p.setFont(nhui_font(false, NHUI_SMALL));
             p.drawText(in.adjusted(12, 12, -12, -12), Qt::AlignCenter | Qt::TextWordWrap,
-                       QStringLiteral("Image not found:\n%1").arg(file.section(QLatin1Char('/'), -1)));
+                       nhui_tr("Image not found:\n%1").arg(file.section(QLatin1Char('/'), -1)));
             return;
         }
 

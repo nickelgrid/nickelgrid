@@ -65,16 +65,16 @@ protected:
 
     static QString label(int b) {
         switch (b) {
-        case BtnAdd:     return QStringLiteral("Add");
-        case BtnPage:    return QStringLiteral("Page");
-        case BtnUndo:    return QStringLiteral("Undo");
-        case BtnDone:    return QStringLiteral("Done");
-        case BtnStyle:   return QStringLiteral("Style");
-        case BtnOptions: return QStringLiteral("Options");
-        case BtnLook:    return QStringLiteral("Look");
-        case BtnPlace:   return QStringLiteral("Place here");
-        case BtnCancel:  return QStringLiteral("Cancel");
-        default:         return QStringLiteral("Remove");
+        case BtnAdd:     return nhui_tr("Add");
+        case BtnPage:    return nhui_tr("Page");
+        case BtnUndo:    return nhui_tr("Undo");
+        case BtnDone:    return nhui_tr("Done");
+        case BtnStyle:   return nhui_tr("Style");
+        case BtnOptions: return nhui_tr("Options");
+        case BtnLook:    return nhui_tr("Look");
+        case BtnPlace:   return nhui_tr("Place here");
+        case BtnCancel:  return nhui_tr("Cancel");
+        default:         return nhui_tr("Remove");
         }
     }
 

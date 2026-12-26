@@ -6,6 +6,7 @@
 #define NHUI_EDITOR_COMMON_H
 
 #include "../look.h"
+#include "../lang.h"
 #include "../layouts.h"
 #include "../widgets.h"
 #include "../actions.h"
@@ -54,7 +55,7 @@ extern void       (*NHUI_TextEditField_onLoadKeyboard)(void *self, int keyboardS
 #endif
 
 enum { NHUI_READING, NHUI_LIBRARY, NHUI_DEVICE, NHUI_NICKEL, NHUI_USER, NHUI_GROUPS };
-static const char *const nhui_group_names[NHUI_GROUPS] = { "Reading", "Library", "Device", "Nickel", "Yours" };
+static const char *const nhui_group_names[NHUI_GROUPS] = { "Reading|group", "Library", "Device", "Nickel", "Yours" };
 
 NHUI_TABLE const struct NHUIKind {
     const char *type, *label;
@@ -84,9 +85,9 @@ NHUI_TABLE const struct NHUIKind {
     { "image",       "Image",        NHUI_DEVICE,  2, 2, "bare" },
     { "label",       "Label",        NHUI_DEVICE,  4, 1, "bare" },
     { "nickel:current",   "Current read", NHUI_NICKEL, 2, 3, nullptr },
-    { "nickel:slot1",     "Tile",         NHUI_NICKEL, 2, 3, nullptr },
+    { "nickel:slot1",     "Tile|nickel",  NHUI_NICKEL, 2, 3, nullptr },
     { "nickel:mybooks",   "My Books",     NHUI_NICKEL, 2, 2, nullptr },
-    { "nickel:slot2",     "Tile",         NHUI_NICKEL, 2, 2, nullptr },
+    { "nickel:slot2",     "Tile|nickel",  NHUI_NICKEL, 2, 2, nullptr },
     { "nickel:discover",  "Discover",     NHUI_NICKEL, 2, 1, nullptr },
     { "nickel:smartlink", "Link",         NHUI_NICKEL, 2, 1, nullptr },
 };
@@ -132,6 +133,8 @@ enum NHUIOptKind {
     NHUI_OPT_CLOCK,      // the clock's time / date pair
     NHUI_OPT_SOURCE,     // a shelf source, the collections included
     NHUI_OPT_IMAGE,      // an image file in the mod's folder
+    NHUI_OPT_MORE,       // the row that opens the advanced ones
+    NHUI_OPT_FONT,       // the choices, then the Kobo's fonts
     NHUI_OPT_TEXT,       // typed on the sheet's keyboard; choices is the placeholder
 };
 
@@ -142,9 +145,9 @@ NHUI_TABLE const struct NHUIOptSpec {
     const char *def;
     int min, max, step;
     const char *label; // a user widget's own; see nhui_opt_label()
+    bool advanced;     // in the part of the sheet that starts closed
 } nhui_builtin_opts[] = {
     { "clock",      "",        NHUI_OPT_CLOCK,     "both|Time + date;time|Time;date|Date", "both", 0, 0, 0 },
-    { "clock",      "align",   NHUI_OPT_CHOICE,    "left|Left;center|Centre;right|Right", "center", 0, 0, 0 },
     { "clock",      "hours",   NHUI_OPT_CHOICE,    "|Auto;12|12-hour;24|24-hour", "", 0, 0, 0 },
     { "stats",      "metrics", NHUI_OPT_MULTI,     "finished|Finished;in_progress|Reading;time|Time read;library|Library;year|This year;streak|Streak;today|Today",
                                                    "finished,in_progress,time", 0, 0, 0 },
@@ -158,10 +161,12 @@ NHUI_TABLE const struct NHUIOptSpec {
     { "week",       "goal_minutes", NHUI_OPT_STEPPER, "%1 min a day", "15", 5, 180, 5 },
     { "series",     "cover",   NHUI_OPT_BOOL,      "|Auto;true|Show;false|Hide", "", 0, 0, 0 },
     { "shelf",      "source",  NHUI_OPT_SOURCE,    "recent|Recent;reading|Reading;new|New;unread|Unread;finished|Finished", "recent", 0, 0, 0 },
+    { "shelf",      "status",  NHUI_OPT_CHOICE,    "|All;unread|Unread;reading|Reading;finished|Finished", "", 0, 0, 0 }, // of a collection
     { "upnext",     "source",  NHUI_OPT_SOURCE,    "auto|Automatic", "auto", 0, 0, 0 },
     { "pace",       "days",    NHUI_OPT_INTCHOICE, "7|7 days;14|14 days;30|30 days", "14", 0, 0, 0 },
     { "pace",       "cover",   NHUI_OPT_BOOL,      "|Auto;true|Show;false|Hide", "", 0, 0, 0 },
     { "mosaic",     "source",  NHUI_OPT_SOURCE,    "year|This year;recent|Recent;unread|Unread;finished|Finished", "year", 0, 0, 0 },
+    { "mosaic",     "status",  NHUI_OPT_CHOICE,    "|All;unread|Unread;reading|Reading;finished|Finished", "", 0, 0, 0 }, // of a collection
     { "rediscover", "source",  NHUI_OPT_CHOICE,    "unread|Unread;forgotten|Set aside;unfinished|Unfinished", "unread", 0, 0, 0 },
     { "rediscover", "pick",    NHUI_OPT_CHOICE,    "daily|Daily;random|Random;oldest|Oldest", "daily", 0, 0, 0 },
     { "collections","limit",   NHUI_OPT_STEPPER,   "%1 collections", "6", 1, 12, 1 },
@@ -179,7 +184,6 @@ NHUI_TABLE const struct NHUIOptSpec {
     { "label",      "text",    NHUI_OPT_TEXT,      "Text", "Home", 0, 0, 0 },
     { "label",      "size",    NHUI_OPT_STEPPER,   "%1 px", "32", 16, 120, 4 },
     { "label",      "bold",    NHUI_OPT_BOOL,      "false|Regular;true|Bold", "false", 0, 0, 0 },
-    { "label",      "serif",   NHUI_OPT_BOOL,      "true|Serif;false|Sans", "true", 0, 0, 0 },
     // Headings: empty is the widget's own, "None" removes it.
     { "shelf",      "title",   NHUI_OPT_TEXT,      "Heading", "", 0, 0, 0 },
     { "upnext",     "title",   NHUI_OPT_TEXT,      "Heading", "", 0, 0, 0 },
@@ -191,6 +195,68 @@ NHUI_TABLE const struct NHUIOptSpec {
     { "word",       "title",   NHUI_OPT_TEXT,      "Heading", "", 0, 0, 0 },
     { "author",     "title",   NHUI_OPT_TEXT,      "Heading", "", 0, 0, 0 },
     { "quote",      "title",   NHUI_OPT_TEXT,      "Heading", "", 0, 0, 0 },
+    // Advanced: the same rows in the same order for every widget they do
+    // something for.
+    { "clock",      "align",   NHUI_OPT_CHOICE,    "left|Left;center|Centre;right|Right", "center", 0, 0, 0, nullptr, true },
+    { "clock",      "font",    NHUI_OPT_FONT,      "|Same as Look", "", 0, 0, 0, nullptr, true },
+    { "clock",      "text_size", NHUI_OPT_INTCHOICE, "|Same as Look;80|80%;100|100%;115|115%;130|130%;150|150%", "", 0, 0, 0, nullptr, true },
+    { "stats",      "align",   NHUI_OPT_CHOICE,    "left|Left;center|Centre;right|Right", "left", 0, 0, 0, nullptr, true },
+    { "stats",      "font",    NHUI_OPT_FONT,      "|Same as Look", "", 0, 0, 0, nullptr, true },
+    { "stats",      "text_size", NHUI_OPT_INTCHOICE, "|Same as Look;80|80%;100|100%;115|115%;130|130%;150|150%", "", 0, 0, 0, nullptr, true },
+    { "current",    "align",   NHUI_OPT_CHOICE,    "left|Left;center|Centre;right|Right", "left", 0, 0, 0, nullptr, true },
+    { "current",    "font",    NHUI_OPT_FONT,      "|Same as Look", "", 0, 0, 0, nullptr, true },
+    { "current",    "text_size", NHUI_OPT_INTCHOICE, "|Same as Look;80|80%;100|100%;115|115%;130|130%;150|150%", "", 0, 0, 0, nullptr, true },
+    { "highlight",  "align",   NHUI_OPT_CHOICE,    "left|Left;center|Centre;right|Right", "left", 0, 0, 0, nullptr, true },
+    { "highlight",  "font",    NHUI_OPT_FONT,      "|Same as Look", "", 0, 0, 0, nullptr, true },
+    { "highlight",  "text_size", NHUI_OPT_INTCHOICE, "|Same as Look;80|80%;100|100%;115|115%;130|130%;150|150%", "", 0, 0, 0, nullptr, true },
+    { "goal",       "align",   NHUI_OPT_CHOICE,    "left|Left;center|Centre;right|Right", "left", 0, 0, 0, nullptr, true },
+    { "goal",       "font",    NHUI_OPT_FONT,      "|Same as Look", "", 0, 0, 0, nullptr, true },
+    { "goal",       "text_size", NHUI_OPT_INTCHOICE, "|Same as Look;80|80%;100|100%;115|115%;130|130%;150|150%", "", 0, 0, 0, nullptr, true },
+    { "series",     "align",   NHUI_OPT_CHOICE,    "left|Left;center|Centre;right|Right", "left", 0, 0, 0, nullptr, true },
+    { "series",     "font",    NHUI_OPT_FONT,      "|Same as Look", "", 0, 0, 0, nullptr, true },
+    { "series",     "text_size", NHUI_OPT_INTCHOICE, "|Same as Look;80|80%;100|100%;115|115%;130|130%;150|150%", "", 0, 0, 0, nullptr, true },
+    { "upnext",     "align",   NHUI_OPT_CHOICE,    "left|Left;center|Centre;right|Right", "left", 0, 0, 0, nullptr, true },
+    { "upnext",     "font",    NHUI_OPT_FONT,      "|Same as Look", "", 0, 0, 0, nullptr, true },
+    { "upnext",     "text_size", NHUI_OPT_INTCHOICE, "|Same as Look;80|80%;100|100%;115|115%;130|130%;150|150%", "", 0, 0, 0, nullptr, true },
+    { "pace",       "align",   NHUI_OPT_CHOICE,    "left|Left;center|Centre;right|Right", "left", 0, 0, 0, nullptr, true },
+    { "pace",       "font",    NHUI_OPT_FONT,      "|Same as Look", "", 0, 0, 0, nullptr, true },
+    { "pace",       "text_size", NHUI_OPT_INTCHOICE, "|Same as Look;80|80%;100|100%;115|115%;130|130%;150|150%", "", 0, 0, 0, nullptr, true },
+    { "rediscover", "align",   NHUI_OPT_CHOICE,    "left|Left;center|Centre;right|Right", "left", 0, 0, 0, nullptr, true },
+    { "rediscover", "font",    NHUI_OPT_FONT,      "|Same as Look", "", 0, 0, 0, nullptr, true },
+    { "rediscover", "text_size", NHUI_OPT_INTCHOICE, "|Same as Look;80|80%;100|100%;115|115%;130|130%;150|150%", "", 0, 0, 0, nullptr, true },
+    { "word",       "align",   NHUI_OPT_CHOICE,    "left|Left;center|Centre;right|Right", "left", 0, 0, 0, nullptr, true },
+    { "word",       "font",    NHUI_OPT_FONT,      "|Same as Look", "", 0, 0, 0, nullptr, true },
+    { "word",       "text_size", NHUI_OPT_INTCHOICE, "|Same as Look;80|80%;100|100%;115|115%;130|130%;150|150%", "", 0, 0, 0, nullptr, true },
+    { "author",     "align",   NHUI_OPT_CHOICE,    "left|Left;center|Centre;right|Right", "left", 0, 0, 0, nullptr, true },
+    { "author",     "font",    NHUI_OPT_FONT,      "|Same as Look", "", 0, 0, 0, nullptr, true },
+    { "author",     "text_size", NHUI_OPT_INTCHOICE, "|Same as Look;80|80%;100|100%;115|115%;130|130%;150|150%", "", 0, 0, 0, nullptr, true },
+    { "chapter",    "align",   NHUI_OPT_CHOICE,    "left|Left;center|Centre;right|Right", "left", 0, 0, 0, nullptr, true },
+    { "chapter",    "font",    NHUI_OPT_FONT,      "|Same as Look", "", 0, 0, 0, nullptr, true },
+    { "chapter",    "text_size", NHUI_OPT_INTCHOICE, "|Same as Look;80|80%;100|100%;115|115%;130|130%;150|150%", "", 0, 0, 0, nullptr, true },
+    { "quote",      "align",   NHUI_OPT_CHOICE,    "left|Left;center|Centre;right|Right", "left", 0, 0, 0, nullptr, true },
+    { "quote",      "font",    NHUI_OPT_FONT,      "|Same as Look", "", 0, 0, 0, nullptr, true },
+    { "quote",      "text_size", NHUI_OPT_INTCHOICE, "|Same as Look;80|80%;100|100%;115|115%;130|130%;150|150%", "", 0, 0, 0, nullptr, true },
+    { "shelf",      "align",   NHUI_OPT_CHOICE,    "left|Left;center|Centre;right|Right", "left", 0, 0, 0, nullptr, true },
+    { "shelf",      "font",    NHUI_OPT_FONT,      "|Same as Look", "", 0, 0, 0, nullptr, true },
+    { "shelf",      "text_size", NHUI_OPT_INTCHOICE, "|Same as Look;80|80%;100|100%;115|115%;130|130%;150|150%", "", 0, 0, 0, nullptr, true },
+    { "shelf",      "limit",   NHUI_OPT_STEPPER,   "%1", "0", 0, 24, 1, nullptr, true },
+    { "mosaic",     "align",   NHUI_OPT_CHOICE,    "|Auto;left|Left;center|Centre;right|Right", "", 0, 0, 0, nullptr, true },
+    { "mosaic",     "font",    NHUI_OPT_FONT,      "|Same as Look", "", 0, 0, 0, nullptr, true },
+    { "mosaic",     "text_size", NHUI_OPT_INTCHOICE, "|Same as Look;80|80%;100|100%;115|115%;130|130%;150|150%", "", 0, 0, 0, nullptr, true },
+    { "mosaic",     "limit",   NHUI_OPT_STEPPER,   "%1", "0", 0, 60, 1, nullptr, true },
+    { "week",       "font",    NHUI_OPT_FONT,      "|Same as Look", "", 0, 0, 0, nullptr, true },
+    { "week",       "text_size", NHUI_OPT_INTCHOICE, "|Same as Look;80|80%;100|100%;115|115%;130|130%;150|150%", "", 0, 0, 0, nullptr, true },
+    { "collections","font",    NHUI_OPT_FONT,      "|Same as Look", "", 0, 0, 0, nullptr, true },
+    { "collections","text_size", NHUI_OPT_INTCHOICE, "|Same as Look;80|80%;100|100%;115|115%;130|130%;150|150%", "", 0, 0, 0, nullptr, true },
+    { "calendar",   "font",    NHUI_OPT_FONT,      "|Same as Look", "", 0, 0, 0, nullptr, true },
+    { "calendar",   "text_size", NHUI_OPT_INTCHOICE, "|Same as Look;80|80%;100|100%;115|115%;130|130%;150|150%", "", 0, 0, 0, nullptr, true },
+    { "battery",    "font",    NHUI_OPT_FONT,      "|Same as Look", "", 0, 0, 0, nullptr, true },
+    { "battery",    "text_size", NHUI_OPT_INTCHOICE, "|Same as Look;80|80%;100|100%;115|115%;130|130%;150|150%", "", 0, 0, 0, nullptr, true },
+    { "actions",    "font",    NHUI_OPT_FONT,      "|Same as Look", "", 0, 0, 0, nullptr, true },
+    { "actions",    "text_size", NHUI_OPT_INTCHOICE, "|Same as Look;80|80%;100|100%;115|115%;130|130%;150|150%", "", 0, 0, 0, nullptr, true },
+    { "label",      "align",   NHUI_OPT_CHOICE,    "left|Left;center|Centre;right|Right", "left", 0, 0, 0, nullptr, true },
+    { "label",      "font",    NHUI_OPT_FONT,      "|Same as Look", "", 0, 0, 0, nullptr, true },
+    { "image",      "align",   NHUI_OPT_CHOICE,    "left|Left;center|Centre;right|Right", "center", 0, 0, 0, nullptr, true },
 };
 
 // The built-in options and those of people's own widgets. Each rescan builds a
@@ -208,7 +274,7 @@ inline const QList<NHUIOptSpec> &nhui_all_opts() {
                                     : o.kind == "text" ? NHUI_OPT_TEXT : NHUI_OPT_CHOICE;
                 all->append({ u->typeU.constData(), o.key.constData(), k, o.choices.constData(), o.def.constData(),
                               o.min, o.max, o.step,
-                              o.label.isEmpty() ? nullptr : o.label.constData() });
+                              o.label.isEmpty() ? nullptr : o.label.constData(), false });
             }
     }
     return *all;
@@ -220,7 +286,7 @@ inline QList<NHUIChoice> nhui_choices(const char *spec) {
     QList<NHUIChoice> out;
     for (const QString &item : QString::fromUtf8(spec).split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
         const int bar = item.indexOf(QLatin1Char('|'));
-        out.append({ item.left(bar), item.mid(bar + 1) });
+        out.append({ item.left(bar), nhui_tr(item.mid(bar + 1).toUtf8().constData()) });
     }
     return out;
 }
@@ -229,20 +295,22 @@ inline QList<NHUIChoice> nhui_choices(const char *spec) {
 // "on" choice.
 inline QString nhui_opt_label(const NHUIOptSpec &spec) {
     if (spec.label) return QString::fromUtf8(spec.label);
+    if (spec.advanced && qstrcmp(spec.key, "limit") == 0) return nhui_tr("Covers");
     static const struct { const char *key, *label; } names[] = {
         { "", "Show" }, { "metrics", "Show" }, { "limit", "Show" }, { "pick", "Pick" }, { "align", "Align" },
         { "hours", "Hours" }, { "cover", "Cover" }, { "goal", "Goal" }, { "goal_minutes", "Goal" },
         { "period", "Period" }, { "days", "Period" }, { "display", "Progress" }, { "source", "Books" },
         { "author", "Author" }, { "actions", "Show" }, { "file", "Image" }, { "mode", "Scale" },
         { "opacity", "Strength" }, { "text", "Text" }, { "size", "Size" }, { "title", "Heading" },
+        { "font", "Font" }, { "text_size", "Text size" }, { "status", "Status" },
     };
     if (spec.kind == NHUI_OPT_BOOL && qstrncmp(spec.choices, "true|", 5) == 0)
         return nhui_choices(spec.choices).first().label;
     for (const auto &n : names)
-        if (qstrcmp(spec.key, n.key) == 0) return QLatin1String(n.label);
+        if (qstrcmp(spec.key, n.key) == 0) return nhui_tr(n.label);
     QString k = QString::fromUtf8(spec.key).replace(QLatin1Char('_'), QLatin1Char(' '));
     if (!k.isEmpty()) k[0] = k[0].toUpper();
-    return k;
+    return nhui_tr(k.toUtf8().constData());
 }
 
 inline bool nhui_has_options(const QString &type) {
@@ -724,7 +792,7 @@ public:
             for (const QString &f : nhui_images())
                 if (!f.startsWith(QLatin1String("wallpaper"))) { o[QStringLiteral("file")] = f; break; }
         } else if (type == QLatin1String("label")) {
-            o[QStringLiteral("text")] = QStringLiteral("Home");
+            o[QStringLiteral("text")] = nhui_tr("Home");
         }
         QJsonObject d = home->doc();
         QJsonArray ws = d.value(QStringLiteral("widgets")).toArray();
@@ -939,9 +1007,10 @@ public:
 
     // anchor: the drop-down's label, in the window's coordinates. A list too
     // long for the screen comes in pages, opening on the current choice's.
+    // fonts, when given: the font each label names, to draw it in ("" for none).
     NHUIMenu(QWidget *win, const QRect &anchor, const QStringList &labels, int current, qreal s,
-             std::function<void(int)> done)
-        : QWidget(win), labels(labels), current(current), s(s), done(std::move(done)) {
+             std::function<void(int)> done, const QStringList &fonts = QStringList())
+        : QWidget(win), labels(labels), fonts(fonts), current(current), s(s), done(std::move(done)) {
         setObjectName(QStringLiteral("nhuiMenu"));
         const QFontMetrics fm(nhui_serif_font(14.5 * s, true));
         int w = qMax(anchor.width(), qRound(150 * s));
@@ -969,7 +1038,7 @@ protected:
         p.fillRect(rect(), Qt::black);
         const int b = qMax(1, qRound(s));
         p.fillRect(rect().adjusted(b, b, -b, -b), Qt::white);
-        p.setFont(nhui_serif_font(14.5 * s, true));
+        const QFont plain = nhui_serif_font(14.5 * s, true);
         const auto rowRect = [this](int row) { return QRectF(5 * s, 5 * s + row * RowH * s, width() - 10 * s, RowH * s); };
         const int first = page * rows, end = qMin(first + rows, int(labels.size()));
         for (int i = first; i < end; i++) {
@@ -977,6 +1046,8 @@ protected:
             if (i == current) nhui_icon_check(p, QPointF(r.left() + 15 * s, r.center().y()), s);
             p.setPen(Qt::black);
             const QRectF t = r.adjusted(33 * s, 0, -11 * s, 0);
+            const QString font = fonts.value(i);
+            p.setFont(font.isEmpty() ? plain : nhui_font_sample(font, labels[i], qRound(14.5 * s)));
             p.drawText(t, Qt::AlignVCenter | Qt::AlignLeft,
                        p.fontMetrics().elidedText(labels[i], Qt::ElideRight, int(t.width())));
             if (i + 1 < end || pages() > 1) nhui_hline(p, r.left(), r.right(), r.bottom(), NHUI_LINE);
@@ -984,7 +1055,8 @@ protected:
         if (pages() > 1) {
             const QRectF r = rowRect(rows);
             p.setPen(Qt::black);
-            p.drawText(r, Qt::AlignCenter, QStringLiteral("Page %1 of %2").arg(page + 1).arg(pages()));
+            p.setFont(plain);
+            p.drawText(r, Qt::AlignCenter, nhui_tr("Page %1 of %2").arg(page + 1).arg(pages()));
             for (int dir : { -1, 1 }) {
                 if (page + dir < 0 || page + dir >= pages()) continue;
                 const QPointF c(dir < 0 ? r.left() + 22 * s : r.right() - 22 * s, r.center().y());
@@ -1014,7 +1086,7 @@ protected:
 private:
     int pages() const { return rows > 0 ? (labels.size() + rows - 1) / rows : 1; }
 
-    QStringList labels;
+    QStringList labels, fonts;
     int current, rows = 0, page = 0;
     qreal s;
     std::function<void(int)> done;
@@ -1074,7 +1146,21 @@ protected:
         p.setPen(Qt::black);
         p.setFont(nhui_ui_font(12.5 * s()));
         p.drawText(row.adjusted(0, 0, -58 * s(), 0), Qt::AlignVCenter | Qt::AlignRight,
-                   on ? QStringLiteral("ON") : QStringLiteral("OFF"));
+                   on ? nhui_tr("ON") : nhui_tr("OFF"));
+        hit(row, id);
+    }
+
+    // A row that opens and closes the ones under it.
+    void moreRow(QPainter &p, const QRectF &row, bool open, int id) {
+        rowLabel(p, row, nhui_tr("Advanced"));
+        const QPointF c(row.right() - 16 * s(), row.center().y());
+        const qreal d = (open ? -2.5 : 2.5) * s();
+        p.save();
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(QPen(Qt::black, 1.4 * s(), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawLine(c + QPointF(-6 * s(), -d), c + QPointF(0, d));
+        p.drawLine(c + QPointF(0, d), c + QPointF(6 * s(), -d));
+        p.restore();
         hit(row, id);
     }
 
@@ -1103,10 +1189,17 @@ protected:
         }
     }
 
-    // Many choices: the current one, and a list on tap (openMenu).
-    QRectF dropRow(QPainter &p, const QRectF &row, const QString &label, const QString &value, int id) {
+    // What a font row shows: a name, or one of Kobo's two from a file.
+    static QString fontLabel(const QString &font) {
+        return font == QLatin1String("serif") ? nhui_tr("Serif") : font == QLatin1String("sans") ? nhui_tr("Sans") : font;
+    }
+
+    // Many choices: the current one, and a list on tap (openMenu). With font,
+    // the current one is drawn in it.
+    QRectF dropRow(QPainter &p, const QRectF &row, const QString &label, const QString &value, int id,
+                   const QString &font = QString()) {
         rowLabel(p, row, label);
-        const QFont f = nhui_serif_font(14.5 * s(), true);
+        const QFont f = font.isEmpty() ? nhui_serif_font(14.5 * s(), true) : nhui_font_sample(font, value, qRound(14.5 * s()));
         const QFontMetrics fm(f);
         const QString v = fm.elidedText(value, Qt::ElideRight, int(row.width() * 0.6));
         const qreal w = fm.horizontalAdvance(v) + 46 * s();
@@ -1131,7 +1224,8 @@ protected:
         return r;
     }
 
-    void openMenu(int id, const QRectF &anchor, const QStringList &labels, int current, std::function<void(int)> done) {
+    void openMenu(int id, const QRectF &anchor, const QStringList &labels, int current, std::function<void(int)> done,
+                  const QStringList &fonts = QStringList()) {
         closeMenu();
         menuId = id;
         QPointer<NHUISheet> self = this;
@@ -1140,7 +1234,7 @@ protected:
             if (!self) return;
             self->closeMenu();
             done(i);
-        });
+        }, fonts);
         update();
     }
 
@@ -1232,7 +1326,7 @@ inline QPixmap nhui_render(QWidget *host, const QJsonObject &o, const QSize &siz
     if (!w) return QPixmap();
     w->hide();
     w->resize(size);
-    if (data.isOpen()) w->refresh(data);
+    if (data.isOpen()) w->load(data);
     // Render without the window background, so bare looks stay see-through.
     QPixmap pm(size);
     pm.fill(Qt::transparent);
@@ -1260,8 +1354,8 @@ inline bool nhui_nickel_text(NHUIEditor *ed, const QString &title, const QString
     QLineEdit *le = NHUI_TextEditField_textEdit(tef);
     if (!le) { dlg->deleteLater(); return false; }
     if (NHUI_Cfm_setTitle) NHUI_Cfm_setTitle(dlg, title);
-    if (NHUI_Cfm_setAcceptButtonText) NHUI_Cfm_setAcceptButtonText(dlg, QStringLiteral("Save"));
-    if (NHUI_Cfm_setRejectButtonText) NHUI_Cfm_setRejectButtonText(dlg, QStringLiteral("Cancel"));
+    if (NHUI_Cfm_setAcceptButtonText) NHUI_Cfm_setAcceptButtonText(dlg, nhui_tr("Save"));
+    if (NHUI_Cfm_setRejectButtonText) NHUI_Cfm_setRejectButtonText(dlg, nhui_tr("Cancel"));
     le->setText(cur);
     if (!placeholder.isEmpty()) le->setPlaceholderText(placeholder);
     // Nickel's Go key commits.

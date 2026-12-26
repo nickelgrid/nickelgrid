@@ -98,8 +98,9 @@ public:
     qint64 secondsRead();
     // source: recent, reading, new, unread, finished, year (finished this
     // year), forgotten (in progress, untouched for a month), collection or
-    // author; arg is the collection or author name.
-    QList<NHUIBook> books(const QString &source, const QString &arg, int limit);
+    // author; arg is the collection or author name. status keeps only a
+    // collection's unread (0), current (1) or finished (2) books.
+    QList<NHUIBook> books(const QString &source, const QString &arg, int limit, int status = -1);
     // The current book's chapter.
     bool chapter(NHUIChapter &out);
     // One book from source (unread, forgotten or unfinished); pick is daily,
@@ -166,16 +167,39 @@ struct NHUILook {
     NHUILook inverted() const;
 };
 
+// A widget's own font, text size and alignment ("font", "text_size" and
+// "align" in home.json). Unset ones follow the Look sheet, or the widget.
+struct NHUIText {
+    QString font;  // "serif", "sans" or a family; empty for Look's
+    int pct = 0;   // 50 to 200; 0 for Look's
+    int align = 0; // Qt::AlignLeft, AlignHCenter or AlignRight; 0 for the widget's own
+
+    // Those of the widget being drawn or refreshed, which nhui_font() and the
+    // sizes in widgets/common.h go by.
+    static NHUIText &now() { static NHUIText t; return t; }
+};
+class NHUITextScope {
+public:
+    explicit NHUITextScope(const NHUIText &t) : was(NHUIText::now()) { NHUIText::now() = t; }
+    ~NHUITextScope() { NHUIText::now() = was; }
+private:
+    const NHUIText was;
+};
+
 class NHUIWidget : public QWidget {
 public:
     explicit NHUIWidget(QWidget *parent) : QWidget(parent) {}
     // Called each time Home is shown (at most every few seconds).
-    virtual void refresh(NHUIData &) {}
+    void load(NHUIData &data) { NHUITextScope scope(type); refresh(data); }
+    void setText(const NHUIText &t) { type = t; update(); }
+    const NHUIText &textStyle() const { return type; }
     void setLook(const NHUILook &l) { look = l; update(); }
     // How the widget draws itself ("variant" in home.json); empty for its usual look.
     void setVariant(const QString &v) { variant = v; update(); }
 
 protected:
+    virtual void refresh(NHUIData &) {}
+    bool event(QEvent *ev) override { NHUITextScope scope(type); return QWidget::event(ev); }
     // Draws the frame for look into r and returns the area inside it,
     // inset by pad when framed.
     // Draws the frame and returns the content box. Framed widgets all get the
@@ -183,6 +207,8 @@ protected:
     static QRect paintFrame(class QPainter &p, const QRect &r, const NHUILook &look, int pad, bool exact = false);
     NHUILook look;
     QString variant;
+private:
+    NHUIText type;
 };
 
 // Creates a widget of the given type, configured from its home.json entry.

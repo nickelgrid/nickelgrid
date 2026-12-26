@@ -8,6 +8,7 @@
 #include "../look.h"
 #include "../widgets.h"
 #include "../actions.h"
+#include "../lang.h"
 #include "../layouts.h"
 #include "../books.h"
 #include "../userwidgets.h"
@@ -65,7 +66,7 @@ inline NHUILook nhui_look(const QJsonObject &o, NHUILook::Kind def) {
 // --- drawing helpers
 
 inline QFont nhui_font(bool serif, int px, bool bold = false) {
-    QFont f(serif ? QStringLiteral("DefaultSerif") : nhui_sans_family());
+    QFont f(nhui_font_family(NHUIText::now().font, serif));
     f.setPixelSize(qMax(8, px));
     f.setBold(bold);
     return f;
@@ -74,8 +75,19 @@ inline QFont nhui_font(bool serif, int px, bool bold = false) {
 // One type scale for every widget, so text with the same role looks the same
 // whatever the widget's size or kind. Only display text (big numbers, the
 // clock, quotes, words) is fitted to the space it has.
-// All four grow with the text size setting ([look] text_size, look.cc).
-inline int nhui_sz(int px) { return (px * nhui_text_pct() + 50) / 100; }
+// All four follow the text size: the widget's own, else [look] text_size.
+inline int nhui_sz(int px) { return (px * (NHUIText::now().pct ? NHUIText::now().pct : nhui_text_pct()) + 50) / 100; }
+// Other sizes follow only the widget's own.
+inline int nhui_own_sz(int px) { return NHUIText::now().pct ? (px * NHUIText::now().pct + 50) / 100 : px; }
+// The most a display text may be: it can grow past its usual limit, not past its space.
+inline int nhui_cap(int px) { return qMax(px, nhui_own_sz(px)); }
+// Which side text goes to: the widget's own choice, else the left.
+inline Qt::Alignment nhui_side() { return NHUIText::now().align ? Qt::Alignment(NHUIText::now().align) : Qt::Alignment(Qt::AlignLeft); }
+// Where something w wide starts in r, on that side.
+inline int nhui_side_x(const QRect &r, int w) {
+    const int room = qMax(0, r.width() - w);
+    return r.left() + (nhui_side() & Qt::AlignRight ? room : nhui_side() & Qt::AlignHCenter ? room / 2 : 0);
+}
 #define NHUI_HEAD  nhui_sz(22) // headings and labels, regular weight
 #define NHUI_BODY  nhui_sz(22) // secondary lines and empty-state text
 #define NHUI_SMALL nhui_sz(18) // captions under covers, day letters
@@ -98,6 +110,7 @@ inline QString nhui_fit_key(const QFont &f, int w, int h, int px, int minPx, con
 
 // The largest pixel size from px down to minPx at which text fits maxWidth.
 inline int nhui_fit(const QString &text, QFont f, int maxWidth, int px, int minPx) {
+    px = qMin(px, qMax(minPx, nhui_own_sz(px))); // smaller when asked; larger only fits by width
     return nhui_fitted(nhui_fit_key(f, maxWidth, -1, px, minPx, text), [&] {
     for (; px > minPx; px -= 2) {
         f.setPixelSize(px);
@@ -110,6 +123,7 @@ inline int nhui_fit(const QString &text, QFont f, int maxWidth, int px, int minP
 
 // The largest pixel size from px down to minPx at which wrapped text fits r.
 inline int nhui_fit_wrapped(const QString &text, QFont f, const QRect &r, int px, int minPx) {
+    px = qMax(minPx, nhui_own_sz(px));
     return nhui_fitted(nhui_fit_key(f, r.width(), r.height(), px, minPx, text), [&] {
     for (; px > minPx; px -= 2) {
         f.setPixelSize(px);
@@ -123,7 +137,7 @@ inline int nhui_fit_wrapped(const QString &text, QFont f, const QRect &r, int px
 // A widget heading: one line of plain text at the heading size, as written. Returns the
 // height used.
 inline int nhui_draw_kicker(QPainter &p, const QRect &r, const QString &text, const QColor &fg,
-                            Qt::Alignment align = Qt::AlignLeft) {
+                            Qt::Alignment align = nhui_side()) {
     const QFont f = nhui_font(false, NHUI_HEAD);
     p.setFont(f);
     p.setPen(fg);
@@ -139,6 +153,8 @@ inline int nhui_draw_kicker(QPainter &p, const QRect &r, const QString &text, co
 inline int nhui_draw_header(QPainter &p, const QRect &r, const QString &left, const QString &right, const QColor &fg) {
     const QFontMetrics fm(nhui_font(false, NHUI_HEAD));
     const bool both = !right.isEmpty() && fm.horizontalAdvance(left) + fm.horizontalAdvance(right) + 16 <= r.width();
+    if (both && !(nhui_side() & Qt::AlignLeft)) // not split between the edges
+        return nhui_draw_kicker(p, r, left + QStringLiteral(" \u00b7 ") + right, fg);
     const int h = nhui_draw_kicker(p, r, left, fg);
     if (both)
         p.drawText(QRect(r.left(), r.top(), r.width(), h), Qt::AlignRight | Qt::AlignVCenter, right);
@@ -149,7 +165,7 @@ inline int nhui_draw_header(QPainter &p, const QRect &r, const QString &left, co
 // last one ending in an ellipsis when the text is longer, in the painter's
 // font. Returns the bottom of what was drawn.
 inline int nhui_draw_lines(QPainter &p, const QRect &r, const QString &text, int maxLines,
-                           Qt::Alignment align = Qt::AlignLeft) {
+                           Qt::Alignment align = nhui_side()) {
     const QFontMetrics fm(p.font());
     const int lh = fm.height();
     maxLines = qMin(maxLines, r.height() / qMax(1, lh));
@@ -202,11 +218,11 @@ inline void nhui_draw_bar(QPainter &p, const QRectF &r, int percent, const QColo
 
 inline QString nhui_duration(qint64 seconds) {
     if (seconds < 60)
-        return QStringLiteral("<1m");
+        return nhui_tr("<1m");
     const qint64 h = seconds / 3600, m = (seconds % 3600) / 60;
     if (h == 0)
-        return QStringLiteral("%1m").arg(m);
-    return m ? QStringLiteral("%1h %2m").arg(h).arg(m) : QStringLiteral("%1h").arg(h);
+        return nhui_tr("%1m").arg(m);
+    return m ? nhui_tr("%1h %2m").arg(h).arg(m) : nhui_tr("%1h").arg(h);
 }
 
 inline Qt::Alignment nhui_align(const QJsonObject &o, Qt::Alignment def) {
@@ -646,9 +662,12 @@ inline QRect nhui_side_cover(QPainter &p, NHUICoverArt &art, const QRect &r, int
     const int h = qMin(r.height(), r.width() * 2 / 5 * 3 / 2);
     if (coverMode < 0 && r.width() - h * 2 / 3 - gap < 160)
         return r; // the text beside it would be too squeezed
-    const QRect cover = nhui_cover_rect(QRect(r.left(), r.top() + (r.height() - h) / 2, h * 2 / 3, h));
+    // On the right when the text is on the right.
+    const bool right = nhui_side() & Qt::AlignRight;
+    QRect cover = nhui_cover_rect(QRect(r.left(), r.top() + (r.height() - h) / 2, h * 2 / 3, h));
+    if (right) cover.moveRight(r.right());
     art.paint(p, cover);
-    return r.adjusted(cover.width() + gap, 0, 0, 0);
+    return right ? r.adjusted(0, 0, -cover.width() - gap, 0) : r.adjusted(cover.width() + gap, 0, 0, 0);
 }
 
 // Like nhui_side_cover, but a tall, narrow widget gets its cover on top, as
@@ -656,7 +675,7 @@ inline QRect nhui_side_cover(QPainter &p, NHUICoverArt &art, const QRect &r, int
 inline QRect nhui_place_cover(QPainter &p, NHUICoverArt &art, const QRect &r, int coverMode, int gap, int textH) {
     if (coverMode != 0 && r.height() > r.width() * 6 / 5 && r.height() - textH - gap >= qMin(r.width() * 3 / 4, 240)) {
         int h = qMin(r.width() * 3 / 2, r.height() - textH - gap), w = h * 2 / 3;
-        const QRect cover(r.left(), r.top(), w, h);
+        const QRect cover(nhui_side_x(r, w), r.top(), w, h);
         art.paint(p, cover);
         return r.adjusted(0, h + gap, 0, 0);
     }
@@ -673,7 +692,7 @@ inline int nhui_cover_mode(const QJsonObject &o) {
 
 // A weekday's one-letter name. Qt 5 gives "Mon" where Qt 6 gives "M".
 inline QString nhui_day_letter(int day) {
-    const QString n = QLocale::system().dayName(day, QLocale::NarrowFormat);
+    const QString n = nhui_locale().dayName(day, QLocale::NarrowFormat);
     return n.size() > 2 ? n.left(1) : n;
 }
 
@@ -682,17 +701,17 @@ inline QString nhui_ago(const QDateTime &t) {
     if (!t.isValid())
         return QString();
     const qint64 d = t.toLocalTime().date().daysTo(QDate::currentDate());
-    if (d <= 0)      return QStringLiteral("today");
-    if (d == 1)      return QStringLiteral("yesterday");
-    if (d < 14)      return QStringLiteral("%1 days ago").arg(d);
-    if (d < 60)      return QStringLiteral("%1 weeks ago").arg(d / 7);
-    if (d < 730)     return QStringLiteral("%1 months ago").arg(d / 30);
-    return QStringLiteral("%1 years ago").arg(d / 365);
+    if (d <= 0)      return nhui_tr("today");
+    if (d == 1)      return nhui_tr("yesterday");
+    if (d < 14)      return nhui_trn("%1 days ago", "1 day ago", int(d));
+    if (d < 60)      return nhui_trn("%1 weeks ago", "1 week ago", int(d / 7));
+    if (d < 730)     return nhui_trn("%1 months ago", "1 month ago", int(d / 30));
+    return nhui_trn("%1 years ago", "1 year ago", int(d / 365));
 }
 
 // Draws wrapped text into r from the top, at most the height of r, and
 // returns the bottom of what was drawn.
-inline int nhui_draw_wrapped(QPainter &p, const QRect &r, const QString &text, Qt::Alignment align = Qt::AlignLeft) {
+inline int nhui_draw_wrapped(QPainter &p, const QRect &r, const QString &text, Qt::Alignment align = nhui_side()) {
     // As many lines as fit; the last ends in an ellipsis if there is more.
     if (r.height() <= 0)
         return r.top();
@@ -717,8 +736,14 @@ public:
         for (int i = 0; i < h.size(); i++) rects.append(h.rect(i).toRect());
     }
 
+    int usedWidth() const {
+        int w = 0;
+        for (const QRect &r : rects) w = qMax(w, r.right() + 1 - rects[0].left());
+        return w;
+    }
+
     // Every book, as large as fits (a mosaic).
-    void layoutAll(const QRect &r, int gap, bool center = true) {
+    void layoutAll(const QRect &r, int gap, Qt::Alignment side = Qt::AlignHCenter, bool middle = true) {
         rects.clear();
         const int n = books.size();
         if (n == 0 || r.width() <= 0 || r.height() <= 0)
@@ -729,7 +754,7 @@ public:
             const int w = qMin((r.width() - gap * (c - 1)) / c, ((r.height() - gap * (rows - 1)) / rows) * 2 / 3);
             if (w > bestW) { bestW = w; bestC = c; }
         }
-        place(r, bestC, bestW, gap, n, center);
+        place(r, bestC, bestW, gap, n, side, middle);
     }
 
     // One row of covers that fill the height of r; as many as fit.
@@ -739,7 +764,7 @@ public:
         if (w <= 0)
             return;
         const int n = qMin(int(books.size()), qMax(0, (r.width() + gap) / (w + gap)));
-        place(QRect(r.left(), r.top(), r.width(), r.height()), qMax(1, n), w, gap, n, false);
+        place(QRect(r.left(), r.top(), r.width(), r.height()), qMax(1, n), w, gap, n, Qt::AlignLeft, false);
     }
 
     void paint(QPainter &p) {
@@ -759,13 +784,13 @@ public:
     }
 
 private:
-    void place(const QRect &r, int cols, int w, int gap, int n, bool center = true) {
+    void place(const QRect &r, int cols, int w, int gap, int n, Qt::Alignment side, bool middle) {
         const int h = w * 3 / 2;
         const int rows = (n + cols - 1) / qMax(1, cols);
         const int usedW = cols * w + (cols - 1) * gap;
         const int usedH = rows * h + (rows - 1) * gap;
-        const int left = center ? r.left() + (r.width() - usedW) / 2 : r.left();
-        const int top  = center ? r.top() + (r.height() - usedH) / 2 : r.top();
+        const int left = r.left() + (side & Qt::AlignRight ? r.width() - usedW : side & Qt::AlignHCenter ? (r.width() - usedW) / 2 : 0);
+        const int top  = middle ? r.top() + (r.height() - usedH) / 2 : r.top();
         for (int i = 0; i < n; i++)
             rects.append(QRect(left + (i % cols) * (w + gap), top + (i / cols) * (h + gap), w, h));
     }
@@ -801,6 +826,13 @@ protected:
 private:
     QString pressed;
 };
+
+// "status": only a collection's books you haven't started, are reading or have
+// finished; -1 for all of them.
+inline int nhui_book_status(const QJsonObject &o) {
+    const QString s = o.value(QStringLiteral("status")).toString();
+    return s == QLatin1String("unread") ? 0 : s == QLatin1String("reading") ? 1 : s == QLatin1String("finished") ? 2 : -1;
+}
 
 inline QString nhui_title(const QJsonObject &o, const QString &def) {
     return o.contains(QStringLiteral("title")) ? o.value(QStringLiteral("title")).toString() : def;

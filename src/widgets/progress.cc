@@ -51,26 +51,26 @@ private:
     void paintCard(QPainter &p, const QRect &c, const QString &metric, const NHUILook &l) {
         QString title, value, caption;
         if (metric == QLatin1String("finished")) {
-            title = QStringLiteral("All time"); value = QString::number(r.finished);
-            caption = r.finished == 1 ? QStringLiteral("book finished") : QStringLiteral("books finished");
+            title = nhui_tr("All time"); value = QString::number(r.finished);
+            caption = nhui_trn("books finished", "book finished", r.finished);
         } else if (metric == QLatin1String("in_progress")) {
-            title = QStringLiteral("In progress"); value = QString::number(r.inProgress);
-            caption = QStringLiteral("of %1 books").arg(r.library);
+            title = nhui_tr("In progress"); value = QString::number(r.inProgress);
+            caption = nhui_trn("of %1 books", "of 1 book", r.library);
         } else if (metric == QLatin1String("time")) {
-            title = QStringLiteral("Time reading"); value = nhui_duration(total);
-            caption = QStringLiteral("in total");
+            title = nhui_tr("Time reading"); value = nhui_duration(total);
+            caption = nhui_tr("in total");
         } else if (metric == QLatin1String("library")) {
-            title = QStringLiteral("Library"); value = QString::number(r.library);
-            caption = r.library == 1 ? QStringLiteral("book") : QStringLiteral("books");
+            title = nhui_tr("Library"); value = QString::number(r.library);
+            caption = nhui_trn("books", "book", r.library);
         } else if (metric == QLatin1String("year")) {
-            title = QStringLiteral("This year"); value = QString::number(year);
-            caption = year == 1 ? QStringLiteral("book finished") : QStringLiteral("books finished");
+            title = nhui_tr("This year"); value = QString::number(year);
+            caption = nhui_trn("books finished", "book finished", year);
         } else if (metric == QLatin1String("streak")) {
-            title = QStringLiteral("Streak"); value = QString::number(streak);
-            caption = streak == 1 ? QStringLiteral("day") : QStringLiteral("days in a row");
+            title = nhui_tr("Streak"); value = QString::number(streak);
+            caption = nhui_trn("days in a row", "day", streak);
         } else if (metric == QLatin1String("today")) {
-            title = QStringLiteral("Today"); value = today > 0 ? nhui_duration(today) : QStringLiteral("0m");
-            caption = QStringLiteral("read today");
+            title = nhui_tr("Today"); value = today > 0 ? nhui_duration(today) : nhui_tr("0m");
+            caption = nhui_tr("read today");
         } else {
             title = metric; value = QStringLiteral("?");
         }
@@ -99,15 +99,15 @@ private:
         p.setFont(nhui_font(false, small));
         const QFontMetrics sm(p.font());
         const int lh = sm.height();
-        p.drawText(QRect(in.left(), in.top(), in.width(), lh), Qt::AlignLeft | Qt::AlignVCenter,
+        p.drawText(QRect(in.left(), in.top(), in.width(), lh), nhui_side() | Qt::AlignVCenter,
                    sm.elidedText(title, Qt::ElideRight, in.width()));
-        p.drawText(QRect(in.left(), in.bottom() - lh, in.width(), lh), Qt::AlignLeft | Qt::AlignVCenter,
+        p.drawText(QRect(in.left(), in.bottom() - lh, in.width(), lh), nhui_side() | Qt::AlignVCenter,
                    sm.elidedText(caption, Qt::ElideRight, in.width()));
         const QRect mid(in.left(), in.top() + lh, in.width(), in.height() - 2 * lh);
-        const int px = nhui_fit(value, nhui_font(false, 0, true), in.width(), qMin(mid.height() * 10 / 12, 72), 14);
+        const int px = nhui_fit(value, nhui_font(false, 0, true), in.width(), qMin(mid.height() * 10 / 12, nhui_cap(72)), 14);
         p.setFont(nhui_font(false, px, true));
         p.setPen(l.mark());
-        p.drawText(mid, Qt::AlignLeft | Qt::AlignVCenter, value);
+        p.drawText(mid, nhui_side() | Qt::AlignVCenter, value);
     }
 
     QStringList metrics;
@@ -149,9 +149,9 @@ protected:
         // Spines keep their mixed colours unless the widget has a colour of its own for its marks.
         const bool ownMark = look.tintColour().isValid() && !look.cardTinted();
         const QDate t = QDate::currentDate();
-        const QString period = monthly ? QLocale::system().toString(t, QStringLiteral("MMMM")) : QString::number(t.year());
-        const int kh = nhui_draw_header(p, in, QStringLiteral("%1 of %2").arg(done).arg(goal),
-                                        QStringLiteral("books in %1").arg(period), fg);
+        const QString period = monthly ? nhui_locale().toString(t, QStringLiteral("MMMM")) : QString::number(t.year());
+        const int kh = nhui_draw_header(p, in, nhui_tr("%1 of %2").arg(done).arg(goal),
+                                        nhui_tr("books in %1").arg(period), fg);
         const QRect area = in.adjusted(0, kh + 10, 0, 0);
         if (area.height() < 16) return;
         p.save();
@@ -221,9 +221,9 @@ protected:
         const QRect in = paintFrame(p, rect(), look, qBound(14, qMin(width(), height()) / 10, 26));
         const QColor fg = look.fg(), mk = look.mark(), bg = look.kind == NHUILook::Inverted ? Qt::black : Qt::white;
         const QDate t = QDate::currentDate();
-        const QString period = monthly ? QLocale::system().toString(t, QStringLiteral("MMMM")) : QString::number(t.year());
-        const QString value = QStringLiteral("%1 of %2").arg(done).arg(goal);
-        const QString caption = QStringLiteral("books in %1").arg(period);
+        const QString period = monthly ? nhui_locale().toString(t, QStringLiteral("MMMM")) : QString::number(t.year());
+        const QString value = nhui_tr("%1 of %2").arg(done).arg(goal);
+        const QString caption = nhui_tr("books in %1").arg(period);
         const int pct = qMin(100, done * 100 / goal);
         const bool ring = display == QLatin1String("ring")
                        || (display != QLatin1String("bar") && in.width() < in.height() * 2);
@@ -276,37 +276,38 @@ protected:
                 p.setPen(fg);
                 p.setFont(of);
                 p.drawText(QRectF(inner.left(), top + bh, inner.width(), oh), Qt::AlignHCenter | Qt::AlignTop,
-                           QStringLiteral("of %1").arg(goal));
+                           nhui_tr("of %1").arg(goal));
             }
             if (besides) {
                 const QFont vf = nhui_font(false, nhui_fit(value, nhui_font(false, 0, true), side.width(),
                                                            qBound(20, side.height() / 4, 48), 14), true);
                 const int lh = QFontMetrics(vf).height();
                 p.setFont(vf);
-                p.drawText(QRect(side.left(), side.center().y() - lh, side.width(), lh), Qt::AlignLeft | Qt::AlignBottom, value);
+                p.drawText(QRect(side.left(), side.center().y() - lh, side.width(), lh), nhui_side() | Qt::AlignBottom, value);
                 const QFont cf = nhui_font(false, NHUI_BODY);
                 p.setPen(fg);
                 p.setFont(cf);
                 p.drawText(QRect(side.left(), side.center().y() + 6, side.width(), QFontMetrics(cf).height()),
-                           Qt::AlignLeft | Qt::AlignTop, QFontMetrics(cf).elidedText(caption, Qt::ElideRight, side.width()));
+                           nhui_side() | Qt::AlignTop, QFontMetrics(cf).elidedText(caption, Qt::ElideRight, side.width()));
             }
         } else {
             // A bar: the count with its period beside it, the bar below.
             const QRect mid(in.left(), in.top(), in.width(), in.height() - 34);
             const QFont vf = nhui_font(false, nhui_fit(value, nhui_font(false, 0, true), in.width() * 3 / 5,
-                                                       qMin(mid.height() * 10 / 12, 64), 14), true);
+                                                       qMin(mid.height() * 10 / 12, nhui_cap(64)), 14), true);
             p.setPen(mk);
             p.setFont(vf);
             const QFontMetrics vm(vf);
             // The count and the bar as one group, centred top to bottom.
             const int top = in.top() + qMax(0, (in.height() - vm.height() - 12 - 22) / 2);
             const int baseline = top + vm.ascent();
-            p.drawText(QPoint(mid.left(), baseline), value);
             const int vw = vm.horizontalAdvance(value) + 14;
             const QFont cf = nhui_font(false, NHUI_BODY);
+            const int vx = nhui_side_x(mid, vw + QFontMetrics(cf).horizontalAdvance(caption));
+            p.drawText(QPoint(vx, baseline), value);
             p.setPen(fg);
             p.setFont(cf);
-            p.drawText(QPoint(mid.left() + vw, baseline), // on the count's baseline
+            p.drawText(QPoint(vx + vw, baseline), // on the count's baseline
                        QFontMetrics(cf).elidedText(caption, Qt::ElideRight, qMax(0, mid.width() - vw)));
             const QRectF br(in.left() + 1, qMin(in.bottom() - 22, top + vm.height() + 12), in.width() - 2, 22);
             nhui_draw_bar(p, br, pct, fg, bg, mk);
@@ -358,8 +359,8 @@ protected:
         const int n = in.width() >= 600 ? 14 : 7;
         const QDate start = today.addDays(1 - today.dayOfWeek() - (n - 7));
         const int kh = nhui_draw_kicker(p, in, !heading.isEmpty() ? heading
-                                              : streak > 0 ? QStringLiteral("%1-day streak").arg(streak)
-                                                           : QStringLiteral("Start a streak today"), fg);
+                                              : streak > 0 ? nhui_trn("%1-day streak", "1-day streak", streak)
+                                                           : nhui_tr("Start a streak today"), fg);
         const QFont lf = nhui_font(false, NHUI_SMALL);
         const int lh = QFontMetrics(lf).height();
         const QRect area = in.adjusted(0, kh + 8, 0, -lh - 6);
@@ -409,7 +410,7 @@ protected:
             most = qMax(most, v);
         }
         const int kh = nhui_draw_header(p, in, !heading.isEmpty() ? heading
-                                               : n == 7 ? QStringLiteral("Last 7 days") : QStringLiteral("Last 14 days"),
+                                               : n == 7 ? nhui_tr("Last 7 days") : nhui_tr("Last 14 days"),
                                         total > 0 ? nhui_duration(total) : QString(), fg);
         const QFont lf = nhui_font(false, NHUI_SMALL);
         const int lh = QFontMetrics(lf).height();
@@ -452,7 +453,7 @@ protected:
         for (auto it = days.lowerBound(QDate(today.year(), 1, 1)); it != days.end(); ++it)
             if (it.value() > 0) readDays++;
         const int kh = nhui_draw_header(p, in, heading.isEmpty() ? QString::number(today.year()) : heading,
-                                        readDays == 1 ? QStringLiteral("1 day") : QStringLiteral("%1 days").arg(readDays), fg);
+                                        nhui_trn("%1 days", "1 day", readDays), fg);
         const QRect area = in.adjusted(0, kh + 10, 0, 0);
         const int g = 3;
         const int cell = qMin(22, (area.height() - 6 * g) / 7);
@@ -500,18 +501,18 @@ protected:
             p.setPen(look.mark());
             p.setFont(nhui_font(false, nhui_fit(QString::number(streak), nhui_font(false, 0, true), in.width(),
                                                 qBound(20, num.height() * 10 / 12, 72), 20), true));
-            p.drawText(num, Qt::AlignLeft | Qt::AlignBottom, QString::number(streak));
+            p.drawText(num, nhui_side() | Qt::AlignBottom, QString::number(streak));
             p.setPen(fg);
             p.setFont(cf);
-            p.drawText(QRect(in.left(), num.bottom() + 2, in.width(), ch), Qt::AlignLeft | Qt::AlignVCenter,
-                       heading.isEmpty() ? (streak == 1 ? QStringLiteral("day streak") : QStringLiteral("day streak"))
+            p.drawText(QRect(in.left(), num.bottom() + 2, in.width(), ch), nhui_side() | Qt::AlignVCenter,
+                       heading.isEmpty() ? nhui_trn("day streak", "day streak", streak)
                                          : QFontMetrics(cf).elidedText(heading, Qt::ElideRight, in.width()));
             return;
         }
 
         int top = in.top();
         if (!heading.isEmpty() || streak > 0) {
-            const QString s = streak == 1 ? QStringLiteral("1 day") : QStringLiteral("%1-day streak").arg(streak);
+            const QString s = streak == 1 ? nhui_trn("%1 days", "1 day", 1) : nhui_trn("%1-day streak", "1-day streak", streak);
             top += (heading.isEmpty() ? nhui_draw_kicker(p, in, streak > 0 ? s : QString(), fg)
                                       : nhui_draw_header(p, in, heading, streak > 0 ? s : QString(), fg)) + 12;
         }

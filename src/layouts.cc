@@ -25,6 +25,7 @@
 // and the rows are kept hidden. Where each tile came from is remembered, so
 // the editor can put Nickel's Home back exactly as it was.
 
+#include "lang.h"
 #include "layouts.h"
 #include "swipe.h"
 #include "widgets.h"
@@ -96,7 +97,16 @@ QJsonObject NHUIHome::preset(const QString &name) {
     else if (name == QLatin1String("focus"))   json = nhui_preset_focus;
     else if (name == QLatin1String("shelf"))   json = nhui_preset_shelf;
     else if (name == QLatin1String("classic")) json = nhui_preset_classic;
-    return json ? QJsonDocument::fromJson(QByteArray(json)).object() : QJsonObject();
+    QJsonObject doc = json ? QJsonDocument::fromJson(QByteArray(json)).object() : QJsonObject();
+    QJsonArray ws = doc.value(QStringLiteral("widgets")).toArray();
+    for (int i = 0; i < ws.size(); i++) {
+        QJsonObject w = ws[i].toObject();
+        if (!w.contains(QStringLiteral("title"))) continue;
+        w[QStringLiteral("title")] = nhui_tr(w.value(QStringLiteral("title")).toString().toUtf8().constData());
+        ws[i] = w;
+    }
+    if (!ws.isEmpty()) doc[QStringLiteral("widgets")] = ws;
+    return doc;
 }
 
 // Reads the layout for style. A custom layout file that does not exist yet is
@@ -236,6 +246,15 @@ NHUIHome::NHUIHome(QWidget *view, QWidget *main, QVBoxLayout *mainLayout, const 
 
 NHUIHome::~NHUIHome() { if (nhui_home == this) nhui_home = nullptr; }
 
+NHUIHome *NHUIHome::of(const QWidget *view) { return nhui_home && nhui_home->homeView == view ? nhui_home : nullptr; }
+
+void NHUIHome::setPageValue(const QString &key, const QJsonValue &v) {
+    if (at >= pages.size()) return;
+    if (v.isUndefined()) pages[at].doc.remove(key);
+    else pages[at].doc[key] = v;
+    nhui_sync_wallpaper(homeView);
+}
+
 NHUIHome *NHUIHome::attach(QWidget *view, const QString &style, const QString &file) {
     QWidget *main = view->findChild<QWidget*>(QStringLiteral("mainContainer"));
     QVBoxLayout *mainLayout = main ? qobject_cast<QVBoxLayout*>(main->layout()) : nullptr;
@@ -245,6 +264,7 @@ NHUIHome *NHUIHome::attach(QWidget *view, const QString &style, const QString &f
         return nullptr;
     }
 
+    nhui_lang_sync();
     NHUIHome *home = new NHUIHome(view, main, mainLayout, file);
     QJsonObject doc;
     if (style != QLatin1String("classic") && nhui_load_layout(style, file, doc))
@@ -338,6 +358,7 @@ void NHUIHome::show(int i) {
     for (int k = 0; k < pages.size(); k++)
         if (qAbs(k - i) > 1) drop(pages[k]);
     dots->set(this);
+    nhui_sync_wallpaper(homeView);
     main->setUpdatesEnabled(true);
 }
 
@@ -613,6 +634,10 @@ void NHUIHome::refresh(bool force) {
     if ((own.isEmpty() && pages.size() == 1) || (!force && sinceRefresh.isValid() && sinceRefresh.elapsed() < 3000))
         return;
     sinceRefresh.start();
+    if (!editing && nhui_lang_sync()) { // the Kobo's language changed: new words everywhere
+        QTimer::singleShot(0, this, [this] { load(whole(), at); });
+        return;
+    }
     // Logged so slow libraries show up on a real device: the whole refresh,
     // and the slowest widget when it takes a noticeable share.
     QElapsedTimer total, each;
@@ -628,7 +653,7 @@ void NHUIHome::refresh(bool force) {
     for (const QPointer<NHUIWidget> &w : own) {
         if (!w) continue;
         each.start();
-        w->refresh(data);
+        w->load(data);
         if (each.elapsed() > slowestMs) {
             slowestMs = each.elapsed();
             slowest = w->property("nhuiType").toString();

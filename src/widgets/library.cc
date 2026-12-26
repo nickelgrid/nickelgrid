@@ -31,6 +31,7 @@ protected:
     void paintEvent(QPaintEvent*) override {
         if (book.id.isEmpty())
             return;
+        const NHUITextScope scope(static_cast<NHUIWidget*>(parentWidget())->textStyle());
         QPainter p(this);
         const QRect r = coverRect();
         art.paint(p, r);
@@ -50,7 +51,7 @@ protected:
             p.drawText(cap, Qt::AlignRight | Qt::AlignVCenter, pct);
         } else {
             p.drawText(cap, Qt::AlignLeft | Qt::AlignVCenter,
-                       book.status == 2 ? QStringLiteral("Finished") : QStringLiteral("New"));
+                       book.status == 2 ? nhui_tr("Finished|book") : nhui_tr("New|book"));
         }
     }
 
@@ -84,15 +85,18 @@ public:
         if (!collection.isEmpty() && !o.contains(QStringLiteral("source")))
             source = QStringLiteral("collection");
         columns    = o.value(QStringLiteral("columns")).toInt(0);
+        limit      = qBound(0, o.value(QStringLiteral("limit")).toInt(0), int(maxBooks));
+        status     = nhui_book_status(o);
         excludeCurrent = o.value(QStringLiteral("exclude_current")).toBool(false);
         title      = o.contains(QStringLiteral("title")) ? o.value(QStringLiteral("title")).toString() : defaultTitle();
     }
 
     void refresh(NHUIData &data) override {
-        books = data.books(source, collection, maxBooks + 1);
+        books = data.books(source, collection, maxBooks + 1, status);
         if (excludeCurrent && data.reading().hasCurrent)
             for (int i = books.size() - 1; i >= 0; i--)
                 if (books[i].id == data.reading().current.id) books.removeAt(i);
+        while (limit > 0 && books.size() > limit) books.removeLast();
         nhui_sync_arts(arts, books);
         place();
     }
@@ -121,8 +125,8 @@ protected:
         if (books.isEmpty()) {
             p.setPen(look.fg());
             p.setFont(nhui_font(false, NHUI_BODY));
-            p.drawText(in.adjusted(0, titleHeight, 0, 0), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
-                       QStringLiteral("No books here yet."));
+            p.drawText(in.adjusted(0, titleHeight, 0, 0), nhui_side() | Qt::AlignTop | Qt::TextWordWrap,
+                       nhui_tr("No books here yet."));
         }
     }
 
@@ -133,12 +137,12 @@ private:
     int pad() const { return look.framed() ? 20 : 0; }
 
     QString defaultTitle() const {
-        if (source == QLatin1String("reading"))    return QStringLiteral("Reading now");
-        if (source == QLatin1String("new"))        return QStringLiteral("Recently added");
-        if (source == QLatin1String("unread"))     return QStringLiteral("Unread");
-        if (source == QLatin1String("finished"))   return QStringLiteral("Finished");
+        if (source == QLatin1String("reading"))    return nhui_tr("Reading now");
+        if (source == QLatin1String("new"))        return nhui_tr("Recently added");
+        if (source == QLatin1String("unread"))     return nhui_tr("Unread");
+        if (source == QLatin1String("finished"))   return nhui_tr("Finished");
         if (source == QLatin1String("collection")) return collection;
-        return QStringLiteral("Recently read");
+        return nhui_tr("Recently read");
     }
 
     void mousePressEvent(QMouseEvent *ev) override {
@@ -178,7 +182,8 @@ private:
             int ch = base - (area.top() + r * rowH + rib), cw = ch * 2 / 3;
             if (cw > area.width()) { cw = area.width(); ch = cw * 3 / 2; }
             const int top = base - ch;
-            for (int x = area.left(); i < n && x + cw <= area.right() + 1; x += cw + gap, i++) {
+            const int fit = qMin(n - i, (area.width() + gap) / (cw + gap));
+            for (int x = nhui_side_x(area, fit * (cw + gap) - gap); i < n && x + cw <= area.right() + 1; x += cw + gap, i++) {
                 const QRect c(x, top, cw, ch);
                 arts[i]->paint(p, c);
                 hits.add(c, books[i].id);
@@ -221,7 +226,7 @@ private:
 
     // Covers spread like a hand of cards, the newest in front, in the middle.
     void paintFan(QPainter &p, const QRect &area) {
-        const int n = qMin(int(books.size()), area.width() > 600 ? 7 : area.width() > 300 ? 5 : 3);
+        const int n = qMin(int(books.size()), limit > 0 ? qMin(limit, 9) : area.width() > 600 ? 7 : area.width() > 300 ? 5 : 3);
         const qreal spreadMax = n > 1 ? qMin(9.0, 32.0 / n) : 0;
         // Room for the outer cards' tilt: their corners swing out and up.
         const qreal tilt = qSin(qDegreesToRadians(spreadMax * (n - 1) / 2.0));
@@ -256,10 +261,11 @@ private:
     // One row per book: a small cover, the title and author, and progress.
     void paintList(QPainter &p, const QRect &area) {
         const QColor fg = look.fg(), bg = look.kind == NHUILook::Inverted ? Qt::black : Qt::white;
-        const int rowH = qBound(72, area.height() / qMax(1, int(books.size())), 132);
-        const int rows = qMax(1, qMin(int(books.size()), area.height() / rowH));
-        const QFont tf = nhui_font(true, 24, true), sf = nhui_font(false, NHUI_SMALL);
+        const QFont tf = nhui_font(true, nhui_own_sz(24), true), sf = nhui_font(false, NHUI_SMALL);
         const int tlh = QFontMetrics(tf).height(), slh = QFontMetrics(sf).height();
+        const int least = NHUIText::now().pct > 100 ? qMax(72, tlh + slh + 24) : 72;
+        const int rowH = qBound(least, area.height() / qMax(1, int(books.size())), qMax(least, 132));
+        const int rows = qMax(1, qMin(int(books.size()), area.height() / rowH));
         for (int i = 0; i < rows; i++) {
             const QRect r(area.left(), area.top() + i * rowH, area.width(), rowH);
             if (i > 0) {
@@ -293,7 +299,7 @@ private:
                 p.drawText(QRect(t.left() + bw + 10, y, pw, slh), Qt::AlignLeft | Qt::AlignVCenter, pct);
             } else {
                 p.drawText(QRect(t.left(), y, t.width(), slh), Qt::AlignLeft | Qt::AlignVCenter,
-                           books[i].status == 2 ? QStringLiteral("Finished") : QStringLiteral("New"));
+                           books[i].status == 2 ? nhui_tr("Finished|book") : nhui_tr("New|book"));
             }
             hits.add(r, books[i].id);
         }
@@ -330,6 +336,18 @@ private:
                     const double score = double(c * r) * w * w * (1.0 + 0.06 * (c * r - 1)) * (cap ? 1.45 : 1.0);
                     if (score > best) { best = score; bestC = c; bestR = r; bestW = w; bestCap = cap; }
                 }
+        if (limit > 0) {
+            // A number was asked for: every book, as large as they fit. The
+            // widget's own pick stays when they'd get too small.
+            int w0 = 0;
+            for (int cap = 1; cap >= 0 && !w0; cap--)
+                for (int c = 1; c <= have; c++) {
+                    const int r = (have + c - 1) / c;
+                    const int w = qMin((W - gap * (c - 1)) / c, ((H - gap * (r - 1)) / r - (cap ? captionHeight : 0)) * 2 / 3);
+                    if (w < (cap ? 100 : 56) || w <= w0) continue;
+                    w0 = bestW = w; bestC = c; bestR = r; bestCap = cap; best = 1;
+                }
+        }
         if (best < 0) { // too short for all that: one row, as tall as it can be
             bestW = qMax(1, qMin(W, H * 2 / 3));
             bestC = qBound(1, columns > 0 ? columns : (W + gap) / (bestW + gap), have);
@@ -338,12 +356,13 @@ private:
         // Cells as wide as the covers, left to right, rows centred top to bottom.
         const int cellH = (H - gap * (bestR - 1)) / bestR;
         const int n = bestC * bestR;
+        const int x0 = nhui_side_x(in, bestC * bestW + (bestC - 1) * gap);
         while (covers.size() < n)
             covers.append(new NHUICover(this));
         for (int i = 0; i < covers.size(); i++) {
             NHUICover *c = covers[i];
             if (i >= n) { c->hide(); continue; }
-            c->setGeometry(in.left() + (i % bestC) * (bestW + gap), in.top() + titleHeight + (i / bestC) * (cellH + gap),
+            c->setGeometry(x0 + (i % bestC) * (bestW + gap), in.top() + titleHeight + (i / bestC) * (cellH + gap),
                            bestW, cellH);
             c->setBook(i < books.size() ? books[i] : NHUIBook(), look.fg(), look.mark(), bestCap);
             c->show();
@@ -352,7 +371,7 @@ private:
     }
 
     QString source, collection, title, pressed;
-    int columns;
+    int columns, limit, status;
     bool excludeCurrent;
     QList<NHUIBook> books;
     QList<NHUICover*> covers;
@@ -370,13 +389,15 @@ public:
         source = o.value(QStringLiteral("source")).toString(QStringLiteral("year"));
         arg    = o.value(QStringLiteral("collection")).toString(o.value(QStringLiteral("author")).toString());
         limit  = qBound(1, o.value(QStringLiteral("limit")).toInt(60), 200);
+        status = nhui_book_status(o);
+        side   = nhui_align(o, Qt::AlignHCenter);
         heading = nhui_title(o, source == QLatin1String("year")
-                                    ? QStringLiteral("%1 in books").arg(QDate::currentDate().year())
+                                    ? nhui_tr("%1 in books").arg(QDate::currentDate().year())
                                     : QString());
     }
 
     void refresh(NHUIData &data) override {
-        grid.setBooks(data.books(source, arg, limit));
+        grid.setBooks(data.books(source, arg, limit, status));
         update();
     }
 
@@ -393,8 +414,7 @@ protected:
         const QColor fg = look.fg();
         int top = in.top();
         if (!heading.isEmpty())
-            top += nhui_draw_header(p, in, heading, grid.size() == 1 ? QStringLiteral("1 book")
-                                                    : QStringLiteral("%1 books").arg(grid.size()), fg) + 12;
+            top += nhui_draw_header(p, in, heading, nhui_trn("%1 books", "1 book", grid.size()), fg) + 12;
         NHUIHits hits;
         nhui_paint_bookcase(p, QRect(in.left(), top, in.width(), in.bottom() - top), grid.bookList(), grid.artList(), look.mark(), &hits);
         grid.setRects(hits);
@@ -407,24 +427,25 @@ protected:
         int top = in.top();
         if (!heading.isEmpty()) {
             top += nhui_draw_header(p, in, heading, grid.size() == 0 ? QString()
-                                    : grid.size() == 1 ? QStringLiteral("1 book") : QStringLiteral("%1 books").arg(grid.size()), fg) + 12;
+                                    : nhui_trn("%1 books", "1 book", grid.size()), fg) + 12;
         }
         const QRect area(in.left(), top, in.width(), in.bottom() - top);
         if (grid.size() == 0) {
             p.setPen(fg);
             p.setFont(nhui_font(false, NHUI_BODY));
             nhui_draw_wrapped(p, area, source == QLatin1String("year")
-                                           ? QStringLiteral("Books you finish this year will gather here.")
-                                           : QStringLiteral("No books here yet."));
+                                           ? nhui_tr("Books you finish this year will gather here.")
+                                           : nhui_tr("No books here yet."));
             return;
         }
-        grid.layoutAll(area, qBound(6, area.width() / 60, 16));
+        grid.layoutAll(area, qBound(6, area.width() / 60, 16), side);
         grid.paint(p);
     }
 
 private:
     QString source, arg, heading;
-    int limit;
+    int limit, status;
+    Qt::Alignment side; // the covers'; centred when not chosen
 };
 
 // --- collections
@@ -524,7 +545,7 @@ protected:
             if (chh) {
                 p.setFont(cf);
                 p.drawText(QRect(tr.left(), ty + nh, tr.width(), chh), Qt::AlignLeft | Qt::AlignVCenter,
-                           c.count == 1 ? QStringLiteral("1 book") : QStringLiteral("%1 books").arg(c.count));
+                           nhui_trn("%1 books", "1 book", c.count));
             }
         }
     }
@@ -540,7 +561,7 @@ protected:
         if (list.isEmpty()) {
             p.setFont(nhui_font(false, NHUI_BODY));
             nhui_draw_wrapped(p, QRect(in.left(), top, in.width(), in.bottom() - top),
-                              QStringLiteral("Make collections in My Books, and they will show here."));
+                              nhui_tr("Make collections in My Books, and they will show here."));
             return;
         }
         // Rows of about 110px; two columns when wide.
@@ -576,7 +597,7 @@ protected:
                        QFontMetrics(nf).elidedText(c.name, Qt::ElideRight, text.width()));
             p.setFont(cf);
             p.drawText(QRect(text.left(), y + nh + 2, text.width(), chh), Qt::AlignLeft | Qt::AlignVCenter,
-                       c.count == 1 ? QStringLiteral("1 book") : QStringLiteral("%1 books").arg(c.count));
+                       nhui_trn("%1 books", "1 book", c.count));
         }
     }
 
@@ -622,35 +643,41 @@ protected:
         p.setPen(fg);
         if (!has) {
             p.setFont(nhui_font(false, NHUI_BODY));
-            nhui_draw_wrapped(p, QRect(in.left(), y, in.width(), in.bottom() - y), QStringLiteral("No author to show yet."));
+            nhui_draw_wrapped(p, QRect(in.left(), y, in.width(), in.bottom() - y), nhui_tr("No author to show yet."));
             return;
         }
-        const QFont nf = nhui_font(true, nhui_fit(a.name, nhui_font(true, 0, true), in.width(), qBound(24, in.width() / 12, 48), 18), true);
-        p.setFont(nf);
+        const QFont nf = nhui_font(true, nhui_fit(a.name, nhui_font(true, 0, true), in.width(), qBound(24, in.width() / 12, nhui_cap(48)), 18), true);
         const int nh = QFontMetrics(nf).height();
-        p.drawText(QRect(in.left(), y, in.width(), nh), Qt::AlignLeft | Qt::AlignVCenter, a.name);
-        y += nh + 2;
-        QStringList parts { a.total == 1 ? QStringLiteral("1 book") : QStringLiteral("%1 books").arg(a.total) };
-        if (a.finished) parts << QStringLiteral("%1 finished").arg(a.finished);
-        if (a.reading)  parts << QStringLiteral("%1 in progress").arg(a.reading);
+        QStringList parts { nhui_trn("%1 books", "1 book", a.total) };
+        if (a.finished) parts << nhui_trn("%1 finished", "%1 finished", a.finished);
+        if (a.reading)  parts << nhui_trn("%1 in progress", "%1 in progress", a.reading);
         const QFont sf = nhui_font(false, NHUI_BODY);
-        p.setFont(sf);
-        const int sh = QFontMetrics(sf).height();
-        p.drawText(QRect(in.left(), y, in.width(), sh), Qt::AlignLeft | Qt::AlignVCenter,
-                   QFontMetrics(sf).elidedText(parts.join(QStringLiteral(" \u00b7 ")), Qt::ElideRight, in.width()));
-        y += sh + 14;
+        const int sh = QFontMetrics(sf).height(), textY = y;
+        y += nh + 2 + sh + 14;
+        QRect text = in;
         // Covers under the name when there is height for them, else beside it.
         const int textW = qMax(QFontMetrics(nf).horizontalAdvance(a.name),
                                QFontMetrics(sf).horizontalAdvance(parts.join(QStringLiteral(" \u00b7 ")))) + 32;
         if (in.bottom() - y >= 100) {
-            grid.layoutAll(QRect(in.left(), y, in.width(), in.bottom() - y), 16, false);
+            grid.layoutAll(QRect(in.left(), y, in.width(), in.bottom() - y), 16, nhui_side(), false);
             grid.paint(p);
         } else if (in.width() - textW >= in.height() * 2 / 3) {
-            grid.layoutAll(QRect(in.left() + textW, in.top(), in.width() - textW, in.height()), 16, false);
+            // The words and the covers move together.
+            QRect covers(in.left() + textW, in.top(), in.width() - textW, in.height());
+            grid.layoutAll(covers, 16, Qt::AlignLeft, false);
+            const int dx = nhui_side_x(in, textW + grid.usedWidth()) - in.left();
+            if (dx > 0) grid.layoutAll(covers.adjusted(dx, 0, 0, 0), 16, Qt::AlignLeft, false);
+            text = QRect(in.left() + dx, in.top(), textW - 32, in.height());
             grid.paint(p);
         } else {
             grid.layoutRow(QRect(), 0);
         }
+        p.setPen(fg);
+        p.setFont(nf);
+        p.drawText(QRect(text.left(), textY, text.width(), nh), nhui_side() | Qt::AlignVCenter, a.name);
+        p.setFont(sf);
+        p.drawText(QRect(text.left(), textY + nh + 2, text.width(), sh), nhui_side() | Qt::AlignVCenter,
+                   QFontMetrics(sf).elidedText(parts.join(QStringLiteral(" \u00b7 ")), Qt::ElideRight, text.width()));
     }
 
 private:

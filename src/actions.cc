@@ -2,6 +2,7 @@
 
 #include "actions.h"
 
+#include "lang.h"
 #include "layouts.h"
 
 #include <QDateTime>
@@ -124,14 +125,14 @@ static bool nhui_spawn(const QString &command) {
 }
 
 QString nhui_action_label(const QString &a) {
-    if (a == QLatin1String("books"))     return QStringLiteral("My Books");
-    if (a == QLatin1String("discover"))  return QStringLiteral("Discover");
-    if (a == QLatin1String("notebooks")) return QStringLiteral("Notebooks");
-    if (a == QLatin1String("activity"))  return QStringLiteral("Activity");
-    if (a == QLatin1String("more"))      return QStringLiteral("More");
-    if (a == QLatin1String("sync"))      return QStringLiteral("Sync");
-    if (a == QLatin1String("wifi"))      return nhui_action_state(a) == 0 ? QStringLiteral("Wi-Fi off") : QStringLiteral("Wi-Fi");
-    if (a == QLatin1String("sleep"))     return QStringLiteral("Sleep");
+    if (a == QLatin1String("books"))     return nhui_tr("My Books");
+    if (a == QLatin1String("discover"))  return nhui_tr("Discover");
+    if (a == QLatin1String("notebooks")) return nhui_tr("Notebooks");
+    if (a == QLatin1String("activity"))  return nhui_tr("Activity");
+    if (a == QLatin1String("more"))      return nhui_tr("More");
+    if (a == QLatin1String("sync"))      return nhui_tr("Sync");
+    if (a == QLatin1String("wifi"))      return nhui_action_state(a) == 0 ? nhui_tr("Wi-Fi off") : nhui_tr("Wi-Fi");
+    if (a == QLatin1String("sleep"))     return nhui_tr("Sleep");
     if (a == QLatin1String("koreader"))  return QStringLiteral("KOReader");
     const QString custom = nhui_custom_name(a);
     if (!custom.isEmpty())

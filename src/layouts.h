@@ -87,6 +87,10 @@ public:
     // The page a restart and the Home tab open. It keeps the role when moved.
     int defaultPage() const { return first; }
     void setDefaultPage(int i);
+    // Changes a value of this page's document that no widget depends on.
+    void setPageValue(const QString &key, const QJsonValue &v);
+    // The one for this home view, or null.
+    static NHUIHome *of(const QWidget *view);
     void addPage(); // an empty one at the end, with this page's grid
     void removePage();
     void movePage(int by);
@@ -164,6 +168,9 @@ void nhui_editor_attach(NHUIHome *home);
 
 // nickelgrid.cc: rebuilds the wallpaper layer from the config file.
 void nhui_reload_wallpaper(QWidget *view);
+// Shows the wallpaper of the page on screen: its own ("wallpaper" in its
+// document: file, opacity, mode), else the config's. Cheap when unchanged.
+void nhui_sync_wallpaper(QWidget *view);
 
 // The config file as text, and setting one key=value in a [section] of it,
 // keeping everything else (comments included) as it is.

@@ -8,10 +8,35 @@
 // Options: the selected widget's choices.
 class NHUIOptionsSheet : public NHUISheet {
 public:
-    explicit NHUIOptionsSheet(NHUIEditor *ed) : NHUISheet(ed, HeadH) {
+    explicit NHUIOptionsSheet(NHUIEditor *ed) : NHUISheet(ed, HeadH) { fillRows(); }
+
+protected:
+    // The widget's own rows, then Advanced and what it opens. A widget with
+    // nothing but advanced rows just shows them.
+    void fillRows() {
+        rows.clear();
         const QString type = ed->typeAt(ed->sel);
+        bool own = false, more = false;
+        for (const NHUIOptSpec &spec : nhui_all_opts())
+            if (type == QLatin1String(spec.type)) (spec.advanced ? more : own) = true;
+        const bool folds = own && more;
         for (const NHUIOptSpec &spec : nhui_all_opts()) {
-            if (type != QLatin1String(spec.type)) continue;
+            if (type != QLatin1String(spec.type) || spec.advanced) continue;
+            if (qstrcmp(spec.key, "status") == 0 && !ed->widgetAt(ed->sel).contains(QStringLiteral("collection"))) continue;
+            addRow(type, spec);
+        }
+        if (folds) {
+            static const NHUIOptSpec fold = { "", "", NHUI_OPT_MORE, "", "", 0, 0, 0, nullptr, false };
+            rows.append(Row{ &fold, {} });
+        }
+        if (!folds || unfolded)
+            for (const NHUIOptSpec &spec : nhui_all_opts())
+                if (type == QLatin1String(spec.type) && spec.advanced) addRow(type, spec);
+        setHeight(formHeight());
+    }
+
+    void addRow(const QString &type, const NHUIOptSpec &spec) {
+        {
             Row row{ &spec, spec.kind == NHUI_OPT_STEPPER ? QList<NHUIChoice>() : nhui_choices(spec.choices) };
             if (type == QLatin1String("actions") && QLatin1String(spec.key) == QLatin1String("actions")) {
                 // KOReader when it is installed, and the config's own buttons.
@@ -28,15 +53,16 @@ public:
                 for (const QString &f : nhui_images()) {
                     if (f.startsWith(QLatin1String("wallpaper"))) continue;
                     row.choices.append({ f, f });
-                    thumbs.insert(f, QPixmap::fromImage(nhui_thumb(f, QSize(qRound(80 * s()), qRound(80 * s())))));
+                    if (!thumbs.contains(f))
+                        thumbs.insert(f, QPixmap::fromImage(nhui_thumb(f, QSize(qRound(80 * s()), qRound(80 * s())))));
                 }
+            } else if (spec.kind == NHUI_OPT_FONT) {
+                for (const QString &f : nhui_font_choices()) row.choices.append({ f, f });
             }
             rows.append(row);
         }
-        setHeight(formHeight());
     }
 
-protected:
     struct Row {
         const NHUIOptSpec *spec;
         QList<NHUIChoice> choices;
@@ -61,7 +87,7 @@ protected:
     // The widget these are for.
     QString title() const override {
         const NHUIKind *k = nhui_kind(ed->typeAt(ed->sel));
-        return k ? QString::fromUtf8(k->label) : QStringLiteral("Options");
+        return k ? nhui_tr(k->label) : nhui_tr("Options");
     }
 
     // The value as the buttons see it.
@@ -89,6 +115,9 @@ protected:
             for (const QJsonValue &v : o.value(key).toArray()) l << v.toString();
             return l.join(QLatin1Char(','));
         }
+        case NHUI_OPT_FONT: // a label may still have the older "serif": false
+            if (!o.contains(key) && !o.value(QStringLiteral("serif")).toBool(true)) return QStringLiteral("sans");
+            return o.value(key).toString();
         default:
             return o.value(key).toString(QLatin1String(spec.def));
         }
@@ -109,6 +138,7 @@ protected:
             } else {
                 o[key] = v;
                 o.remove(QStringLiteral("collection"));
+                o.remove(QStringLiteral("status"));
             }
             if (o.value(QStringLiteral("type")).toString() == QLatin1String("shelf"))
                 o.remove(QStringLiteral("title")); // the heading follows the source
@@ -118,7 +148,13 @@ protected:
             break;
         case NHUI_OPT_INTCHOICE:
         case NHUI_OPT_STEPPER:
-            o[key] = v.toInt();
+            // Nothing chosen, or a stepper at its "Auto".
+            if (v.isEmpty() || (spec.kind == NHUI_OPT_STEPPER && spec.min == 0 && spec.advanced && v == QLatin1String("0"))) o.remove(key);
+            else o[key] = v.toInt();
+            break;
+        case NHUI_OPT_FONT:
+            o.remove(QStringLiteral("serif"));
+            if (v.isEmpty()) o.remove(key); else o[key] = v;
             break;
         case NHUI_OPT_MULTI: {
             QJsonArray a;
@@ -131,6 +167,7 @@ protected:
             break;
         }
         ed->setWidget(ed->sel, o);
+        if (spec.kind == NHUI_OPT_SOURCE) fillRows(); // a collection has a status row
         update();
     }
 
@@ -145,12 +182,12 @@ protected:
         p.fillRect(r.toAlignedRect().adjusted(b, b, -b, -b), Qt::white);
         QString text = typingHere ? buf : o.contains(key) ? o.value(key).toString() : heading ? QString() : QLatin1String(spec.def);
         const bool grey = text.isEmpty() && !typingHere;
-        if (grey) text = !heading ? QString::fromUtf8(spec.choices) : o.contains(key) ? QStringLiteral("None") : QStringLiteral("Automatic");
+        if (grey) text = !heading ? nhui_tr(spec.choices) : o.contains(key) ? nhui_tr("None") : nhui_tr("Automatic");
         QRectF tr = r.adjusted(11 * s(), 0, -11 * s(), 0);
         if (typingHere && heading) {
             // "None": no heading at all.
             const QRectF none(r.right() - 76 * s(), r.top() + 4 * s(), 72 * s(), r.height() - 8 * s());
-            nhui_button(p, none, QStringLiteral("None"), false, s());
+            nhui_button(p, none, nhui_tr("None"), false, s());
             hit(none, KeyNone);
             tr.setRight(none.left() - 8 * s());
         }
@@ -238,7 +275,7 @@ protected:
         const qreal mw = 2 * kw + gap, dw = 2.5 * kw + 1.5 * gap;
         key(QRectF(body.left(), y, mw, kh), symbols ? QStringLiteral("ABC") : QStringLiteral("123"), KeyMode, false);
         key(QRectF(body.left() + mw + gap, y, body.width() - mw - dw - 2 * gap, kh), QStringLiteral("space"), KeySpace, false);
-        key(QRectF(body.right() - dw, y, dw, kh), QStringLiteral("Done"), KeyDone, true);
+        key(QRectF(body.right() - dw, y, dw, kh), nhui_tr("Done"), KeyDone, true);
     }
 
     // Types in Nickel's own dialog, with Nickel's keyboard. False when this
@@ -253,7 +290,7 @@ protected:
         QPointer<NHUISheet> self = this;
         const int sel = ed->sel;
         return nhui_nickel_text(ed, nhui_opt_label(spec), cur,
-                                heading ? QStringLiteral("Empty for the automatic heading") : QString::fromUtf8(spec.choices),
+                                heading ? nhui_tr("Empty for the automatic heading") : nhui_tr(spec.choices),
                                 [edp, self, sel, key, heading](const QString &text) {
             if (!edp || sel < 0) return;
             QJsonObject w = edp->widgetAt(sel);
@@ -320,7 +357,9 @@ protected:
             const int base = ri * 100;
             const QRectF r(body.left(), y, body.width(), rowHeight(row) * s());
 
-            if (spec.kind == NHUI_OPT_STEPPER) {
+            if (spec.kind == NHUI_OPT_MORE) {
+                moreRow(p, r, unfolded, base);
+            } else if (spec.kind == NHUI_OPT_STEPPER) {
                 rowLabel(p, r, label);
                 const int v = cur.toInt();
                 const qreal bw = 44 * s(), tw = 130 * s();
@@ -330,7 +369,9 @@ protected:
                 nhui_icon_step(p, plus.center(), true, v < spec.max, s());
                 p.setPen(Qt::black);
                 p.setFont(nhui_serif_font(14.5 * s(), true));
-                p.drawText(QRectF(minus.right(), r.top(), tw, r.height()), Qt::AlignCenter, QString::fromUtf8(spec.choices).arg(cur));
+                p.drawText(QRectF(minus.right(), r.top(), tw, r.height()), Qt::AlignCenter,
+                           v == 0 && spec.advanced ? nhui_tr("Auto")
+                                                   : nhui_trn(spec.choices, spec.choices, v));
                 hit(minus, base + 98);
                 hit(plus, base + 99);
             } else if (spec.kind == NHUI_OPT_MULTI) {
@@ -362,12 +403,14 @@ protected:
                     hit(cell, base + i);
                 }
                 if (row.choices.isEmpty())
-                    rowLabel(p, r, QStringLiteral("Put images in .adds/nickelgrid"));
+                    rowLabel(p, r, nhui_tr("Put images in .adds/nickelgrid"));
             } else if (row.isSwitch()) {
                 switchRow(p, r, label, cur == QLatin1String("true"), base);
             } else {
                 const int at = indexOf(row, cur);
-                if (buttonsFit(row.labels(), label, r.width())) {
+                if (spec.kind == NHUI_OPT_FONT) {
+                    anchors.insert(ri, dropRow(p, r, label, cur.isEmpty() ? row.choices[0].label : fontLabel(cur), base, cur));
+                } else if (buttonsFit(row.labels(), label, r.width())) {
                     buttonRow(p, r, label, row.labels(), at, base);
                 } else {
                     const QRectF a = dropRow(p, r, label, at >= 0 ? row.choices[at].label : cur.section(QLatin1Char(':'), -1), base);
@@ -395,6 +438,11 @@ protected:
         if (ri >= rows.size()) return;
         const Row &row = rows[ri];
         const NHUIOptSpec &spec = *row.spec;
+        if (spec.kind == NHUI_OPT_MORE) {
+            unfolded = !unfolded;
+            fillRows();
+            return;
+        }
         if (spec.kind == NHUI_OPT_TEXT) {
             if (ci == 1) {
                 QJsonObject o = ed->widgetAt(ed->sel);
@@ -418,10 +466,13 @@ protected:
             return;
         }
         if (spec.kind != NHUI_OPT_MULTI && spec.kind != NHUI_OPT_IMAGE
-            && !buttonsFit(row.labels(), nhui_opt_label(spec), width() - 44 * s())) {
+            && (spec.kind == NHUI_OPT_FONT || !buttonsFit(row.labels(), nhui_opt_label(spec), width() - 44 * s()))) {
+            QStringList fonts; // each name is drawn in its own
+            if (spec.kind == NHUI_OPT_FONT)
+                for (const NHUIChoice &c : row.choices) fonts << c.value;
             openMenu(id, anchors.value(ri), row.labels(), indexOf(row, value(spec)), [this, ri](int i) {
                 set(*rows[ri].spec, rows[ri].choices[i].value); // only runs while the sheet is open
-            });
+            }, fonts);
             return;
         }
         if (ci >= row.choices.size()) return;
@@ -443,6 +494,7 @@ protected:
 private:
     enum { KeyChar = 10000, KeyShift = 20000, KeyBack, KeyMode, KeySpace, KeyDone, KeyNone };
     QList<Row> rows;
+    bool unfolded = false; // Advanced
     QMap<QString, QPixmap> thumbs;
     int typing = -1;      // the row being typed in
     QString buf;

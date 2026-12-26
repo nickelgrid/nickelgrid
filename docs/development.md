@@ -9,6 +9,7 @@ source. Those are tested in the emulator only.
 | Path | What |
 |---|---|
 | `src/nickelgrid.cc` | the mod: hook, config, wallpaper |
+| `src/lang.cc`, `languages/` | the text in other languages, built into the mod (see [Translating](translating.md)). Text in the code goes through `nhui_tr()` or, with a number, `nhui_trn()`, and is added to `languages/en.json` |
 | `src/layouts.cc` | the grid: home.json loading, built-in grids, placing widgets and Nickel tiles, and Home's pages |
 | `src/swipe.h` | the page dots, turning pages with a swipe, and the Home tab going to the default page |
 | `src/widgets/common.h`, `common.cc` | shared by all widgets: looks, the type scale, drawing helpers, covers, tap and hold, the variant list |
@@ -146,7 +147,9 @@ All of these files go in `KOBOeReader/.adds/nickelgrid/`, over USB:
   Clocks have none.
 - **Wallpaper and image widget** pictures are decoded no bigger than the
   screen needs (a 4000x3000 photo as wallpaper: 1931x1448, about 11 MB,
-  instead of being decoded whole and kept at 3360 px).
+  instead of being decoded whole and kept at 3360 px). When pages have their own
+  wallpaper, the ones beside the current page are made ready in the background,
+  and at most three are kept.
 - **Timers** run only while Home is on screen: one a minute, shared by every
   widget that follows the clock so they change in one screen update, and the
   battery every 5 minutes. Nothing runs while the Kobo sleeps.

@@ -17,6 +17,7 @@
 // a blue (#007dcb) in its place, which is the default there (accent=tolino).
 
 #include <QColor>
+#include <QFont>
 #include <QString>
 #include <QStringList>
 
@@ -47,6 +48,17 @@ inline QString nhui_sans_family() {
 inline QString nhui_title_family() {
     return nhui_tolino() ? QStringLiteral("Bariol") : QStringLiteral("DefaultSerif");
 }
+
+// The family for text: font is a widget's own choice ("serif", "sans" or a
+// family), empty for Look's; serif says which of Kobo's two it is otherwise.
+// Fonts from the Kobo's fonts folder are loaded when first used.
+QString nhui_font_family(const QString &font, bool serif);
+// The families to choose from: the ones Nickel offers for reading, and the
+// fonts folder's.
+QStringList nhui_font_choices();
+// A font's name set in itself, or in Kobo's serif when it can't write it.
+QFont nhui_font_sample(const QString &font, const QString &text, int px);
+QString nhui_look_font(); // Look's choice; empty for Kobo's own mix
 
 QColor nhui_accent();          // the accent colour (Nickel's own unless set)
 // A colour by name: "accent", a name from nhui_accents, or #rrggbb. Invalid

@@ -36,9 +36,9 @@ protected:
                 pm = tile->grab();
             } else {
                 pm = nhui_render(this, QJsonObject{{ QStringLiteral("type"), type },
-                                                   { QStringLiteral("text"), QStringLiteral("Home") }}, size, data);
+                                                   { QStringLiteral("text"), nhui_tr("Home") }}, size, data);
             }
-            items.append({ type, QString::fromUtf8(k.label), pm });
+            items.append({ type, nhui_tr(k.label), pm });
         }
         update();
     }
@@ -49,7 +49,7 @@ protected:
         const QColor accent = nhui_colour_screen() ? nhui_accent() : QColor(Qt::black);
         for (int g = 0; g < NHUI_GROUPS; g++) {
             if (g == NHUI_USER && nhui_user_widgets().isEmpty()) continue;
-            const QString name = QString::fromUtf8(nhui_group_names[g]);
+            const QString name = nhui_tr(nhui_group_names[g]);
             const bool on = g == group;
             const qreal w = QFontMetrics(nhui_ui_font(14 * s(), true)).horizontalAdvance(name) + 10 * s();
             const QRectF tab(x, r.top() + 8 * s(), w, r.height() - 8 * s());
@@ -68,7 +68,7 @@ protected:
             p.setPen(Qt::black);
             p.setFont(nhui_serif_font(14.5 * s()));
             p.drawText(body.adjusted(0, 20 * s(), 0, 0), Qt::AlignHCenter | Qt::AlignTop,
-                       QStringLiteral("All of Nickel's tiles are on Home"));
+                       nhui_tr("All of Nickel's tiles are on Home"));
             return;
         }
         for (int i = page * PerPage; i < items.size() && i < (page + 1) * PerPage; i++) {
@@ -121,7 +121,7 @@ protected:
         return HeadH + (v ? 12 + v * StepH : 0) + 12 + 2 * StepH + (nhui_colour_screen() ? SwatchH + RowH : 0) + 8;
     }
 
-    QString title() const override { return QStringLiteral("Style"); }
+    QString title() const override { return nhui_tr("Style"); }
 
     static int variantRows(NHUIEditor *ed) {
         const int n = ed->sel < 0 ? 0 : nhui_variants(ed->typeAt(ed->sel)).size();
@@ -179,7 +179,7 @@ protected:
             QStringList names;
             int on = -1;
             for (int i = 0; i < variants.size(); i++) {
-                names << QString::fromUtf8(variants[i].label);
+                names << nhui_tr(variants[i].label);
                 if (curV == QLatin1String(variants[i].value)) on = i;
             }
             paintChoices(p, body, y, vpreviews, names, on, 100);
@@ -190,7 +190,7 @@ protected:
         QStringList names;
         int on = -1;
         for (int i = 0; i < previews.size(); i++) {
-            names << QLatin1String(nhui_styles[i].label);
+            names << nhui_tr(nhui_styles[i].label);
             if (cur == QLatin1String(nhui_styles[i].value)) on = i;
         }
         paintChoices(p, body, y, previews, names, on, 0);
@@ -234,7 +234,7 @@ protected:
         const bool have = nhui_named_colour(cur).isValid();
         const QRectF row = rowAt(body, y + SwatchH * s());
         nhui_hline(p, body.left(), body.right(), row.top() - 1);
-        buttonRow(p, row, QStringLiteral("Colour"), { QStringLiteral("Marks"), QStringLiteral("Card") },
+        buttonRow(p, row, nhui_tr("Colour"), { nhui_tr("Marks"), nhui_tr("Card") },
                   have ? (card ? 1 : 0) : -1, 400, have);
     }
 

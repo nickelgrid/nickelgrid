@@ -24,7 +24,7 @@ protected:
 
     bool twelveHour() const {
         if (hours) return hours == 12;
-        return QLocale::system().timeFormat(QLocale::ShortFormat).contains(QLatin1Char('a'), Qt::CaseInsensitive);
+        return nhui_locale().timeFormat(QLocale::ShortFormat).contains(QLatin1Char('a'), Qt::CaseInsensitive);
     }
 
     void paintEvent(QPaintEvent*) override {
@@ -36,10 +36,10 @@ protected:
 
     // The date for under a clock: in full when it fits, shorter when not.
     static QString dateFor(const QFont &f, int width) {
-        const QLocale loc = QLocale::system();
+        const QLocale loc = nhui_locale();
         const QDate d = QDate::currentDate();
-        const QString full = loc.toString(d, QStringLiteral("dddd, d MMMM"));
-        return QFontMetrics(f).horizontalAdvance(full) <= width ? full : loc.toString(d, QStringLiteral("ddd d MMM"));
+        const QString full = nhui_date(d, "dddd, d MMMM");
+        return QFontMetrics(f).horizontalAdvance(full) <= width ? full : nhui_date(d, "ddd d MMM");
     }
 
     void paintAnalog() {
@@ -79,9 +79,9 @@ protected:
         p.setPen(fg);
         if (wide) {
             const QRect t = r.adjusted(dia + 24, 0, 0, 0);
-            const QLocale loc = QLocale::system();
-            const QString day = loc.dayName(QDate::currentDate().dayOfWeek(), QLocale::LongFormat);
-            const QString rest = loc.toString(QDate::currentDate(), QStringLiteral("d MMMM"));
+            const QLocale loc = nhui_locale();
+            const QString day = nhui_capital(loc.dayName(QDate::currentDate().dayOfWeek(), QLocale::LongFormat));
+            const QString rest = nhui_date(QDate::currentDate(), "d MMMM");
             const int wh = QFontMetrics(wf).height();
             const int y = t.top() + (t.height() - wh - dh) / 2;
             p.setFont(wf);
@@ -101,15 +101,17 @@ protected:
     void paintWords() {
         static const char *const nums[] = { "twelve", "one", "two", "three", "four", "five", "six",
                                             "seven", "eight", "nine", "ten", "eleven" };
-        static const char *const mins[] = { "", "five past", "ten past", "quarter past", "twenty past", "twenty-five past",
-                                            "half past", "twenty-five to", "twenty to", "quarter to", "ten to", "five to" };
+        static const char *const mins[] = { "%1 o\u2019clock", "five past %1", "ten past %1", "quarter past %1", "twenty past %1",
+                                            "twenty-five past %1", "half past %1", "twenty-five to %1", "twenty to %1",
+                                            "quarter to %1", "ten to %1", "five to %1" };
         const QTime now = QTime::currentTime();
         int m5 = (now.minute() + 2) / 5, hour = now.hour();
         if (m5 == 12) { m5 = 0; hour++; }
         if (m5 >= 7) hour++;
-        QString text = m5 == 0 ? QStringLiteral("%1 o\u2019clock").arg(QLatin1String(nums[hour % 12]))
-                               : QStringLiteral("%1 %2").arg(QLatin1String(mins[m5]), QLatin1String(nums[hour % 12]));
-        text[0] = text[0].toUpper();
+        // A language may name the hour after it instead ("halb elf"), as %2.
+        QString text = nhui_tr(mins[m5]);
+        text = nhui_capital(text.replace(QStringLiteral("%1"), nhui_tr(nums[hour % 12]))
+                                .replace(QStringLiteral("%2"), nhui_tr(nums[(hour + 1) % 12])));
         QPainter p(this);
         const QRect r = paintFrame(p, rect(), look, qBound(12, height() / 10, 24));
         const QFont df = nhui_font(false, NHUI_HEAD);
@@ -138,7 +140,6 @@ protected:
     void paintFlip() {
         QPainter p(this);
         const QRect r = paintFrame(p, rect(), look, qBound(10, height() / 10, 24));
-        const QLocale loc = QLocale::system();
         const QTime now = QTime::currentTime();
         const bool h12 = twelveHour();
         const QString hh = h12 ? QString::number(now.hour() % 12 == 0 ? 12 : now.hour() % 12) : now.toString(QStringLiteral("HH"));
@@ -178,7 +179,7 @@ protected:
             p.setPen(look.fg());
             p.setFont(nhui_font(false, NHUI_SMALL, true));
             p.drawText(QRect(x0 + 2 * cw + gap + 6, y0, apW, ch), Qt::AlignLeft | Qt::AlignBottom,
-                       now.hour() < 12 ? QStringLiteral("AM") : QStringLiteral("PM"));
+                       now.hour() < 12 ? nhui_tr("AM") : nhui_tr("PM"));
         }
         if (dh) {
             p.setPen(look.fg());
@@ -189,25 +190,26 @@ protected:
 
     void paintDefault() {
         const QDateTime now = QDateTime::currentDateTime();
-        const QLocale loc = QLocale::system();
-        const QString t = !hours ? loc.toString(now.time(), loc.timeFormat(QLocale::ShortFormat))
+        const QLocale loc = nhui_locale();
+        // (Qt 6 puts a narrow space before AM that Kobo's fonts lack.)
+        const QString t = !hours ? loc.toString(now.time(), loc.timeFormat(QLocale::ShortFormat)).replace(QChar(0x202f), QLatin1Char(' '))
                         : hours == 12 ? loc.toString(now.time(), QStringLiteral("h:mm AP"))
                                       : now.time().toString(QStringLiteral("HH:mm"));
-        const QString d = loc.toString(now.date(), QStringLiteral("dddd, d MMMM yyyy"));
+        const QString d = nhui_date(now.date(), "dddd, d MMMM yyyy");
 
         QPainter p(this);
         const QRect r = paintFrame(p, rect(), look, qBound(10, height() / 10, 24));
         p.setPen(look.mark());
         if (!showTime) {
             // Date only: as large as fits, wrapping if it must.
-            const int px = nhui_fit_wrapped(d, nhui_font(true, 0), r, qMin(r.height() * 10 / 24, 72), 16);
+            const int px = nhui_fit_wrapped(d, nhui_font(true, 0), r, qMin(r.height() * 10 / 24, nhui_cap(72)), 16);
             p.setFont(nhui_font(true, px));
             p.drawText(r, align | Qt::AlignVCenter | Qt::TextWordWrap, d);
             return;
         }
         const int timeH = showDate ? r.height() * 72 / 100 : r.height();
         // A font's line height is about 1.2 times its pixel size.
-        const int timePx = nhui_fit(t, nhui_font(false, 0, true), r.width(), qMin(timeH * 10 / 12, 220), 20);
+        const int timePx = nhui_fit(t, nhui_font(false, 0, true), r.width(), qMin(timeH * 10 / 12, nhui_cap(220)), 20);
         const QFont tf = nhui_font(false, timePx, true);
         // The date in full when it fits at a readable size, shorter when not.
         QString date = d;
@@ -215,7 +217,7 @@ protected:
         if (showDate) {
             datePx = nhui_fit(d, nhui_font(false, 0), r.width(), datePx, NHUI_SMALL);
             if (QFontMetrics(nhui_font(false, datePx)).horizontalAdvance(d) > r.width()) {
-                date = loc.toString(now.date(), QStringLiteral("ddd d MMM"));
+                date = nhui_date(now.date(), "ddd d MMM");
                 datePx = nhui_fit(date, nhui_font(false, 0), r.width(), qBound(NHUI_SMALL, timePx / 4, 40), 12);
             }
         }
@@ -319,7 +321,6 @@ protected:
         const bool covers = variant == QLatin1String("covers");
         const QDate today = QDate::currentDate();
         const QDate first(today.year(), today.month(), 1);
-        const QLocale loc = QLocale::system();
         const int kh = QFontMetrics(nhui_font(false, NHUI_HEAD)).height();
         const int lh = QFontMetrics(nhui_font(false, NHUI_SMALL)).height() + 4;
         const int pad = qBound(14, qMin(width(), height()) / 14, 26);
@@ -348,7 +349,7 @@ protected:
         const int y0 = month ? top : top + (space - rh) / 2;
 
         if (heading)
-            nhui_draw_kicker(p, in, loc.toString(today, QStringLiteral("MMMM yyyy")), look.fg());
+            nhui_draw_kicker(p, in, nhui_date(today, "MMMM yyyy"), look.fg());
         paintLetters(p, in.left(), y0 - lh, cw, lh, look.fg());
         for (int w = 0; w < weeks; w++) {
             const QRect row(in.left(), y0 + w * rh, cw * 7, rh);
@@ -369,7 +370,7 @@ protected:
     // "40m" or "3h", short enough for a corner.
     static QString shortTime(int secs) {
         const int m = qMax(1, secs / 60);
-        return m < 60 ? QStringLiteral("%1m").arg(m) : QStringLiteral("%1h").arg((m + 30) / 60);
+        return m < 60 ? nhui_tr("%1m").arg(m) : nhui_tr("%1h").arg((m + 30) / 60);
     }
 
     // The cover of each day's book, with a second one behind it and the time
@@ -524,7 +525,7 @@ protected:
         const QColor paper = dark ? QColor(Qt::black) : look.kind == NHUILook::Paper ? look.bg() : QColor(Qt::white);
         const qreal lw = qMax(2, look.border);
         const QDate today = QDate::currentDate();
-        const QLocale loc = QLocale::system();
+        const QLocale loc = nhui_locale();
 
         const int sheets = area.height() >= 150 ? 3 : 2;
         const qreal step = 3.5;
@@ -572,7 +573,7 @@ protected:
         }
 
         // The month in the header, clear of the rings.
-        const QString month = loc.monthName(today.month(), QLocale::LongFormat);
+        const QString month = nhui_capital(loc.monthName(today.month(), QLocale::LongFormat));
         const qreal ringIn = inset + rw;
         const QRectF mr = head.adjusted(ringIn, over * 0.6, -ringIn, 0);
         const QFont mf = nhui_font(false, nhui_fit(month, nhui_font(false, 0, true), int(mr.width()),
@@ -596,7 +597,7 @@ protected:
             p.setPen(ink);
             p.setFont(wf);
             p.drawText(QRectF(body.left(), body.bottom() - wh, body.width(), wh), Qt::AlignCenter,
-                       loc.dayName(today.dayOfWeek(), QLocale::LongFormat));
+                       nhui_capital(loc.dayName(today.dayOfWeek(), QLocale::LongFormat)));
         }
     }
 
@@ -606,7 +607,7 @@ protected:
         const QColor fg = look.fg();
         const QDate today = QDate::currentDate();
         const QDate first(today.year(), today.month(), 1);
-        const QLocale loc = QLocale::system();
+        const QLocale loc = nhui_locale();
         const int lead = first.dayOfWeek() - 1; // Monday first
         const int weeks = (lead + today.daysInMonth() + 6) / 7;
         const int kh = QFontMetrics(nhui_font(false, NHUI_HEAD)).height();
@@ -615,7 +616,7 @@ protected:
 
         if (cw >= 34 && monthRh >= 28) {
             // The month.
-            nhui_draw_kicker(p, in, loc.toString(today, QStringLiteral("MMMM yyyy")), fg);
+            nhui_draw_kicker(p, in, nhui_date(today, "MMMM yyyy"), fg);
             const int top = in.top() + kh + 8;
             paintLetters(p, in.left(), top, cw, monthRh, fg);
             const QFont df = nhui_font(false, qMin(NHUI_BODY, qMax(14, qMin(cw, monthRh) * 4 / 10)));
@@ -626,7 +627,7 @@ protected:
             }
         } else if (cw >= 30) {
             // Too short for the month: this week, Monday to Sunday.
-            nhui_draw_kicker(p, in, loc.toString(today, QStringLiteral("MMMM yyyy")), fg);
+            nhui_draw_kicker(p, in, nhui_date(today, "MMMM yyyy"), fg);
             const int top = in.top() + kh + 8;
             const int lh = QFontMetrics(nhui_font(false, NHUI_SMALL)).height() + 4;
             const int rh = qMin(cw, in.bottom() - top - lh);
@@ -649,19 +650,19 @@ protected:
             p.setPen(fg);
             p.setFont(sf);
             p.drawText(QRect(in.left(), y, in.width(), sh), Qt::AlignHCenter | Qt::AlignVCenter,
-                       QFontMetrics(sf).elidedText(loc.dayName(today.dayOfWeek(), QLocale::LongFormat), Qt::ElideRight, in.width()));
+                       QFontMetrics(sf).elidedText(nhui_capital(loc.dayName(today.dayOfWeek(), QLocale::LongFormat)), Qt::ElideRight, in.width()));
             p.setFont(nf);
             p.setPen(look.mark());
             p.drawText(QRect(in.left(), y + sh, in.width(), nh), Qt::AlignHCenter | Qt::AlignVCenter, day);
             p.setPen(fg);
             p.setFont(sf);
             p.drawText(QRect(in.left(), y + sh + nh, in.width(), sh), Qt::AlignHCenter | Qt::AlignVCenter,
-                       QFontMetrics(sf).elidedText(loc.monthName(today.month(), QLocale::LongFormat), Qt::ElideRight, in.width()));
+                       QFontMetrics(sf).elidedText(nhui_capital(loc.monthName(today.month(), QLocale::LongFormat)), Qt::ElideRight, in.width()));
         }
     }
 
     void paintLetters(QPainter &p, int left, int top, int cw, int h, const QColor &fg) {
-        const QLocale loc = QLocale::system();
+        const QLocale loc = nhui_locale();
         p.setPen(fg);
         p.setFont(nhui_font(false, NHUI_SMALL));
         for (int i = 0; i < 7; i++)
@@ -739,7 +740,7 @@ protected:
         const QRect in = paintFrame(p, rect(), look, qBound(12, qMin(width(), height()) / 8, 24));
         const QColor fg = look.fg();
         const QString value = level < 0 ? QStringLiteral("\u2014") : QStringLiteral("%1%").arg(level);
-        const QString caption = level < 0 ? QStringLiteral("Battery") : status;
+        const QString caption = level < 0 ? nhui_tr("Battery") : status;
         const bool wide = in.width() > in.height() * 3 / 2;
         const QFont cf = nhui_font(false, NHUI_BODY);
         const int chh = QFontMetrics(cf).height();
@@ -855,10 +856,10 @@ private:
         if (!ok) level = -1;
         const QString s = readLine(dir + QStringLiteral("/status"));
         charging = s == QLatin1String("Charging");
-        status = s == QLatin1String("Charging") ? QStringLiteral("Charging")
-               : s == QLatin1String("Full")     ? QStringLiteral("Fully charged")
-               : level >= 0 && level <= 15      ? QStringLiteral("Low battery")
-                                                : QStringLiteral("Battery");
+        status = s == QLatin1String("Charging") ? nhui_tr("Charging")
+               : s == QLatin1String("Full")     ? nhui_tr("Fully charged")
+               : level >= 0 && level <= 15      ? nhui_tr("Low battery")
+                                                : nhui_tr("Battery");
     }
 
     QString path, status;

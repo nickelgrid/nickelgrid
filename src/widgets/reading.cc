@@ -100,12 +100,12 @@ protected:
             }
         }
         const QString big = QStringLiteral("%1%").arg(pct);
-        const QString sub = r.secondsLeft > 0 ? QStringLiteral("%1 left").arg(nhui_duration(r.secondsLeft))
-                                              : QStringLiteral("read");
+        const QString sub = r.secondsLeft > 0 ? nhui_tr("%1 left").arg(nhui_duration(r.secondsLeft))
+                                              : nhui_tr("read");
         const QFont sf = nhui_font(false, qBound(14, rt.width() / 7, NHUI_SMALL));
         const int sh = rt.height() > 70 ? QFontMetrics(sf).height() : 0;
         const QFont bf = nhui_font(false, nhui_fit(big, nhui_font(false, 0, true), rt.width(),
-                                                   qBound(16, (rt.height() - sh) * 10 / 13, 96), 14), true);
+                                                   qBound(16, (rt.height() - sh) * 10 / 13, nhui_cap(96)), 14), true);
         const int bh = QFontMetrics(bf).height();
         const int top = rt.top() + qMax(0, (rt.height() - bh - sh) / 2);
         p.setFont(bf);
@@ -157,8 +157,8 @@ protected:
         if (!r.current.author.isEmpty() && in.bottom() - y >= lh + 6)
             y = nhui_draw_lines(p, QRect(in.left(), y + 6, in.width(), in.bottom() - y - 6), r.current.author, 1);
         if (r.secondsLeft > 0 && in.bottom() - y >= lh + 12)
-            p.drawText(QRect(in.left(), in.bottom() - lh, in.width(), lh), Qt::AlignLeft | Qt::AlignVCenter,
-                       QFontMetrics(bf).elidedText(QStringLiteral("About %1 left").arg(nhui_duration(r.secondsLeft)),
+            p.drawText(QRect(in.left(), in.bottom() - lh, in.width(), lh), nhui_side() | Qt::AlignVCenter,
+                       QFontMetrics(bf).elidedText(nhui_tr("About %1 left").arg(nhui_duration(r.secondsLeft)),
                                                    Qt::ElideRight, in.width()));
     }
 
@@ -178,24 +178,25 @@ protected:
         const QFont nf = nhui_font(false, px, true), pcf = nhui_font(false, qMax(16, px * 2 / 5), true);
         const QFontMetrics nm(nf);
         const int base = num.top() + (num.height() + nm.capHeight()) / 2;
+        const int nx = nhui_side_x(in, nm.horizontalAdvance(n) + 2 + QFontMetrics(pcf).horizontalAdvance(QLatin1Char('%')));
         p.setPen(mk);
         p.setFont(nf);
-        p.drawText(QPoint(in.left() - px / 20, base), n);
+        p.drawText(QPoint(nx - px / 20, base), n);
         p.setFont(pcf);
-        p.drawText(QPoint(in.left() + nm.horizontalAdvance(n) + 2, base - nm.capHeight() + QFontMetrics(pcf).capHeight()),
+        p.drawText(QPoint(nx + nm.horizontalAdvance(n) + 2, base - nm.capHeight() + QFontMetrics(pcf).capHeight()),
                    QStringLiteral("%"));
         p.setPen(fg);
         int y = in.bottom() - foot + 1;
         if (showTitle) {
             p.setFont(tf);
-            p.drawText(QRect(in.left(), y, in.width(), th), Qt::AlignLeft | Qt::AlignVCenter,
+            p.drawText(QRect(in.left(), y, in.width(), th), nhui_side() | Qt::AlignVCenter,
                        QFontMetrics(tf).elidedText(r.current.title, Qt::ElideRight, in.width()));
             y += th;
         }
         if (sub) {
             p.setFont(sf);
-            p.drawText(QRect(in.left(), y, in.width(), sh), Qt::AlignLeft | Qt::AlignVCenter,
-                       QFontMetrics(sf).elidedText(QStringLiteral("About %1 left").arg(nhui_duration(r.secondsLeft)),
+            p.drawText(QRect(in.left(), y, in.width(), sh), nhui_side() | Qt::AlignVCenter,
+                       QFontMetrics(sf).elidedText(nhui_tr("About %1 left").arg(nhui_duration(r.secondsLeft)),
                                                    Qt::ElideRight, in.width()));
         }
         nhui_draw_bar(p, QRectF(in.left() + 1, in.bottom() - 10, in.width() - 2, 10), r.current.percent, look.fg(), bg, mk);
@@ -211,10 +212,10 @@ protected:
         p.setPen(fg);
         if (!r.hasCurrent) {
             p.setFont(tf);
-            const int y = nhui_draw_lines(p, in, QStringLiteral("Nothing in progress"), 2) + 8;
+            const int y = nhui_draw_lines(p, in, nhui_tr("Nothing in progress"), 2) + 8;
             p.setFont(bf);
             nhui_draw_lines(p, QRect(in.left(), y, in.width(), in.bottom() - y),
-                            QStringLiteral("Open a book from My Books to see it here."), 4);
+                            nhui_tr("Open a book from My Books to see it here."), 4);
             return;
         }
         // Full: title, author, bar, "% read" and time left. Compact (when
@@ -251,14 +252,14 @@ protected:
         p.setFont(bf);
         p.setPen(fg);
         by += 22 + 12;
-        p.drawText(QRect(in.left(), by, in.width(), lh), Qt::AlignLeft, QStringLiteral("%1% read").arg(r.current.percent));
+        p.drawText(QRect(in.left(), by, in.width(), lh), nhui_side(), nhui_tr("%1% read").arg(r.current.percent));
         QString left;
         if (r.secondsLeft > 0)
-            left = QStringLiteral("About %1 left").arg(nhui_duration(r.secondsLeft));
+            left = nhui_tr("About %1 left").arg(nhui_duration(r.secondsLeft));
         if (r.chapterSecondsLeft > 0)
             left += (left.isEmpty() ? QString() : QStringLiteral(" \u00b7 "))
-                  + QStringLiteral("%1 in chapter").arg(nhui_duration(r.chapterSecondsLeft));
-        p.drawText(QRect(in.left(), by + lh, in.width(), lh), Qt::AlignLeft,
+                  + nhui_tr("%1 in chapter").arg(nhui_duration(r.chapterSecondsLeft));
+        p.drawText(QRect(in.left(), by + lh, in.width(), lh), nhui_side(),
                    QFontMetrics(bf).elidedText(left, Qt::ElideRight, in.width()));
     }
 
@@ -278,7 +279,7 @@ class NHUIUpNext : public NHUIWidget {
 public:
     NHUIUpNext(QWidget *parent, const QJsonObject &o) : NHUIWidget(parent) {
         collection = o.value(QStringLiteral("collection")).toString();
-        heading    = nhui_title(o, QStringLiteral("Up next"));
+        heading    = nhui_title(o, nhui_tr("Up next"));
     }
     ~NHUIUpNext() override { qDeleteAll(arts); }
 
@@ -321,7 +322,7 @@ protected:
         if (books.isEmpty()) {
             p.setPen(look.fg());
             p.setFont(nhui_font(false, NHUI_BODY));
-            nhui_draw_wrapped(p, in, QStringLiteral("No unread books here."));
+            nhui_draw_wrapped(p, in, nhui_tr("No unread books here."));
             return;
         }
 
@@ -351,8 +352,9 @@ private:
         const NHUIBook &b = books[0];
         hits.add(r, b.id);
         const int h = qMin(r.height(), r.width() * coverPart / 100 * 3 / 2), w = h * 2 / 3;
-        arts[0]->paint(p, QRect(r.left(), r.top(), w, h));
-        const QRect t = r.adjusted(w + pad * 3 / 4, 0, 0, 0);
+        const bool right = nhui_side() & Qt::AlignRight; // the cover goes with the text
+        arts[0]->paint(p, QRect(right ? r.right() + 1 - w : r.left(), r.top(), w, h));
+        const QRect t = right ? r.adjusted(0, 0, -w - pad * 3 / 4, 0) : r.adjusted(w + pad * 3 / 4, 0, 0, 0);
         const QFont tf = nhui_font(true, NHUI_TITLE, true), bf = nhui_font(false, NHUI_BODY);
         const int th = QFontMetrics(tf).height(), bh = QFontMetrics(bf).height();
         p.setPen(look.fg());
@@ -360,7 +362,7 @@ private:
         const int lines = qBound(1, (t.height() - bh - 6) / th, 4);
         int y = nhui_draw_lines(p, t, b.title, lines) + 6;
         p.setFont(bf);
-        for (const QString &s : { b.author, series.isEmpty() ? QString() : QStringLiteral("Next in %1").arg(series) })
+        for (const QString &s : { b.author, series.isEmpty() ? QString() : nhui_tr("Next in %1").arg(series) })
             if (!s.isEmpty() && t.bottom() - y >= bh - 4)
                 y = nhui_draw_lines(p, QRect(t.left(), y, t.width(), t.bottom() - y + 4), s, 2) + 4;
     }
@@ -426,20 +428,20 @@ protected:
         const int tlh = QFontMetrics(tf).height(), lh = QFontMetrics(bf).height();
         if (has)
             in = nhui_place_cover(p, art, in, coverMode, pad, lh + 10 + 2 * tlh + 8 + 2 * lh);
-        int y = in.top() + nhui_draw_kicker(p, in, has ? QStringLiteral("Next in %1").arg(next.series)
-                                                       : QStringLiteral("Next in series"), fg) + 10;
+        int y = in.top() + nhui_draw_kicker(p, in, has ? nhui_tr("Next in %1").arg(next.series)
+                                                       : nhui_tr("Next in series"), fg) + 10;
         p.setPen(fg);
         if (!has) {
             p.setFont(bf);
             nhui_draw_lines(p, QRect(in.left(), y, in.width(), in.bottom() - y),
                             next.series.isEmpty()
-                                ? QStringLiteral("Start a book that is part of a series, and the next one will show up here.")
-                                : QStringLiteral("You're up to date with %1: there is no later book from it on this device.").arg(next.series),
+                                ? nhui_tr("Start a book that is part of a series, and the next one will show up here.")
+                                : nhui_tr("You're up to date with %1: there is no later book from it on this device.").arg(next.series),
                             6);
             return;
         }
-        const QString sub = (next.number.isEmpty() ? QString() : QStringLiteral("Book %1 \u00b7 ").arg(next.number))
-                          + (next.book.status == 1 ? QStringLiteral("%1 \u00b7 %2% read").arg(next.book.author).arg(next.book.percent)
+        const QString sub = (next.number.isEmpty() ? QString() : nhui_tr("Book %1").arg(next.number) + QStringLiteral(" \u00b7 "))
+                          + (next.book.status == 1 ? nhui_tr("%1 \u00b7 %2% read").arg(next.book.author).arg(next.book.percent)
                                                    : next.book.author);
         // The title gets what the line under it leaves, up to three lines.
         p.setFont(tf);
@@ -506,7 +508,7 @@ protected:
         const int sh = QFontMetrics(sf).height();
         const bool two = in.height() > 160;
         const QRect num(in.left(), in.top(), in.width(), in.height() - sh * (two ? 2 : 1) - 8);
-        const QString n = QString::number(need), unit = need == 1 ? QStringLiteral("day") : QStringLiteral("days");
+        const QString n = QString::number(need), unit = nhui_trn("days", "day", need);
         const int uw = QFontMetrics(uf).horizontalAdvance(unit) + 12;
         const QFont nf = nhui_font(false, nhui_fit(n, nhui_font(false, 0, true), num.width() - uw,
                                                    qBound(24, num.height() * 10 / 12, 240), 20), true);
@@ -514,18 +516,19 @@ protected:
         const int base = num.top() + (num.height() + nm.capHeight()) / 2;
         p.setPen(mk);
         p.setFont(nf);
-        p.drawText(QPoint(num.left(), base), n);
+        const int nx = nhui_side_x(num, nm.horizontalAdvance(n) + uw);
+        p.drawText(QPoint(nx, base), n);
         p.setPen(fg);
         p.setFont(uf);
-        p.drawText(QPoint(num.left() + nm.horizontalAdvance(n) + 12, base), unit);
+        p.drawText(QPoint(nx + nm.horizontalAdvance(n) + 12, base), unit);
         p.setFont(sf);
         const QFontMetrics fm(sf);
         const int y = in.bottom() - sh * (two ? 2 : 1) + 1;
-        p.drawText(QRect(in.left(), y, in.width(), sh), Qt::AlignLeft | Qt::AlignVCenter,
-                   fm.elidedText(QStringLiteral("to finish %1").arg(r.current.title), Qt::ElideRight, in.width()));
+        p.drawText(QRect(in.left(), y, in.width(), sh), nhui_side() | Qt::AlignVCenter,
+                   fm.elidedText(nhui_tr("to finish %1").arg(r.current.title), Qt::ElideRight, in.width()));
         if (two)
-            p.drawText(QRect(in.left(), y + sh, in.width(), sh), Qt::AlignLeft | Qt::AlignVCenter,
-                       fm.elidedText(QStringLiteral("at %1 a day").arg(nhui_duration(perDay)), Qt::ElideRight, in.width()));
+            p.drawText(QRect(in.left(), y + sh, in.width(), sh), nhui_side() | Qt::AlignVCenter,
+                       fm.elidedText(nhui_tr("at %1 a day").arg(nhui_duration(perDay)), Qt::ElideRight, in.width()));
     }
 
     // The month you will finish in, the day circled. False when it is too
@@ -543,9 +546,8 @@ protected:
         QPainter p(this);
         const QRect in = paintFrame(p, rect(), look, pad);
         const QColor fg = look.fg(), mk = look.mark();
-        const QLocale loc = QLocale::system();
-        nhui_draw_header(p, in, QStringLiteral("Done %1").arg(loc.toString(finish, QStringLiteral("ddd d MMM"))),
-                         in.width() > 380 ? loc.toString(finish, QStringLiteral("MMMM")) : QString(), fg);
+        nhui_draw_header(p, in, nhui_tr("Done %1").arg(nhui_locale().toString(finish, nhui_tr("ddd d MMM"))),
+                         in.width() > 380 ? nhui_date(finish, "MMMM") : QString(), fg);
         const QRect area = in.adjusted(0, kh + 8, 0, 0);
         const int cw = area.width() / 7, rh = area.height() / (weeks + 1);
         const QFont lf = nhui_font(false, NHUI_SMALL), df = nhui_font(false, qMin(NHUI_BODY, qMax(13, qMin(cw, rh) * 4 / 10)));
@@ -601,34 +603,34 @@ protected:
             while (lines > 0 && in.height() - kh0 - lines * (sh + 4) < minBig) lines--;
             if (lines == 0 && in.height() - sh - 4 >= minBig) { kicker = false; lines = 1; }
         }
-        const int kh = kicker ? nhui_draw_kicker(p, in, QStringLiteral("At your pace"), fg) + 8 : 0;
+        const int kh = kicker ? nhui_draw_kicker(p, in, nhui_tr("At your pace"), fg) + 8 : 0;
         const QRect body = in.adjusted(0, kh, 0, 0);
         p.setPen(fg);
         if (!ready) {
             p.setFont(nhui_font(false, NHUI_BODY));
-            nhui_draw_wrapped(p, body, !r.hasCurrent ? QStringLiteral("Start a book to see when you will finish it.")
-                                                     : QStringLiteral("Read for a few days, and the day you will finish %1 will show here.").arg(r.current.title));
+            nhui_draw_wrapped(p, body, !r.hasCurrent ? nhui_tr("Start a book to see when you will finish it.")
+                                                     : nhui_tr("Read for a few days, and the day you will finish %1 will show here.").arg(r.current.title));
             return;
         }
         const int need = int((left + perDay - 1) / perDay);
         const QDate finish = QDate::currentDate().addDays(need);
-        const QString when = need <= 1 ? QStringLiteral("Tomorrow")
-                           : need < 7  ? QLocale::system().toString(finish, QStringLiteral("dddd"))
-                           : need < 300 ? QLocale::system().toString(finish, QStringLiteral("ddd d MMM"))
-                                        : QLocale::system().toString(finish, QStringLiteral("MMM yyyy"));
+        const QString when = need <= 1 ? nhui_tr("Tomorrow")
+                           : need < 7  ? nhui_date(finish, "dddd")
+                           : need < 300 ? nhui_date(finish, "ddd d MMM")
+                                        : nhui_date(finish, "MMM yyyy");
         const QRect big(body.left(), body.top(), body.width(), qMax(0, body.height() - lines * (sh + 4)));
-        p.setFont(nhui_font(true, nhui_fit(when, nhui_font(true, 0, true), big.width(), qMin(big.height() * 10 / 12, 72), 18), true));
+        p.setFont(nhui_font(true, nhui_fit(when, nhui_font(true, 0, true), big.width(), qMin(big.height() * 10 / 12, nhui_cap(72)), 18), true));
         p.setPen(look.mark());
-        p.drawText(big, Qt::AlignLeft | Qt::AlignVCenter, when);
+        p.drawText(big, nhui_side() | Qt::AlignVCenter, when);
         p.setPen(fg);
         p.setFont(sf);
         const QFontMetrics fm(sf);
         if (lines >= 1)
-            p.drawText(QRect(body.left(), body.bottom() - lines * sh, body.width(), sh), Qt::AlignLeft | Qt::AlignVCenter,
-                       fm.elidedText(QStringLiteral("to finish %1").arg(r.current.title), Qt::ElideRight, body.width()));
+            p.drawText(QRect(body.left(), body.bottom() - lines * sh, body.width(), sh), nhui_side() | Qt::AlignVCenter,
+                       fm.elidedText(nhui_tr("to finish %1").arg(r.current.title), Qt::ElideRight, body.width()));
         if (lines >= 2)
-            p.drawText(QRect(body.left(), body.bottom() - sh, body.width(), sh), Qt::AlignLeft | Qt::AlignVCenter,
-                       fm.elidedText(QStringLiteral("%1 a day \u00b7 %2 left").arg(nhui_duration(perDay), nhui_duration(left)),
+            p.drawText(QRect(body.left(), body.bottom() - sh, body.width(), sh), nhui_side() | Qt::AlignVCenter,
+                       fm.elidedText(nhui_tr("%1 a day \u00b7 %2 left").arg(nhui_duration(perDay), nhui_duration(left)),
                                      Qt::ElideRight, body.width()));
     }
 
@@ -648,9 +650,9 @@ public:
     NHUIRediscover(QWidget *parent, const QJsonObject &o) : NHUIBookWidget(parent) {
         source = o.value(QStringLiteral("source")).toString(QStringLiteral("unread"));
         pick   = o.value(QStringLiteral("pick")).toString(QStringLiteral("daily"));
-        heading = nhui_title(o, source == QLatin1String("forgotten") ? QStringLiteral("Pick it back up")
+        heading = nhui_title(o, source == QLatin1String("forgotten") ? nhui_tr("Pick it back up")
                               : source == QLatin1String("unread")    ? QString()
-                                                                     : QStringLiteral("Why not this one?"));
+                                                                     : nhui_tr("Why not this one?"));
         coverMode = nhui_cover_mode(o);
     }
 
@@ -675,17 +677,17 @@ protected:
         if (!has) {
             p.setFont(nhui_font(false, NHUI_BODY));
             nhui_draw_wrapped(p, QRect(in.left(), y, in.width(), in.bottom() - y),
-                              source == QLatin1String("forgotten") ? QStringLiteral("Nothing set aside: every book you started was opened this month.")
-                              : source == QLatin1String("unread")    ? QStringLiteral("Every book here has been opened. Time for some new ones!")
-                                                                     : QStringLiteral("You have finished everything here. Time for new books!"));
+                              source == QLatin1String("forgotten") ? nhui_tr("Nothing set aside: every book you started was opened this month.")
+                              : source == QLatin1String("unread")    ? nhui_tr("Every book here has been opened. Time for some new ones!")
+                                                                     : nhui_tr("You have finished everything here. Time for new books!"));
             return;
         }
         QString why;
         if (b.book.status == 1)
-            why = QStringLiteral("%1% read").arg(b.book.percent)
-                + (b.when.isValid() ? QStringLiteral(" \u00b7 last opened %1").arg(nhui_ago(b.when)) : QString());
+            why = nhui_tr("%1% read").arg(b.book.percent)
+                + (b.when.isValid() ? QStringLiteral(" \u00b7 ") + nhui_tr("last opened %1").arg(nhui_ago(b.when)) : QString());
         else
-            why = b.when.isValid() ? QStringLiteral("Added %1").arg(nhui_ago(b.when)) : QStringLiteral("Not started yet");
+            why = b.when.isValid() ? nhui_tr("Added %1").arg(nhui_ago(b.when)) : nhui_tr("Not started yet");
         const QFont sf = nhui_font(false, NHUI_BODY);
         const int sh = QFontMetrics(sf).height();
         // In a short card the title stays, and the other lines give way.
@@ -698,7 +700,7 @@ protected:
         if (author)
             y = nhui_draw_wrapped(p, QRect(in.left(), y, in.width(), qMax(0, in.bottom() - y - (reason ? sh + 4 : 0))), b.book.author);
         if (!reason) return;
-        p.drawText(QRect(in.left(), in.bottom() - sh, in.width(), sh), Qt::AlignLeft | Qt::AlignVCenter,
+        p.drawText(QRect(in.left(), in.bottom() - sh, in.width(), sh), nhui_side() | Qt::AlignVCenter,
                    QFontMetrics(sf).elidedText(why, Qt::ElideRight, in.width()));
     }
 

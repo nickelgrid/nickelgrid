@@ -9,15 +9,22 @@ static const int nhui_grid_sizes[3][2] = { { 3, 5 }, { 4, 6 }, { 4, 8 } };
 
 class NHUIPageSheet : public NHUISheet {
 public:
-    explicit NHUIPageSheet(NHUIEditor *ed) : NHUISheet(ed, FormH) {
+    explicit NHUIPageSheet(NHUIEditor *ed) : NHUISheet(ed, HeadH) {
         read();
         listFiles();
+        setHeight(formHeight());
     }
 
 protected:
     enum { IdBrowse = 50, IdBack = 300, IdPrev = 310, IdNext = 311, IdEntry = 400 };
     static constexpr int PerPage = 12;
-    static constexpr qreal ThumbsH = 126, PagesH = 50, FormH = HeadH + ThumbsH + 3 * RowH + PagesH + 4;
+    static constexpr qreal ThumbsH = 126, PagesH = 50;
+    // Closed: strength, grid and Advanced; open: the bars, and the switch when there are more pages.
+    qreal formHeight() const { return HeadH + ThumbsH + (3 + (unfolded ? 1 + (manyPages() ? 1 : 0) : 0)) * RowH + PagesH + 4; }
+    bool manyPages() const { return ed->home->pageCount() > 1 || own(); }
+    static QString ownKey() { return QStringLiteral("wallpaper"); }
+    // Whether this page has a wallpaper of its own.
+    bool own() const { return ed->home->doc().value(ownKey()).isObject(); }
     struct Entry { QString path; bool folder; };
 
     // Thumbnails: none, up to four from the mod's folder, the current file if
@@ -47,7 +54,7 @@ protected:
 
     static QString folderName(const QString &path) {
         if (path == QLatin1String(Root)) return QStringLiteral("Kobo");
-        if (path == QLatin1String(NHUI_HOME_DIR)) return QStringLiteral("Home screen");
+        if (path == QLatin1String(NHUI_HOME_DIR)) return nhui_tr("Home screen");
         return QFileInfo(path).fileName();
     }
 
@@ -87,12 +94,12 @@ protected:
 
     void stopBrowsing() {
         browsing = false;
-        setHeight(FormH);
+        setHeight(formHeight());
         listFiles();
         update();
     }
 
-    QString title() const override { return QStringLiteral("Page"); }
+    QString title() const override { return nhui_tr("Page"); }
 
     // While browsing: back, and the folder's name in the middle, as in Settings.
     void paintHeader(QPainter &p, const QRectF &r) override {
@@ -134,7 +141,7 @@ protected:
         if (entries.isEmpty()) {
             p.setPen(Qt::black);
             p.setFont(nhui_serif_font(14.5 * s()));
-            p.drawText(body, Qt::AlignCenter, QStringLiteral("No pictures here"));
+            p.drawText(body, Qt::AlignCenter, nhui_tr("No pictures here"));
         }
         for (int k = 0; k < PerPage; k++) {
             const int i = page * PerPage + k;
@@ -172,18 +179,43 @@ protected:
             for (const QString &f : nhui_images())
                 if (f.startsWith(QLatin1String("wallpaper."))) { file = f; break; }
         }
-        if (file == QLatin1String("none")) file.clear();
         bool ok = false;
         opacity = nhui_config_get(w, QStringLiteral("opacity")).toInt(&ok);
         if (!ok) opacity = 100;
+        if (own()) {
+            const QJsonObject o = ed->home->doc().value(ownKey()).toObject();
+            file = o.value(QStringLiteral("file")).toString();
+            opacity = o.value(QStringLiteral("opacity")).toInt(opacity);
+        }
+        if (file == QLatin1String("none")) file.clear();
         const bool sb = nhui_config_get(w, QStringLiteral("statusbar")).toLower() != QLatin1String("false");
         const bool tb = nhui_config_get(w, QStringLiteral("tabbar")).toLower() == QLatin1String("true");
         bars = tb ? 2 : sb ? 1 : 0;
     }
 
+    // Another page came on screen, or undo changed this one.
+    void refreshForm() {
+        const QString was = file;
+        read();
+        if (file != was) listFiles();
+        setHeight(formHeight());
+    }
+
+    void setOwn(const QJsonValue &v) {
+        ed->pushUndo();
+        ed->home->setPageValue(ownKey(), v);
+    }
+
     void apply(const QString &key, const QString &v) {
-        nhui_config_set(QStringLiteral("wallpaper"), key, v);
-        nhui_reload_wallpaper(ed->view);
+        if (own() && (key == QLatin1String("file") || key == QLatin1String("opacity"))) {
+            QJsonObject o = ed->home->doc().value(ownKey()).toObject();
+            if (key == QLatin1String("file")) o[key] = v;
+            else o[key] = v.toInt();
+            setOwn(o);
+        } else {
+            nhui_config_set(QStringLiteral("wallpaper"), key, v);
+            nhui_reload_wallpaper(ed->view);
+        }
         ed->raiseUi();
         read();
         update();
@@ -203,7 +235,7 @@ protected:
             if (files[i].isEmpty()) {
                 p.setPen(Qt::black);
                 p.setFont(nhui_serif_font(14.5 * s(), true));
-                p.drawText(cell, Qt::AlignCenter, QStringLiteral("None"));
+                p.drawText(cell, Qt::AlignCenter, nhui_tr("None"));
             }
             hit(cell, i);
         }
@@ -217,14 +249,8 @@ protected:
 
         const bool have = !file.isEmpty();
         QRectF row = rowAt(body, y);
-        buttonRow(p, row, QStringLiteral("Strength"), { QStringLiteral("100%"), QStringLiteral("80%"), QStringLiteral("60%"),
+        buttonRow(p, row, nhui_tr("Strength"), { QStringLiteral("100%"), QStringLiteral("80%"), QStringLiteral("60%"),
                   QStringLiteral("40%") }, opacity >= 90 ? 0 : opacity >= 70 ? 1 : opacity >= 50 ? 2 : 3, 100, have);
-        rowLine(p, row);
-
-        // Which bars it runs behind.
-        row.translate(0, RowH * s());
-        buttonRow(p, row, QStringLiteral("Behind"), { QStringLiteral("Home only"), QStringLiteral("+ Top bar"),
-                  QStringLiteral("+ Both bars") }, bars, 200, have);
         rowLine(p, row);
 
         row.translate(0, RowH * s());
@@ -235,8 +261,24 @@ protected:
         QStringList labels;
         for (int i = 0; i < 3; i++)
             labels << QStringLiteral("%1 \u00d7 %2").arg(nhui_grid_sizes[i][0]).arg(nhui_grid_sizes[i][1]);
-        buttonRow(p, row, QStringLiteral("Grid"), labels, g, 260);
+        buttonRow(p, row, nhui_tr("Grid"), labels, g, 260);
         rowLine(p, row);
+
+        row.translate(0, RowH * s());
+        moreRow(p, row, unfolded, 270);
+        rowLine(p, row);
+        if (unfolded) {
+            if (manyPages()) {
+                row.translate(0, RowH * s());
+                switchRow(p, row, nhui_tr("Wallpaper only on this page"), own(), 271);
+                rowLine(p, row);
+            }
+            // Which bars it runs behind, on every page.
+            row.translate(0, RowH * s());
+            buttonRow(p, row, nhui_tr("Behind"), { nhui_tr("Home only"), nhui_tr("+ Top bar"),
+                      nhui_tr("+ Both bars") }, bars, 200, have);
+            rowLine(p, row);
+        }
 
         paintPages(p, body, row.bottom());
     }
@@ -256,7 +298,7 @@ protected:
         if (canAdd) hit(add, 280);
 
         const QFont f = nhui_ui_font(12.5 * s());
-        const QString text = QStringLiteral("PAGE %1 OF %2").arg(at + 1).arg(n);
+        const QString text = nhui_tr("PAGE %1 OF %2").arg(at + 1).arg(n);
         const qreal arrow = n > 1 ? 20 * s() : 0; // the list's
         const qreal house = n > 1 && at == ed->home->defaultPage() ? 19 * s() : 0;
         const qreal w = QFontMetrics(f).horizontalAdvance(text) + house + arrow + 24 * s();
@@ -314,15 +356,26 @@ protected:
             }
             return;
         }
-        if (id == 280) { ed->addPage(); return; }
-        if (id == 281 || id == 282) { ed->showPage(ed->home->page() + (id == 281 ? -1 : 1)); return; }
-        if (id == 283) { ed->removePage(); return; }
+        if (id == 270) { unfolded = !unfolded; setHeight(formHeight()); return; }
+        if (id == 271) {
+            // Starts as the shared one; off goes back to it.
+            if (own()) setOwn(QJsonValue(QJsonValue::Undefined));
+            else setOwn(QJsonObject{ { QStringLiteral("file"), file.isEmpty() ? QStringLiteral("none") : file },
+                                     { QStringLiteral("opacity"), opacity } });
+            ed->raiseUi();
+            ed->updateUi();
+            refreshForm();
+            return;
+        }
+        if (id == 280) { ed->addPage(); refreshForm(); return; }
+        if (id == 281 || id == 282) { ed->showPage(ed->home->page() + (id == 281 ? -1 : 1)); refreshForm(); return; }
+        if (id == 283) { ed->removePage(); refreshForm(); return; }
         if (id == 284) {
             QStringList labels;
             QList<int> by;
-            if (ed->home->page() > 0) { labels << QStringLiteral("Move earlier"); by << -1; }
-            if (ed->home->page() < ed->home->pageCount() - 1) { labels << QStringLiteral("Move later"); by << 1; }
-            if (ed->home->page() != ed->home->defaultPage()) { labels << QStringLiteral("Make default"); by << 0; }
+            if (ed->home->page() > 0) { labels << nhui_tr("Move earlier"); by << -1; }
+            if (ed->home->page() < ed->home->pageCount() - 1) { labels << nhui_tr("Move later"); by << 1; }
+            if (ed->home->page() != ed->home->defaultPage()) { labels << nhui_tr("Make default"); by << 0; }
             openMenu(id, pagesAnchor, labels, -1, [this, by](int i) {
                 if (by[i]) ed->movePage(by[i]);
                 else       ed->makeDefault();
@@ -352,6 +405,7 @@ private:
     QHash<QString, QPixmap> cache;
     QString file;
     int opacity = 100, bars = 1;
+    bool unfolded = false; // Advanced
     QRectF pagesAnchor;
     bool browsing = false;
     QString dir;

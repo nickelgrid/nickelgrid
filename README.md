@@ -27,6 +27,7 @@
 - **Several pages** to swipe between.
 - **Your own wallpaper,** running behind the status bar too.
 - **Your colours:** swap Kobo's red accent for any colour, on colour Kobos.
+- **In English and Spanish,** following the Kobo's language, and [easy to translate](docs/translating.md).
 - **Your own widgets:** write one in JavaScript, drop its folder on the Kobo, and it shows up in the editor. [Nine are ready to use](examples/widgets): clocks, a streak pet, a window, a critter to look after.
 
 ## Will it work on my Kobo?
@@ -48,6 +49,7 @@ To remove it, run the installer again and choose Remove, or create an empty file
 
 - [Configuring NickelGrid](docs/configuration.md): the files behind the editor, every widget and option.
 - [Writing your own widgets](docs/widgets.md): a folder with a JSON file and a script, and examples to start from.
+- [Translating NickelGrid](docs/translating.md): one text file, which you can try on your own Kobo.
 - [Developing NickelGrid](docs/development.md): building, the emulator, and how it works.
 - [The website and installer](https://github.com/nickelgrid/nickelgrid.github.io).
 

@@ -245,7 +245,7 @@ static void nhui_render_gallery(NHUIHome *home) {
         img.fill(QColor(200, 200, 208));
         QPainter p(&img);
         for (const auto &pc : placed) {
-            QJsonObject o { { QStringLiteral("type"), type }, { QStringLiteral("text"), QStringLiteral("Home") },
+            QJsonObject o { { QStringLiteral("type"), type }, { QStringLiteral("text"), nhui_tr("Home") },
                             { QStringLiteral("file"), QStringLiteral("image.png") } };
             if (!variant.isEmpty()) o[QStringLiteral("variant")] = variant;
             const QPixmap pm = nhui_render(home->view(), o, pc.second.size(), data);

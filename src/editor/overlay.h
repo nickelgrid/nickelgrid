@@ -103,7 +103,7 @@ protected:
                 p.drawRoundedRect(r, 12 * s(), 12 * s());
                 p.setPen(Qt::black);
                 p.setFont(nhui_ui_font(13 * s()));
-                p.drawText(r, Qt::AlignCenter, QStringLiteral("Empty for now"));
+                p.drawText(r, Qt::AlignCenter, nhui_tr("Empty for now"));
             }
         }
 

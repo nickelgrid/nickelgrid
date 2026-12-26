@@ -148,7 +148,7 @@ static QString nhui_forgotten_since() {
     return nhui_iso(QDateTime::currentDateTimeUtc().addDays(-30));
 }
 
-QList<NHUIBook> NHUIData::books(const QString &source, const QString &arg, int limit) {
+QList<NHUIBook> NHUIData::books(const QString &source, const QString &arg, int limit, int status) {
     QList<NHUIBook> out;
     if (!open)
         return out;
@@ -187,6 +187,7 @@ QList<NHUIBook> NHUIData::books(const QString &source, const QString &arg, int l
     } else if (source == QLatin1String("collection")) {
         filter = QStringLiteral(" AND ContentID IN (SELECT ContentId FROM ShelfContent"
                                 " WHERE ShelfName = :arg AND _IsDeleted IN (0, 'false'))");
+        if (status >= 0) filter += QStringLiteral(" AND ReadStatus = %1").arg(status);
         order  = QStringLiteral("DateLastRead IS NULL, DateLastRead DESC, rowid DESC");
         bindArg = true;
     } else { // recent
