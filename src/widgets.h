@@ -36,7 +36,6 @@ struct NHUIReading {
     int      chapterSecondsLeft = 0;
     int      currentSpent = 0; // seconds spent in the current book
     int      finished = 0, inProgress = 0, library = 0;
-    qint64   secondsRead = 0;
 };
 
 struct NHUIHighlight {
@@ -95,6 +94,8 @@ public:
 
     bool isOpen() const { return open; }
     const NHUIReading &reading();
+    // All reading, as Nickel's own stats count it.
+    qint64 secondsRead();
     // source: recent, reading, new, unread, finished, year (finished this
     // year), forgotten (in progress, untouched for a month), collection or
     // author; arg is the collection or author name.
@@ -124,7 +125,8 @@ public:
     QMap<QDate, QMap<QString, int>> bookHistory(const QDate &from);
     // Those books; one that is gone keeps the title it had.
     QHash<QString, NHUIBook> booksById(const QStringList &ids);
-    // Credits growth in Nickel's reading times since the last call to today.
+    // Credits growth in Nickel's reading times since the last call to the days
+    // the books were read.
     void recordHistory();
 
     // What every JavaScript widget is given, built by the first one to refresh.

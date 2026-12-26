@@ -204,10 +204,13 @@ haven't downloaded count, archived ones and ones from another account don't. A
 book's year is when you read it to the end, or when it was last open if you
 marked it as finished or another app did.
 
+**Total reading time** (`time`) is the one from Nickel's own Reading Stats.
+
 **Reading history.** Nickel only keeps a running total of reading time per
 book, not a daily log, so the mod keeps its own in
-`.adds/nickelgrid/history.json`. Each time Home appears, it credits the
-growth in Nickel's total to today. `week`, `calendar`, `pace`, `streak` and `today` are built from
+`.adds/nickelgrid/history.json`. It credits each book's
+growth to the day you read it, when Home appears and when Nickel saves your
+reading while a book is open (as the Kobo goes to sleep). `week`, `calendar`, `pace`, `streak` and `today` are built from
 it, so they start empty when the mod is installed and fill in from then on.
 Reading done while the mod isn't installed is credited to the day Home next
 appears.

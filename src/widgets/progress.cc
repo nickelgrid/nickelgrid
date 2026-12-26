@@ -18,6 +18,7 @@ public:
 
     void refresh(NHUIData &data) override {
         r = data.reading();
+        total = metrics.contains(QStringLiteral("time")) ? data.secondsRead() : 0;
         year = data.finishedSince(QDate(QDate::currentDate().year(), 1, 1));
         const QMap<QDate, int> &days = data.history();
         streak = nhui_streak(days);
@@ -56,7 +57,7 @@ private:
             title = QStringLiteral("In progress"); value = QString::number(r.inProgress);
             caption = QStringLiteral("of %1 books").arg(r.library);
         } else if (metric == QLatin1String("time")) {
-            title = QStringLiteral("Time reading"); value = nhui_duration(r.secondsRead);
+            title = QStringLiteral("Time reading"); value = nhui_duration(total);
             caption = QStringLiteral("in total");
         } else if (metric == QLatin1String("library")) {
             title = QStringLiteral("Library"); value = QString::number(r.library);
@@ -112,6 +113,7 @@ private:
     QStringList metrics;
     bool darkLast;
     NHUIReading r;
+    qint64 total = 0;
     int year = 0, streak = 0, today = 0;
 };
 

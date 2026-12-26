@@ -2,6 +2,8 @@
 
 #include "common.h"
 
+#include <QDataStream>
+
 // --- data
 
 static const char nhui_conn[] = "nhui-reading";
@@ -96,18 +98,45 @@ const NHUIReading &NHUIData::reading() {
         r.chapterSecondsLeft = q.value(7).toInt();
         r.currentSpent       = q.value(8).toInt();
     }
-    if (q.exec(QStringLiteral("SELECT SUM(counts AND ReadStatus = 2), SUM(counts AND ReadStatus = 1), SUM(counts), SUM(TimeSpentReading)"
-                              " FROM (SELECT %1 AS counts, ReadStatus, TimeSpentReading").arg(QLatin1String(nhui_in_library))
+    if (q.exec(QStringLiteral("SELECT SUM(counts AND ReadStatus = 2), SUM(counts AND ReadStatus = 1), SUM(counts)"
+                              " FROM (SELECT %1 AS counts, ReadStatus").arg(QLatin1String(nhui_in_library))
                + booksFrom() + QStringLiteral(")")) && q.next()) {
         r.finished    = q.value(0).toInt();
         r.inProgress  = q.value(1).toInt();
         r.library     = q.value(2).toInt();
-        r.secondsRead = q.value(3).toLongLong();
         r.ok = true;
     } else {
         nh_log("data: stats query failed: %s", qPrintable(q.lastError().text()));
     }
     return r;
+}
+
+// Nickel's stats add up its log of reading sessions (EventManager::
+// lifetimeHoursRead): event 46 has one row per book, with the seconds in a
+// saved QVariantMap. The books' own TimeSpentReading can hold more than that.
+qint64 NHUIData::secondsRead() {
+    if (!open)
+        return 0;
+    QSqlQuery q(db);
+    qint64 total = 0;
+    // As a blob: the column may hold text, which would not survive decoding.
+    if (q.exec(QStringLiteral("SELECT CAST(ExtraData AS BLOB) FROM Event WHERE EventType = 46"))) {
+        while (q.next()) {
+            const QByteArray data = q.value(0).toByteArray();
+            QDataStream in(data);
+            in.setVersion(QDataStream::Qt_4_8); // what Nickel writes, on every version
+            QVariantMap extra;
+            in >> extra;
+            if (in.status() == QDataStream::Ok)
+                total += extra.value(QStringLiteral("ExtraDataReadingSeconds")).toInt();
+        }
+    } else {
+        nh_log("data: could not read Nickel's reading log: %s", qPrintable(q.lastError().text()));
+    }
+    // Nothing logged, such as with Nickel's reading stats turned off.
+    if (total <= 0 && q.exec(QStringLiteral("SELECT SUM(TimeSpentReading)") + QLatin1String(nhui_books_where)) && q.next())
+        total = q.value(0).toLongLong();
+    return total;
 }
 
 // ISO timestamps compare correctly as text, and Nickel stores them that way.
@@ -504,7 +533,15 @@ bool NHUIData::author(const QString &name, NHUIAuthor &out) {
     return true;
 }
 
+// Nickel's times are UTC, with or without a Z.
+static QDateTime nhui_nickel_time(const QString &t) {
+    QDateTime at = QDateTime::fromString(t.left(19), Qt::ISODate);
+    at.setTimeSpec(Qt::UTC);
+    return at.toLocalTime();
+}
+
 // history.json: {"total": <Nickel's total reading seconds when last seen>,
+//                "looked": "<when that was, UTC>",
 //                "days": {"2026-12-18": <seconds read that day>, ...},
 //                "spent": {"<ContentID>": <that book's seconds when last seen>, ...},
 //                "books": {"2026-12-18": {"<ContentID>": <seconds that day>, ...}, ...},
@@ -573,76 +610,104 @@ QHash<QString, NHUIBook> NHUIData::booksById(const QStringList &ids) {
 }
 
 void NHUIData::recordHistory() {
-    const NHUIReading &rd = reading();
-    if (!rd.ok)
+    if (!open)
         return;
     nhui_read_history(hist, days);
     haveHistory = true;
     QJsonObject &o = hist;
 
-    // Each book's own growth. The first time only notes where they all are.
-    const QString today = QDate::currentDate().toString(Qt::ISODate);
-    const bool firstBooks = !o.contains(QStringLiteral("spent"));
+    const QDateTime now = QDateTime::currentDateTime();
+    const QDateTime looked = nhui_nickel_time(o.value(QStringLiteral("looked")).toString());
+    // The first time only notes where the books all are.
+    const bool first = !o.contains(QStringLiteral("spent"));
     QJsonObject spent = o.value(QStringLiteral("spent")).toObject();
     QJsonObject books = o.value(QStringLiteral("books")).toObject();
     QJsonObject titles = o.value(QStringLiteral("titles")).toObject();
-    QJsonObject day = books.value(today).toObject();
-    bool changed = firstBooks;
+    const auto credit = [&](const QDate &date, const QString &id, int seconds) {
+        days[date] += seconds;
+        const QString key = date.toString(Qt::ISODate);
+        QJsonObject day = books.value(key).toObject();
+        day.insert(id, day.value(id).toInt() + seconds);
+        books.insert(key, day);
+    };
+
+    // The table itself: this also runs while a book is open, when a copy of
+    // the books (booksFrom) would serve nothing else.
     QSqlQuery q(db);
-    if (q.exec(QStringLiteral("SELECT ContentID, TimeSpentReading, Title") + booksFrom()
-               + QStringLiteral(" AND TimeSpentReading > 0"))) {
-        while (q.next()) {
-            const QString id = q.value(0).toString();
-            const int now = q.value(1).toInt(), was = spent.value(id).toInt();
-            if (now == was)
-                continue;
-            changed = true;
-            spent.insert(id, now);
-            if (!firstBooks && now > was) {
-                day.insert(id, day.value(id).toInt() + now - was);
-                titles.insert(id, q.value(2).toString());
-            }
-        }
-    } else {
+    if (!q.exec(QStringLiteral("SELECT ContentID, TimeSpentReading, Title, DateLastRead") + QLatin1String(nhui_books_where))) {
         nh_log("data: could not read each book's time: %s", qPrintable(q.lastError().text()));
-        changed = false;
+        return;
+    }
+    bool changed = first;
+    qint64 total = 0;
+    QSet<QString> present;
+    while (q.next()) {
+        const QString id = q.value(0).toString();
+        const int is = q.value(1).toInt(), was = spent.value(id).toInt();
+        present.insert(id);
+        total += is;
+        if (is == was)
+            continue;
+        changed = true;
+        if (is > 0) spent.insert(id, is);
+        else        spent.remove(id);
+        if (first || is < was) // less: the book was removed and added again
+            continue;
+        titles.insert(id, q.value(2).toString());
+        // It was read up to when Nickel says. A time from before the last look
+        // can't be when this was read, so then it counts for today.
+        QDateTime at = nhui_nickel_time(q.value(3).toString());
+        if (!at.isValid() || at > now || (looked.isValid() && at < looked))
+            at = now;
+        int grown = is - was;
+        const int sinceMidnight = QTime(0, 0).secsTo(at.time());
+        if (grown > sinceMidnight && grown < 24 * 3600 && !(looked.isValid() && looked.date() >= at.date())) {
+            credit(at.date().addDays(-1), id, grown - sinceMidnight); // read past midnight
+            grown = sinceMidnight;
+        }
+        if (grown > 0)
+            credit(at.date(), id, grown);
+    }
+    // A book that is gone starts from nothing if it comes back. Only files on
+    // the Kobo itself: others may be away for a while and keep their time.
+    for (const QString &id : present.isEmpty() ? QStringList() : spent.keys()) {
+        if (id.startsWith(QLatin1String("file:///mnt/onboard/")) && !present.contains(id)) {
+            spent.remove(id);
+            changed = true;
+        }
+    }
+    if (!changed)
+        return;
+
+    // Before 0.4.0 only the total was kept.
+    if (first && o.contains(QStringLiteral("total"))) {
+        const qint64 grown = total - o.value(QStringLiteral("total")).toVariant().toLongLong();
+        if (grown > 0)
+            days[now.date()] += int(grown);
     }
 
-    const qint64 total = rd.secondsRead;
-    const bool first = !o.contains(QStringLiteral("total"));
-    const qint64 last = o.value(QStringLiteral("total")).toVariant().toLongLong();
-    if (!first && total == last && !changed)
-        return;
-    // Growth since the last look goes to today. A drop (books removed) only
-    // moves the baseline.
-    if (!first && total > last)
-        days[QDate::currentDate()] += int(total - last);
-
     QJsonObject d;
-    const QDate oldest = QDate::currentDate().addDays(-400);
+    const QDate oldest = now.date().addDays(-400);
     for (auto it = days.begin(); it != days.end(); ++it)
         if (it.key() >= oldest)
             d.insert(it.key().toString(Qt::ISODate), it.value());
     o.insert(QStringLiteral("total"), double(total));
+    o.insert(QStringLiteral("looked"), nhui_iso(now));
     o.insert(QStringLiteral("days"), d);
 
-    if (changed) {
-        if (!day.isEmpty())
-            books.insert(today, day);
-        // Old days go, and the titles only they used.
-        QJsonObject keep, keepTitles;
-        const QString from = oldest.toString(Qt::ISODate);
-        for (auto it = books.constBegin(); it != books.constEnd(); ++it) {
-            if (it.key() < from) continue;
-            keep.insert(it.key(), it.value());
-            const QJsonObject ids = it.value().toObject();
-            for (auto b = ids.constBegin(); b != ids.constEnd(); ++b)
-                keepTitles.insert(b.key(), titles.value(b.key()));
-        }
-        o.insert(QStringLiteral("spent"), spent);
-        o.insert(QStringLiteral("books"), keep);
-        o.insert(QStringLiteral("titles"), keepTitles);
+    // Old days go, and the titles only they used.
+    QJsonObject keep, keepTitles;
+    const QString from = oldest.toString(Qt::ISODate);
+    for (auto it = books.constBegin(); it != books.constEnd(); ++it) {
+        if (it.key() < from) continue;
+        keep.insert(it.key(), it.value());
+        const QJsonObject ids = it.value().toObject();
+        for (auto b = ids.constBegin(); b != ids.constEnd(); ++b)
+            keepTitles.insert(b.key(), titles.value(b.key()));
     }
+    o.insert(QStringLiteral("spent"), spent);
+    o.insert(QStringLiteral("books"), keep);
+    o.insert(QStringLiteral("titles"), keepTitles);
 
     QSaveFile f(QStringLiteral(NHUI_HISTORY));
     if (f.open(QIODevice::WriteOnly)) {

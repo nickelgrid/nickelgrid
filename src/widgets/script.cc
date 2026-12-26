@@ -668,7 +668,7 @@ private:
         const QDate today = QDate::currentDate();
         data[QStringLiteral("stats")] = QJsonObject{
             { QStringLiteral("finished"), r.finished }, { QStringLiteral("reading"), r.inProgress },
-            { QStringLiteral("library"), r.library }, { QStringLiteral("minutesRead"), double(r.secondsRead / 60) },
+            { QStringLiteral("library"), r.library }, { QStringLiteral("minutesRead"), double(d.secondsRead() / 60) },
             { QStringLiteral("streak"), nhui_streak(hist) }, { QStringLiteral("todayMinutes"), hist.value(today) / 60 },
             { QStringLiteral("finishedThisYear"), d.finishedSince(QDate(today.year(), 1, 1)) },
         };

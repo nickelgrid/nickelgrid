@@ -150,6 +150,9 @@ All of these files go in `KOBOeReader/.adds/nickelgrid/`, over USB:
 - **Timers** run only while Home is on screen: one a minute, shared by every
   widget that follows the clock so they change in one screen update, and the
   battery every 5 minutes. Nothing runs while the Kobo sleeps.
+- **Reading history** is also recorded while a book is open, when the kernel
+  reports that Nickel wrote to its database (`NHUIReadingWatch` in `layouts.cc`).
+  Nothing runs in between.
 - **Timing** is logged on every build and refresh of Home, so a slow library
   shows up in the syslog of a real device:
   `timing: Home built in 346 ms (layout and widgets 239, wallpaper 107)` and

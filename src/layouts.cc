@@ -37,8 +37,12 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSaveFile>
+#include <QSocketNotifier>
 #include <QTimer>
 #include <QtMath>
+
+#include <sys/inotify.h>
+#include <unistd.h>
 
 #include <NickelHook.h>
 
@@ -547,6 +551,60 @@ void NHUIHome::setCells(int index, const QRect &cells) {
         pg.grid->setCells(pg.placed[index], cells);
 }
 
+// Records reading while a book stays open. Nickel saves a book's time when the
+// Kobo goes to sleep or the book closes, so someone who reads for days without
+// going Home would get it all on the last one. The kernel says when Nickel
+// writes to its database, so nothing runs in between (QFileSystemWatcher
+// would fall back to checking every second). It holds no file open, so it
+// doesn't get in the way of connecting to a computer.
+class NHUIReadingWatch : public QObject {
+public:
+    static void start(QWidget *homeView) {
+        static NHUIReadingWatch *w = new NHUIReadingWatch;
+        w->home = homeView;
+        if (w->fd >= 0 && w->watch < 0)
+            w->watch = inotify_add_watch(w->fd, "/mnt/onboard/.kobo", IN_MODIFY | IN_DELETE | IN_ONLYDIR);
+    }
+private:
+    NHUIReadingWatch() : QObject(qApp), fd(inotify_init1(IN_NONBLOCK | IN_CLOEXEC)) {
+        if (fd < 0) {
+            nh_log("history: can't watch the database, reading is recorded when Home appears");
+            return;
+        }
+        soon.setSingleShot(true);
+        soon.setInterval(5000); // Nickel writes several times in a row
+        connect(&soon, &QTimer::timeout, this, [this] {
+            if (home && home->isVisible()) return; // recorded when Home appears
+            NHUIData data;
+            data.recordHistory();
+        });
+        auto *n = new QSocketNotifier(fd, QSocketNotifier::Read, this);
+        connect(n, &QSocketNotifier::activated, this, [this] { changed(); });
+    }
+    void changed() {
+        alignas(inotify_event) char buf[4096];
+        ssize_t len;
+        while ((len = read(fd, buf, sizeof buf)) > 0) {
+            for (char *p = buf; p < buf + len; ) {
+                const auto *e = reinterpret_cast<const inotify_event *>(p);
+                p += sizeof(inotify_event) + e->len;
+                const QByteArray name = e->len ? QByteArray(e->name) : QByteArray();
+                if (e->mask & IN_IGNORED) { // unmounted for a computer; Home starts it again
+                    watch = -1;
+                    soon.stop();
+                } else if ((e->mask & IN_DELETE) && name == "KoboReader.sqlite-wal") {
+                    soon.stop(); // Nickel closed the database: stay away from it
+                } else if ((e->mask & IN_MODIFY) && (name == "KoboReader.sqlite-wal" || name == "KoboReader.sqlite")) {
+                    if (!soon.isActive() && !(home && home->isVisible())) soon.start();
+                }
+            }
+        }
+    }
+    int fd, watch = -1;
+    QTimer soon;
+    QPointer<QWidget> home;
+};
+
 void NHUIHome::refresh(bool force) {
     if (pages.isEmpty()) return;
     const QList<QPointer<NHUIWidget>> &own = pages[at].own;
@@ -563,6 +621,7 @@ void NHUIHome::refresh(bool force) {
     if (!data.isOpen())
         return;
     data.recordHistory(); // before the widgets read it
+    NHUIReadingWatch::start(homeView);
     const qint64 setupMs = total.elapsed();
     qint64 slowestMs = -1;
     QString slowest;
