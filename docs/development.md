@@ -141,6 +141,10 @@ All of these files go in `KOBOeReader/.adds/nickelgrid/`, over USB:
   that. Nickel's own table also holds every chapter. Books are the rows without
   a `BookID`, which Nickel keeps an index on, so ask for that (`nhui_books_where`)
   to skip the chapters.
+- **The status bar** is made see-through with a widget attribute, not a
+  stylesheet: changing its stylesheet restyles the whole bar on every visit.
+- **Nickel's icons** are looked for in three folders first. Going through all of
+  Nickel's files by name is slow, and only happens for an icon that isn't there.
 - **JavaScript** starts just after Home first shows, a step at a time, and those
   widgets then appear together. Later refreshes keep a widget's last drawing
   while nothing it uses has changed (`stillGood()` in `script.cc`).

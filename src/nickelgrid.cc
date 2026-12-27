@@ -436,18 +436,11 @@ static QSize nhui_screen() {
     return s && !s->size().isEmpty() ? s->size() : QSize(1072, 1448);
 }
 
-// Appended to each StatusBarView's own stylesheet while Home is showing.
-// Nickel's 6.1 rule is `#StatusBarView[showIndicators=true]{background-color:#fff}`
-// (ID + property); adding the type selector makes ours more specific.
-static const char nhui_statusbar_qss[] =
-    "\nStatusBarView#StatusBarView,"
-    " StatusBarView#StatusBarView[showIndicators=\"true\"],"
-    " StatusBarView#StatusBarView[showIndicators=\"false\"]"
-    " { background-color: transparent; background-image: none; }\n"
 #ifdef NHUI_QT5
-    "StatusBarView#StatusBarView * { background-color: transparent; }\n"
+// Version 4 paints everything in the status bar white as well. Added to each
+// bar once and left there: on other screens the bar behind is white anyway.
+static const char nhui_statusbar_qss[] = "\nStatusBarView#StatusBarView * { background-color: transparent; }\n";
 #endif
-    ;
 
 class NHUIWallpaper;
 
@@ -470,10 +463,11 @@ private:
 //
 // HomePageView spans the window from y=0 down to the tab bar; the status bar
 // is a sibling laid over its top edge with an opaque stylesheet background.
-// With statusBar set, that background is made transparent while Home is
-// shown and restored when it is hidden, since every other view shares the
-// status bar. With tabBar set, a slice is added under the tab bar's buttons
-// (which have no background of their own) and shown only while Home is.
+// With statusBar set, Qt is told not to paint that background while Home is
+// shown (every other view shares the status bar). Changing the stylesheet
+// instead would restyle the whole bar on each visit, which is slow. With
+// tabBar set, a slice is added under the tab bar's buttons (which have no
+// background of their own) and shown only while Home is.
 //
 // With pages that have their own picture, the canvases of the page on screen
 // and the ones beside it are kept, made ready in the background.
@@ -707,26 +701,26 @@ private:
             if (qstrcmp(w->metaObject()->className(), "StatusBarView") != 0)
                 continue;
             bool known = false;
-            for (const NHUIStatusBar &sb : cleared)
-                known = known || sb.widget == w;
-            if (known)
+            for (const QPointer<QWidget> &sb : cleared)
+                known = known || sb == w;
+            if (known || w->testAttribute(Qt::WA_NoSystemBackground))
                 continue;
-            const QString orig = w->styleSheet();
-            cleared.append({QPointer<QWidget>(w), orig});
-            w->setStyleSheet(orig + QLatin1String(nhui_statusbar_qss));
-            nh_log("statusbar: cleared %p (%d total)", (void*)w, (int)cleared.size());
+#ifdef NHUI_QT5
+            if (!w->styleSheet().contains(QLatin1String(nhui_statusbar_qss)))
+                w->setStyleSheet(w->styleSheet() + QLatin1String(nhui_statusbar_qss));
+#endif
+            w->setAttribute(Qt::WA_NoSystemBackground);
+            w->update();
+            cleared.append(w);
         }
     }
 
-    // Put back the stylesheets we changed, unless Nickel replaced them since.
     void restoreStatusBars() {
-        for (const NHUIStatusBar &sb : cleared) {
-            if (!sb.widget)
+        for (const QPointer<QWidget> &sb : cleared) {
+            if (!sb)
                 continue;
-            if (sb.widget->styleSheet() == sb.original + QLatin1String(nhui_statusbar_qss))
-                sb.widget->setStyleSheet(sb.original);
-            else
-                nh_log("statusbar: stylesheet changed by Nickel, leaving it");
+            sb->setAttribute(Qt::WA_NoSystemBackground, false);
+            sb->update();
         }
         cleared.clear();
     }
@@ -741,11 +735,7 @@ private:
     QSet<QString> coming;                    // being made ready
     QSet<QString> beside;                    // of the pages beside this one
 
-    struct NHUIStatusBar {
-        QPointer<QWidget> widget;
-        QString           original;
-    };
-    QList<NHUIStatusBar> cleared;
+    QList<QPointer<QWidget>> cleared; // the status bars without a background now
 };
 
 NHUIWallpaperSlice::NHUIWallpaperSlice(NHUIWallpaper *owner, QWidget *host)

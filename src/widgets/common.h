@@ -108,16 +108,34 @@ inline QString nhui_fit_key(const QFont &f, int w, int h, int px, int minPx, con
     return QStringLiteral("%1 %2 %3 %4 ").arg(w).arg(h).arg(px).arg(minPx) + f.key() + QLatin1Char('\n') + text;
 }
 
+// The first of px, px - 2, ... above minPx that fits, else minPx. Loading a font
+// at one more size is slow, so few are tried: px itself, about where guess says
+// it should be, then halving what is left.
+template <typename F, typename G> inline int nhui_largest(int px, int minPx, F fits, G guess) {
+    const int n = (px - minPx + 1) / 2;
+    if (n <= 0) return minPx;
+    if (fits(px)) return px;
+    if (n == 1) return minPx;
+    int lo = 1, hi = n, k = qBound(lo, (px - guess() + 1) / 2, n - 1), tries = 0;
+    while (lo < hi) {
+        if (fits(px - 2 * k)) hi = k;
+        else lo = k + 1;
+        k = ++tries > 2 ? (lo + hi) / 2 : hi == k ? hi - 1 : lo;
+    }
+    return hi < n ? px - 2 * hi : minPx;
+}
+
 // The largest pixel size from px down to minPx at which text fits maxWidth.
 inline int nhui_fit(const QString &text, QFont f, int maxWidth, int px, int minPx) {
     px = qMin(px, qMax(minPx, nhui_own_sz(px))); // smaller when asked; larger only fits by width
     return nhui_fitted(nhui_fit_key(f, maxWidth, -1, px, minPx, text), [&] {
-    for (; px > minPx; px -= 2) {
-        f.setPixelSize(px);
-        if (QFontMetrics(f).horizontalAdvance(text) <= maxWidth)
-            break;
-    }
-    return qMax(px, minPx);
+        int full = 0;
+        return nhui_largest(px, minPx, [&](int s) {
+            f.setPixelSize(s);
+            const int w = QFontMetrics(f).horizontalAdvance(text);
+            if (!full) full = w;
+            return w <= maxWidth;
+        }, [&] { return int(qint64(px) * maxWidth / qMax(1, full)); });
     });
 }
 
@@ -125,12 +143,13 @@ inline int nhui_fit(const QString &text, QFont f, int maxWidth, int px, int minP
 inline int nhui_fit_wrapped(const QString &text, QFont f, const QRect &r, int px, int minPx) {
     px = qMax(minPx, nhui_own_sz(px));
     return nhui_fitted(nhui_fit_key(f, r.width(), r.height(), px, minPx, text), [&] {
-    for (; px > minPx; px -= 2) {
-        f.setPixelSize(px);
-        if (QFontMetrics(f).boundingRect(QRect(0, 0, r.width(), 100000), Qt::TextWordWrap, text).height() <= r.height())
-            break;
-    }
-    return qMax(px, minPx);
+        int full = 0;
+        return nhui_largest(px, minPx, [&](int s) {
+            f.setPixelSize(s);
+            const int h = QFontMetrics(f).boundingRect(QRect(0, 0, r.width(), 100000), Qt::TextWordWrap, text).height();
+            if (!full) full = h;
+            return h <= r.height();
+        }, [&] { return int(px * qSqrt(qreal(qMax(0, r.height())) / qMax(1, full))); }); // fewer lines, each shorter
     });
 }
 

@@ -229,7 +229,14 @@ private:
     // Nickel's own icon for an action, cropped to its ink, scaled to fit
     // size and drawn in fg. Null when this firmware has none of the names.
     struct NickelIcon { QImage img; int dx; };
-    static NickelIcon nickelIcon(const QString &a, const QSize &size, const QColor &fg) {
+    // Where Nickel keeps an icon, by its file name. The folders of the usual ones
+    // first: going through all of Nickel's files takes a while.
+    static QString nickelFile(const QString &name) {
+        static QHash<QString, QString> usual;
+        const auto it = usual.constFind(name);
+        if (it != usual.constEnd()) return *it;
+        for (const char *dir : { ":/images/home/", ":/images/statusbar/", ":/images/light/" })
+            if (QFile::exists(QLatin1String(dir) + name)) return usual[name] = QLatin1String(dir) + name;
         static QHash<QString, QString> index; // file name -> resource path
         if (index.isEmpty()) {
             QDirIterator it(QStringLiteral(":/"), QDirIterator::Subdirectories);
@@ -239,6 +246,10 @@ private:
             }
             index.insert(QStringLiteral("."), QString()); // indexed, even if empty
         }
+        return index.value(name);
+    }
+
+    static NickelIcon nickelIcon(const QString &a, const QSize &size, const QColor &fg) {
         QStringList names;
         if (a == QLatin1String("books"))          names = { "main_nav_books.png" };
         else if (a == QLatin1String("discover"))  names = { "main_nav_discover.png" };
@@ -252,21 +263,23 @@ private:
 
         // KOReader and custom buttons name their own file: a path, a file
         // in the mod's folder, or one of Nickel's icons by name.
+        const QString nickel = QStringLiteral("nickel:"); // looked for when it is its turn
         QStringList paths;
         if (a == QLatin1String("koreader"))
             paths.append(QStringLiteral("builtin:koreader.png")); // KOReader's mark, redrawn as line art
         for (const QString &n : names)
-            paths.append(index.value(n));
+            paths.append(nickel + n);
         const QString own = nhui_action_icon(a);
         if (!own.isEmpty()) {
             if (own.startsWith(QLatin1Char('/')))           paths.append(own);
             else if (QFileInfo::exists(QStringLiteral(NHUI_HOME_DIR) + QLatin1Char('/') + own))
                                                             paths.append(QStringLiteral(NHUI_HOME_DIR) + QLatin1Char('/') + own);
-            else                                            paths.append(index.value(own));
+            else                                            paths.append(nickel + own);
         }
 
         static QHash<QString, NickelIcon> cache;
-        for (const QString &path : paths) {
+        for (const QString &wanted : paths) {
+            const QString path = wanted.startsWith(nickel) ? nickelFile(wanted.mid(nickel.size())) : wanted;
             if (path.isEmpty())
                 continue;
             const QString n = QFileInfo(path).fileName();
