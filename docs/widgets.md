@@ -10,6 +10,9 @@ rebuilding, no reinstalling.
   widget.js     draws it
 ```
 
+A folder of several widgets works too, such as an unzipped pack:
+`.adds/nickelgrid/widgets/pets/critter/`.
+
 The folder name (letters, digits, `-` and `_`) becomes the widget's type,
 `user:moon`. There are nine to use or copy in [examples/widgets](../examples/widgets).
 Start with the short ones: `moon`, `countdown` and `reading-now`.

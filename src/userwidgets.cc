@@ -24,12 +24,33 @@ QString signature;
 int generation = 0;
 QElapsedTimer sinceScan;
 
-// The folder names and modification times, to notice changes cheaply.
-QString scanSignature() {
+QFileInfoList foldersIn(const QString &path) {
+    return QDir(path).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+}
+
+// The widgets' folders. A folder that isn't a widget may be a pack: unzipping
+// one often puts its widgets in a folder named after it.
+QFileInfoList widgetFolders() {
+    const auto isWidget = [](const QFileInfo &d) { return QFileInfo::exists(d.filePath() + QStringLiteral("/widget.json")); };
+    QFileInfoList out, packed;
+    for (const QFileInfo &d : foldersIn(QStringLiteral(NHUI_USER_DIR))) {
+        if (isWidget(d)) out << d;
+        else for (const QFileInfo &in : foldersIn(d.filePath()))
+            if (isWidget(in)) packed << in;
+    }
+    for (const QFileInfo &d : packed) { // one of each name, best the one outside
+        bool have = false;
+        for (const QFileInfo &o : out) have = have || o.fileName().compare(d.fileName(), Qt::CaseInsensitive) == 0;
+        if (!have) out << d;
+    }
+    return out;
+}
+
+// The folders and modification times, to notice changes cheaply.
+QString scanSignature(const QFileInfoList &folders) {
     QString sig;
-    const QDir root(QStringLiteral(NHUI_USER_DIR));
-    for (const QFileInfo &d : root.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
-        sig += d.fileName();
+    for (const QFileInfo &d : folders) {
+        sig += d.filePath();
         for (const char *f : { "widget.json", "widget.js" }) {
             const QFileInfo fi(d.filePath() + QLatin1Char('/') + QLatin1String(f));
             sig += QLatin1Char(':') + QString::number(fi.exists() ? fi.lastModified().toMSecsSinceEpoch() : 0)
@@ -155,12 +176,12 @@ NHUIUserWidget *load(const QFileInfo &dir) {
 void rescan() {
     if (sinceScan.isValid() && sinceScan.elapsed() < 3000) return;
     sinceScan.start();
-    const QString sig = scanSignature();
+    const QFileInfoList folders = widgetFolders();
+    const QString sig = scanSignature(folders);
     if (sig == signature) return;
     signature = sig;
     QList<const NHUIUserWidget *> found;
-    const QDir root(QStringLiteral(NHUI_USER_DIR));
-    for (const QFileInfo &d : root.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name))
+    for (const QFileInfo &d : folders)
         if (QFileInfo::exists(d.filePath() + QStringLiteral("/widget.js")))
             if (const NHUIUserWidget *w = load(d)) found.append(w);
     std::sort(found.begin(), found.end(), [](const NHUIUserWidget *a, const NHUIUserWidget *b) {
