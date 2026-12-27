@@ -2,7 +2,7 @@
 
 How the mod is put together and how to build it. Kobo software 6 (6.1.286258) is tested on a real Kobo and in an
 emulator. Software 5.18 on Kobo (5.18.270971) and Tolino (5.18.264769)
-uses the same package, and Kobo software 4 (4.40.23081 and 4.46.23852) builds from the same
+uses the same package, and Kobo software 4 (4.38.23852, 4.40.23081 and 4.46.23852) builds from the same
 source. Those are tested in the emulator only.
 
 ## Layout
