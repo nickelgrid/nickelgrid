@@ -780,10 +780,18 @@ public:
     void addType(const QString &type, const QPoint &hint) {
         const NHUIKind *k = nhui_kind(type);
         if (!k) return;
-        const QRect spot = findSpot(k->w, k->h, hint);
-        if (!spot.isValid()) {
-            nh_log("editor: no room for %s", k->type);
-            return;
+        const Undo before{ home->whole(), home->page() };
+        QRect spot = findSpot(k->w, k->h, hint);
+        if (!spot.isValid()) { // this page is full: the last one, or a new one after it
+            showPage(home->pageCount() - 1);
+            spot = findSpot(k->w, k->h, QPoint(-1, -1));
+            if (!spot.isValid()) {
+                home->addPage();
+                showPage(home->pageCount() - 1);
+                spot = findSpot(k->w, k->h, QPoint(-1, -1));
+            }
+            if (!spot.isValid()) return;
+            nh_log("editor: no room for %s, so it goes on page %d", k->type, home->page() + 1);
         }
         QJsonObject o{{ QStringLiteral("type"), type },
                       { QStringLiteral("x"), spot.x() }, { QStringLiteral("y"), spot.y() },
@@ -798,7 +806,8 @@ public:
         QJsonArray ws = d.value(QStringLiteral("widgets")).toArray();
         ws.append(o);
         d[QStringLiteral("widgets")] = ws;
-        commit(d);
+        undo.append(before); // undoing takes the new page away too
+        rebuild(d);
         sel = ws.size() - 1;
         updateUi();
     }
