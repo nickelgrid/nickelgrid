@@ -127,8 +127,8 @@ public:
     // Those books; one that is gone keeps the title it had.
     QHash<QString, NHUIBook> booksById(const QStringList &ids);
     // Credits growth in Nickel's reading times since the last call to the days
-    // the books were read.
-    void recordHistory();
+    // the books were read. forWidgets: the widgets read the books next.
+    void recordHistory(bool forWidgets = false);
 
     // What every JavaScript widget is given, built by the first one to refresh.
     QJsonObject scriptData;

@@ -645,7 +645,7 @@ void NHUIHome::refresh(bool force) {
     NHUIData data;
     if (!data.isOpen())
         return;
-    data.recordHistory(); // before the widgets read it
+    data.recordHistory(true); // before the widgets read it
     NHUIReadingWatch::start(homeView);
     const qint64 setupMs = total.elapsed();
     qint64 slowestMs = -1;

@@ -136,8 +136,10 @@ All of these files go in `KOBOeReader/.adds/nickelgrid/`, over USB:
   about 12 MB in all; large thumbnails are decoded at most 600 px tall.
   A cover is read when it is first painted, so books that don't fit cost nothing.
 - **The library** is read once per refresh: the first book query copies the
-  books into a table in memory and the rest use that. Nickel's own table also
-  holds every chapter, and each query would go through all of it.
+  books into a table in memory, and the widgets and the reading history use
+  that. Nickel's own table also holds every chapter. Books are the rows without
+  a `BookID`, which Nickel keeps an index on, so ask for that (`nhui_books_where`)
+  to skip the chapters.
 - **JavaScript** starts just after Home first shows, a step at a time, and those
   widgets then appear together. Later refreshes keep a widget's last drawing
   while nothing it uses has changed (`stillGood()` in `script.cc`).

@@ -8,9 +8,17 @@
 
 static const char nhui_conn[] = "nhui-reading";
 
-// Books only (ContentType 6); skip anything imported from a dot folder.
+// Rows are only read once, in order. Qt would otherwise keep a copy of each.
+struct NHUIQuery : QSqlQuery {
+    explicit NHUIQuery(const QSqlDatabase &db) : QSqlQuery(db) { setForwardOnly(true); }
+};
+
+// Books only (ContentType 6); skip anything imported from a dot folder. The
+// table also has a row or two for each chapter of each book. Those have a
+// BookID and books don't, and Nickel keeps an index on it: asking for that as
+// well reads just the books, instead of tens of thousands of rows.
 static const char nhui_books_where[] =
-    " FROM content WHERE ContentType = 6"
+    " FROM content WHERE ContentType = 6 AND BookID IS NULL"
     " AND ContentID NOT LIKE 'file:///mnt/onboard/.%'";
 
 // Series position as a number, whichever column Nickel filled in.
@@ -44,10 +52,9 @@ NHUIData::~NHUIData() {
     QSqlDatabase::removeDatabase(QLatin1String(nhui_conn));
 }
 
-// Every book query reads from here. The content table also holds a row or two
-// for each chapter of each book, and Nickel has no index that skips them, so
-// the first query copies the books into memory and the rest use the copy. It
-// goes when the connection closes. Titles and authors ignore case, as Nickel's do.
+// Every book query reads from here: the first one copies the books into memory,
+// without their long descriptions, and the rest use the copy. It goes when the
+// connection closes. Titles and authors ignore case, as Nickel's do.
 QString NHUIData::booksFrom() {
     if (!triedCopy) {
         triedCopy = true;
@@ -55,7 +62,7 @@ QString NHUIData::booksFrom() {
             "ContentID, Title, Attribution, ImageId, ReadStatus, ___PercentRead, WordCount, ___FileSize, DateLastRead,"
             " DateCreated, LastTimeFinishedReading, IsDownloaded, TimeSpentReading, RestOfBookEstimate,"
             " CurrentChapterEstimate, Series, SeriesNumber, SeriesNumberFloat, ___ExpirationStatus, ___UserID";
-        QSqlQuery q(db);
+        NHUIQuery q(db);
         haveCopy = q.exec(QStringLiteral("PRAGMA temp_store = MEMORY"))
             && q.exec(QStringLiteral(
                 "CREATE TEMP TABLE nhui_books (ContentID TEXT, Title TEXT COLLATE NOCASE, Attribution TEXT COLLATE NOCASE,"
@@ -87,7 +94,7 @@ const NHUIReading &NHUIData::reading() {
     if (haveReading || !open)
         return r;
     haveReading = true;
-    QSqlQuery q(db);
+    NHUIQuery q(db);
     if (q.exec(QStringLiteral("SELECT %1, RestOfBookEstimate, CurrentChapterEstimate, TimeSpentReading").arg(QLatin1String(nhui_book_cols))
                + booksFrom()
                + QStringLiteral(" AND ReadStatus = 1 ORDER BY DateLastRead DESC LIMIT 1"))
@@ -117,7 +124,7 @@ const NHUIReading &NHUIData::reading() {
 qint64 NHUIData::secondsRead() {
     if (!open)
         return 0;
-    QSqlQuery q(db);
+    NHUIQuery q(db);
     qint64 total = 0;
     // As a blob: the column may hold text, which would not survive decoding.
     if (q.exec(QStringLiteral("SELECT CAST(ExtraData AS BLOB) FROM Event WHERE EventType = 46"))) {
@@ -197,7 +204,7 @@ QList<NHUIBook> NHUIData::books(const QString &source, const QString &arg, int l
     // Finished books count wherever they are now, as in the stats; the other
     // lists are for picking something to read.
     const bool finished = source == QLatin1String("year") || source == QLatin1String("finished");
-    QSqlQuery q(db);
+    NHUIQuery q(db);
     q.prepare(QStringLiteral("SELECT ") + QLatin1String(nhui_book_cols) + QStringLiteral(", WordCount, ___FileSize")
               + booksFrom()
               + (finished ? QStringLiteral(" AND ") + QLatin1String(nhui_in_library)
@@ -225,7 +232,7 @@ QList<NHUIBook> NHUIData::books(const QString &source, const QString &arg, int l
 int NHUIData::finishedSince(const QDate &from) {
     if (!open)
         return 0;
-    QSqlQuery q(db);
+    NHUIQuery q(db);
     q.prepare(QStringLiteral("SELECT COUNT(*)") + booksFrom()
               + QStringLiteral(" AND %1 AND ReadStatus = 2 AND %2 >= :from")
                     .arg(QLatin1String(nhui_in_library), QLatin1String(nhui_finished_at)));
@@ -236,12 +243,13 @@ int NHUIData::finishedSince(const QDate &from) {
 bool NHUIData::highlight(const QString &pick, int maxLength, NHUIHighlight &out) {
     if (!open)
         return false;
-    // Highlights with text, in books still on the device.
+    // Highlights with text, in books still on the device. CROSS JOIN only sets
+    // the order: from the few highlights to their books, not from every book.
     const QString from = QStringLiteral(
-        " FROM Bookmark b JOIN content c ON c.ContentID = b.VolumeID AND c.ContentType = 6"
+        " FROM Bookmark b CROSS JOIN content c ON c.ContentID = b.VolumeID AND c.ContentType = 6"
         " WHERE b.Text IS NOT NULL AND length(trim(b.Text)) > 0 AND length(b.Text) <= :max"
         " AND (b.Hidden IS NULL OR b.Hidden IN (0, 'false'))");
-    QSqlQuery q(db);
+    NHUIQuery q(db);
     q.prepare(QStringLiteral("SELECT COUNT(*)") + from);
     q.bindValue(QStringLiteral(":max"), maxLength);
     if (!q.exec() || !q.next())
@@ -273,7 +281,7 @@ bool NHUIData::seriesNext(NHUISeriesNext &out) {
     if (!open)
         return false;
     // The series of the most recently read book that has one...
-    QSqlQuery q(db);
+    NHUIQuery q(db);
     if (!q.exec(QStringLiteral("SELECT Series, %1").arg(QLatin1String(nhui_series_number))
                 + booksFrom()
                 + QStringLiteral(" AND Series IS NOT NULL AND Series != '' AND ReadStatus IN (1, 2)"
@@ -308,7 +316,7 @@ QList<NHUIBook> NHUIData::upNext(const QString &collection, int limit, QString &
         QHash<QString, NHUIBook> unread;
         for (const NHUIBook &b : books(QStringLiteral("collection"), collection, 1000))
             if (b.status == 0) unread.insert(b.id, b);
-        QSqlQuery q(db);
+        NHUIQuery q(db);
         q.prepare(QStringLiteral("SELECT ContentId FROM ShelfContent WHERE ShelfName = :name"
                                  " AND _IsDeleted IN (0, 'false') ORDER BY DateModified, rowid"));
         q.bindValue(QStringLiteral(":name"), collection);
@@ -349,7 +357,7 @@ bool NHUIData::chapter(NHUIChapter &out) {
     out.book = rd.current;
     out.secondsLeft = rd.chapterSecondsLeft;
 
-    QSqlQuery q(db);
+    NHUIQuery q(db);
     q.prepare(QStringLiteral("SELECT ChapterIDBookmarked FROM content WHERE ContentID = :id AND ContentType = 6"));
     q.bindValue(QStringLiteral(":id"), rd.current.id);
     if (!q.exec() || !q.next())
@@ -424,7 +432,7 @@ bool NHUIData::pickBook(const QString &source, const QString &pick, NHUIPick &ou
     const QString where = booksFrom() + QStringLiteral(" AND IsDownloaded IN (1, 'true')") + filter;
     const bool bindFrom = source == QLatin1String("forgotten");
 
-    QSqlQuery q(db);
+    NHUIQuery q(db);
     q.prepare(QStringLiteral("SELECT COUNT(*)") + where);
     if (bindFrom) q.bindValue(QStringLiteral(":from"), nhui_forgotten_since());
     if (!q.exec() || !q.next() || q.value(0).toInt() == 0)
@@ -455,9 +463,9 @@ QList<NHUICollection> NHUIData::collections(int limit, int coversEach) {
     QList<NHUICollection> out;
     if (!open)
         return out;
-    QSqlQuery q(db);
+    NHUIQuery q(db);
     if (!q.exec(QStringLiteral(
-            "SELECT s.Name, (SELECT COUNT(*) FROM ShelfContent sc JOIN content c ON c.ContentID = sc.ContentId"
+            "SELECT s.Name, (SELECT COUNT(*) FROM ShelfContent sc CROSS JOIN content c ON c.ContentID = sc.ContentId"
             "   AND c.ContentType = 6 WHERE sc.ShelfName = s.Name AND sc._IsDeleted IN (0, 'false'))"
             " FROM Shelf s WHERE s._IsDeleted IN (0, 'false') AND (s._IsVisible IS NULL OR s._IsVisible NOT IN (0, 'false'))"
             " ORDER BY s.LastAccessed IS NULL, s.LastAccessed DESC, s.LastModified DESC, s.Name LIMIT %1").arg(qMax(1, limit)))) {
@@ -479,7 +487,7 @@ QList<NHUICollection> NHUIData::collections(int limit, int coversEach) {
 bool NHUIData::word(const QString &pick, NHUIWord &out) {
     if (!open)
         return false;
-    QSqlQuery q(db);
+    NHUIQuery q(db);
     if (!q.exec(QStringLiteral("SELECT COUNT(*) FROM WordList WHERE length(trim(Text)) > 0")) || !q.next())
         return false;
     const int count = q.value(0).toInt();
@@ -512,7 +520,7 @@ bool NHUIData::author(const QString &name, NHUIAuthor &out) {
         const NHUIReading &rd = reading();
         who = rd.hasCurrent ? rd.current.author : QString();
     }
-    QSqlQuery q(db);
+    NHUIQuery q(db);
     if (who.isEmpty() || who == QLatin1String("top") || who == QLatin1String("current")) {
         // The author with the most books, ties to the one read last.
         if (!q.exec(QStringLiteral("SELECT Attribution") + booksFrom()
@@ -596,7 +604,7 @@ QHash<QString, NHUIBook> NHUIData::booksById(const QStringList &ids) {
     }
     if (!open)
         return out;
-    QSqlQuery q(db);
+    NHUIQuery q(db);
     q.prepare(QStringLiteral("SELECT ") + QLatin1String(nhui_book_cols) + booksFrom()
               + QStringLiteral(" AND ContentID IN (%1)").arg(marks.join(QLatin1Char(','))));
     for (const QString &id : ids)
@@ -610,7 +618,7 @@ QHash<QString, NHUIBook> NHUIData::booksById(const QStringList &ids) {
     return out;
 }
 
-void NHUIData::recordHistory() {
+void NHUIData::recordHistory(bool forWidgets) {
     if (!open)
         return;
     nhui_read_history(hist, days);
@@ -632,10 +640,10 @@ void NHUIData::recordHistory() {
         books.insert(key, day);
     };
 
-    // The table itself: this also runs while a book is open, when a copy of
-    // the books (booksFrom) would serve nothing else.
-    QSqlQuery q(db);
-    if (!q.exec(QStringLiteral("SELECT ContentID, TimeSpentReading, Title, DateLastRead") + QLatin1String(nhui_books_where))) {
+    // Without widgets to refresh, a copy of the books would serve nothing else.
+    NHUIQuery q(db);
+    if (!q.exec(QStringLiteral("SELECT ContentID, TimeSpentReading, Title, DateLastRead")
+                + (forWidgets ? booksFrom() : QLatin1String(nhui_books_where)))) {
         nh_log("data: could not read each book's time: %s", qPrintable(q.lastError().text()));
         return;
     }
