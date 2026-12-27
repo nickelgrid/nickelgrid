@@ -242,6 +242,22 @@ static const QMap<QString, QString> &nhui_own_fonts() {
     return families;
 }
 
+// Nickel's names for its serif and sans. Before 4.40 it had none, and used
+// Georgia and Avenir.
+QString nhui_kobo_family(bool serif) {
+    static QString found[2];
+    QString &f = found[serif];
+    if (!f.isEmpty()) return f;
+    const QStringList all = QFontDatabase().families();
+    const QString name = serif ? QStringLiteral("DefaultSerif") : QStringLiteral("DefaultSansSerif");
+    if (!all.contains(name) && QFont::substitutes(name).isEmpty())
+        for (const QString &old : serif ? QStringList{ QStringLiteral("Georgia") } : QStringList{ QStringLiteral("Avenir Next"), QStringLiteral("Avenir") })
+            if (all.contains(old)) { f = old; break; }
+    if (f.isEmpty()) f = name;
+    nh_log("look: %s font is %s", serif ? "serif" : "sans", qPrintable(f));
+    return f;
+}
+
 // Which fonts are there. Asked again each time Home shows: Nickel drops added
 // ones, ours too, when a computer connects.
 static QHash<QString, bool> nhui_known_fonts;
@@ -249,7 +265,7 @@ static QHash<QString, bool> nhui_known_fonts;
 QString nhui_font_family(const QString &font, bool serif) {
     const QString want = font.isEmpty() ? cur().font : font;
     if (want == QLatin1String("sans") || (want.isEmpty() && !serif)) return nhui_sans_family();
-    if (want.isEmpty() || want == QLatin1String("serif")) return QStringLiteral("DefaultSerif");
+    if (want.isEmpty() || want == QLatin1String("serif")) return nhui_kobo_family(true);
     QHash<QString, bool> &known = nhui_known_fonts;
     auto it = known.constFind(want);
     if (it == known.constEnd()) {
@@ -265,7 +281,7 @@ QString nhui_font_family(const QString &font, bool serif) {
         if (!have) nh_log("look: no font called '%s', using Kobo's", qPrintable(want));
         it = known.insert(want, have);
     }
-    return *it ? want : serif ? QStringLiteral("DefaultSerif") : nhui_sans_family();
+    return *it ? want : serif ? nhui_kobo_family(true) : nhui_sans_family();
 }
 
 QStringList nhui_font_choices() {

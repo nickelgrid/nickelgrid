@@ -42,11 +42,12 @@ bool nhui_colour_screen();
 bool nhui_tolino();
 
 // Nickel's own font: for plain text, and for titles.
+QString nhui_kobo_family(bool serif);
 inline QString nhui_sans_family() {
-    return nhui_tolino() ? QStringLiteral("Bariol") : QStringLiteral("DefaultSansSerif");
+    return nhui_tolino() ? QStringLiteral("Bariol") : nhui_kobo_family(false);
 }
 inline QString nhui_title_family() {
-    return nhui_tolino() ? QStringLiteral("Bariol") : QStringLiteral("DefaultSerif");
+    return nhui_tolino() ? QStringLiteral("Bariol") : nhui_kobo_family(true);
 }
 
 // The family for text: font is a widget's own choice ("serif", "sans" or a
