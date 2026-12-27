@@ -132,9 +132,10 @@ All of these files go in `KOBOeReader/.adds/nickelgrid/`, over USB:
   leaves the old file. A `home.json` that doesn't parse keeps Nickel's Home.
 
 ### Memory and speed
-- **Covers** are decoded once and shared by every widget showing them, up to
-  about 12 MB in all; large thumbnails are decoded at most 600 px tall.
-  A cover is read when it is first painted, so books that don't fit cost nothing.
+- **Covers** are read when first painted, so books that don't fit cost nothing,
+  and no finer than about twice the size they are drawn at. Every widget shares
+  them: up to 12 MB as read, let go 8 seconds after the last one is read, and
+  up to 8 MB at the size they are drawn, for pages that are built again.
 - **The library** is read once per refresh: the first book query copies the
   books into a table in memory, and the widgets and the reading history use
   that. Nickel's own table also holds every chapter. Books are the rows without

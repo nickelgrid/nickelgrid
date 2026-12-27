@@ -461,14 +461,17 @@ public:
 
     void refresh(NHUIData &data) override {
         list = data.collections(limit, 3);
-        qDeleteAll(arts);
-        arts.clear();
+        QHash<QString, NHUICoverArt*> before; // the covers already read
+        before.swap(arts);
         for (const NHUICollection &c : list)
             for (const NHUIBook &b : c.books) {
-                NHUICoverArt *a = new NHUICoverArt;
+                const QString key = c.name + QLatin1Char('\n') + b.id;
+                NHUICoverArt *a = before.take(key);
+                if (!a) a = new NHUICoverArt;
                 a->set(b);
-                arts.insert(c.name + QLatin1Char('\n') + b.id, a);
+                arts.insert(key, a);
             }
+        qDeleteAll(before);
         update();
     }
     ~NHUICollections() override { qDeleteAll(arts); }
