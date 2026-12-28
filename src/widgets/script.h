@@ -14,6 +14,7 @@ public:
     using QObject::QObject;
     Q_INVOKABLE double measure(const QString &text, const QJSValue &opts) const;
     Q_INVOKABLE double lineHeight(const QJSValue &opts) const;
+    QString date(int year, int month, int day, const QString &format) const;
 };
 
 #endif

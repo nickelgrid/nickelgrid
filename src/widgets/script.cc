@@ -18,6 +18,7 @@
 #include "../userwidgets.h"
 #include <QCryptographicHash>
 #include <QSet>
+#include <algorithm>
 #include <functional>
 #include <iterator>
 
@@ -105,6 +106,13 @@ const char *const prelude = R"JS(
   };
   G.prototype.measure    = function (s, o) { return native.measure(String(s), o || {}); };
   G.prototype.lineHeight = function (o) { return native.lineHeight(o || {}); };
+  // A date in the Kobo's language: a Date, or a day as the data has them.
+  G.prototype.date = function (d, format) {
+    var m = typeof d === 'string' && /^(\d{4})-(\d\d)-(\d\d)/.exec(d);
+    if (m) d = new Date(+m[1], m[2] - 1, +m[3]);
+    if (!(d instanceof Date) || isNaN(d)) return '';
+    return native.date(d.getFullYear(), d.getMonth() + 1, d.getDate(), format == null ? 'd MMMM' : String(format));
+  };
   G.prototype.heading = function (s, o) {
     var h = native.lineHeight({ size: 'head' });
     this.text(0, 0, this.width, h, s, Object.assign({ size: 'head' }, o || {}));
@@ -156,6 +164,8 @@ Engine *engine() {
             return QJSValue(theEngine->native.measure(a.value(0).toString(), a.value(1))); }));
         native.setProperty(QStringLiteral("lineHeight"), e->js.newFunction([](const QJSValueList &a) {
             return QJSValue(theEngine->native.lineHeight(a.value(0))); }));
+        native.setProperty(QStringLiteral("date"), e->js.newFunction([](const QJSValueList &a) {
+            return QJSValue(theEngine->native.date(a.value(0).toInt(), a.value(1).toInt(), a.value(2).toInt(), a.value(3).toString())); }));
 
         e->runner = e->js.evaluate(QString::fromUtf8(prelude)).call({ native, NHUI_SCRIPT_MAX_OPS });
         if (e->runner.isError())
@@ -304,6 +314,11 @@ double NHUIScriptNative::measure(const QString &text, const QJSValue &opts) cons
 
 double NHUIScriptNative::lineHeight(const QJSValue &opts) const {
     return QFontMetrics(fontFrom(opts)).height();
+}
+
+QString NHUIScriptNative::date(int year, int month, int day, const QString &format) const {
+    const QDate d(year, month, day);
+    return d.isValid() ? nhui_date(d, format.toUtf8().constData()) : QString();
 }
 
 namespace {
@@ -561,7 +576,8 @@ private:
 
     QString lookKey() const {
         return QString::number(look.kind) + look.tint + QString::number(look.tintCard) + variant + QLatin1Char(' ')
-             + nhui_accent().name() + QString::number(nhui_text_pct()) + QString::number(nhui_accessibility_scale()) + nhui_look_font();
+             + nhui_accent().name() + QString::number(nhui_text_pct()) + QString::number(nhui_accessibility_scale()) + nhui_look_font()
+             + nhui_locale().name();
     }
 
     void follow() {
@@ -579,12 +595,20 @@ private:
         static const char *const status[] = { "unread", "reading", "finished" };
         return { { QStringLiteral("id"), b.id }, { QStringLiteral("title"), b.title },
                  { QStringLiteral("author"), b.author }, { QStringLiteral("percent"), b.percent },
-                 { QStringLiteral("status"), QLatin1String(status[qBound(0, b.status, 2)]) } };
+                 { QStringLiteral("status"), QLatin1String(status[qBound(0, b.status, 2)]) },
+                 { QStringLiteral("added"), day(nhui_nickel_date(b.added)) },
+                 { QStringLiteral("lastRead"), day(nhui_nickel_date(b.lastRead)) },
+                 { QStringLiteral("finished"), day(nhui_nickel_date(b.finishedAt)) } };
     }
+    static QJsonValue day(const QDate &d) { return d.isValid() ? QJsonValue(d.toString(Qt::ISODate)) : QJsonValue(QJsonValue::Null); }
 
     QJsonObject keep(const NHUIBook &b) {
         if (!b.id.isEmpty()) books.insert(b.id, b);
         return bookJson(b);
+    }
+    // For a highlight's or a word's book, which come without their dates.
+    QJsonObject keepWhole(NHUIData &d, const NHUIBook &b) {
+        return keep(b.id.isEmpty() ? b : d.booksById({ b.id }).value(b.id));
     }
 
     // The same for every widget, so only the first in a refresh works it out.
@@ -608,15 +632,43 @@ private:
             { QStringLiteral("streak"), nhui_streak(hist) }, { QStringLiteral("todayMinutes"), hist.value(today) / 60 },
             { QStringLiteral("finishedThisYear"), d.finishedSince(QDate(today.year(), 1, 1)) },
         };
+        data[QStringLiteral("days")] = lastDays(hist, DefaultDays);
+        data[QStringLiteral("battery")] = battery();
+        return data;
+    }
+
+    enum { DefaultDays = 35, MaxDays = 400 }; // the history goes back no further
+    static QJsonArray lastDays(const QMap<QDate, int> &hist, int n) {
+        const QDate today = QDate::currentDate();
         QJsonArray days;
-        for (int i = 34; i >= 0; i--) {
+        for (int i = n - 1; i >= 0; i--) {
             const QDate day = today.addDays(-i);
             days.append(QJsonObject{ { QStringLiteral("date"), day.toString(Qt::ISODate) },
                                      { QStringLiteral("minutes"), hist.value(day) / 60 } });
         }
-        data[QStringLiteral("days")] = days;
-        data[QStringLiteral("battery")] = battery();
-        return data;
+        return days;
+    }
+
+    // The books read on each of the last n days, the longest first.
+    QJsonArray booksByDay(NHUIData &d, int n) {
+        const QMap<QDate, QMap<QString, int>> read = d.bookHistory(QDate::currentDate().addDays(1 - n));
+        QStringList ids;
+        for (const QMap<QString, int> &one : read) ids += one.keys();
+        ids.removeDuplicates();
+        const QHash<QString, NHUIBook> known = d.booksById(ids);
+        QJsonArray out;
+        for (auto it = read.constBegin(); it != read.constEnd(); ++it) {
+            QList<QPair<int, QString>> order;
+            for (auto b = it.value().constBegin(); b != it.value().constEnd(); ++b)
+                if (b.value() >= 60) order.append({ -b.value(), b.key() });
+            if (order.isEmpty()) continue;
+            std::sort(order.begin(), order.end());
+            QJsonArray list;
+            for (const QPair<int, QString> &b : order)
+                list.append(QJsonObject{ { QStringLiteral("book"), keep(known.value(b.second)) }, { QStringLiteral("minutes"), -b.first / 60 } });
+            out.append(QJsonObject{ { QStringLiteral("date"), it.key().toString(Qt::ISODate) }, { QStringLiteral("books"), list } });
+        }
+        return out;
     }
 
     void collect(NHUIData &d) {
@@ -634,23 +686,59 @@ private:
         }
         for (const QString &need : kind->needs) {
             if (kind->picksBooks && need.startsWith(QLatin1String("books"))) continue;
-            if (need == QLatin1String("books") || need.startsWith(QLatin1String("books:"))) {
-                const QString source = need.contains(QLatin1Char(':')) ? need.section(QLatin1Char(':'), 1) : QStringLiteral("recent");
+            // "name" or "name:how"
+            const QString what = need.section(QLatin1Char(':'), 0, 0), how = need.section(QLatin1Char(':'), 1);
+            const int days = how.isEmpty() ? int(DefaultDays) : qBound(1, how.toInt(), int(MaxDays));
+            if (what == QLatin1String("books")) {
+                const QString source = how.isEmpty() ? QStringLiteral("recent") : how;
                 QJsonArray list;
                 for (const NHUIBook &b : d.books(source, QString(), 24)) list.append(keep(b));
                 data[QStringLiteral("books")] = list;
-            } else if (need == QLatin1String("description")) {
+            } else if (what == QLatin1String("description")) {
                 data[QStringLiteral("description")] = d.description(d.reading().current.id);
-            } else if (need == QLatin1String("highlight")) {
+            } else if (what == QLatin1String("highlight")) { // daily, latest or random
                 NHUIHighlight h;
-                data[QStringLiteral("highlight")] = d.highlight(QStringLiteral("daily"), 400, h)
-                    ? QJsonValue(QJsonObject{ { QStringLiteral("text"), h.text }, { QStringLiteral("book"), keep(h.book) } })
+                data[what] = d.highlight(how, 400, h)
+                    ? QJsonValue(QJsonObject{ { QStringLiteral("text"), h.text }, { QStringLiteral("book"), keepWhole(d, h.book) } })
                     : QJsonValue(QJsonValue::Null);
-            } else if (need == QLatin1String("word")) {
+            } else if (what == QLatin1String("word")) { // the same
                 NHUIWord w;
-                data[QStringLiteral("word")] = d.word(QStringLiteral("daily"), w)
-                    ? QJsonValue(QJsonObject{ { QStringLiteral("text"), w.text }, { QStringLiteral("book"), keep(w.book) } })
+                data[what] = d.word(how, w)
+                    ? QJsonValue(QJsonObject{ { QStringLiteral("text"), w.text }, { QStringLiteral("book"), keepWhole(d, w.book) },
+                                              { QStringLiteral("date"), day(w.when.toLocalTime().date()) } })
                     : QJsonValue(QJsonValue::Null);
+            } else if (what == QLatin1String("series")) {
+                NHUISeriesNext s;
+                const bool next = d.seriesNext(s);
+                data[what] = s.series.isEmpty() ? QJsonValue(QJsonValue::Null)
+                    : QJsonValue(QJsonObject{ { QStringLiteral("name"), s.series }, { QStringLiteral("number"), s.number },
+                                              { QStringLiteral("book"), next ? QJsonValue(keep(s.book)) : QJsonValue(QJsonValue::Null) } });
+            } else if (what == QLatin1String("upnext")) { // of the collection picked under Options, if any
+                QString series;
+                QJsonArray list;
+                for (const NHUIBook &b : d.upNext(kind->picksBooks ? options().value(QStringLiteral("collection")).toString() : QString(), 24, series))
+                    list.append(keep(b));
+                data[what] = list;
+            } else if (what == QLatin1String("chapter")) {
+                NHUIChapter c;
+                if (!d.chapter(c)) {
+                    data[what] = QJsonValue(QJsonValue::Null);
+                    continue;
+                }
+                QJsonArray starts;
+                for (const qreal at : c.starts) starts.append(double(at));
+                data[what] = QJsonObject{ { QStringLiteral("title"), c.title }, { QStringLiteral("number"), c.index },
+                                          { QStringLiteral("count"), c.count }, { QStringLiteral("percent"), c.percent },
+                                          { QStringLiteral("minutesLeft"), c.secondsLeft / 60 }, { QStringLiteral("starts"), starts } };
+            } else if (what == QLatin1String("collections")) {
+                QJsonArray list;
+                for (const NHUICollection &c : d.collections(1000, 0))
+                    list.append(QJsonObject{ { QStringLiteral("name"), c.name }, { QStringLiteral("count"), c.count } });
+                data[what] = list;
+            } else if (what == QLatin1String("days")) {
+                data[what] = lastDays(d.history(), days);
+            } else if (what == QLatin1String("history")) {
+                data[what] = booksByDay(d, days);
             }
         }
     }
@@ -701,6 +789,7 @@ private:
     }
 
     void run() {
+        const NHUITextScope scope(textStyle()); // it also runs outside a paint, once the engine is up
         dirty = false;
         ops.clear();
         taps.clear();
@@ -720,6 +809,10 @@ private:
         info.setProperty(QStringLiteral("color"), nhui_colour_screen());
         info.setProperty(QStringLiteral("clock24"),
             !nhui_locale().timeFormat(QLocale::ShortFormat).contains(QLatin1Char('a'), Qt::CaseInsensitive));
+        info.setProperty(QStringLiteral("language"), nhui_locale().name().section(QLatin1Char('_'), 0, 0));
+        const Qt::Alignment side = kind->aligns ? nhui_side() : Qt::Alignment(Qt::AlignLeft);
+        info.setProperty(QStringLiteral("align"), side & Qt::AlignRight ? QLatin1String("right")
+                                                : side & Qt::AlignHCenter ? QLatin1String("center") : QLatin1String("left"));
         drawnState = loadState(kind);
         drawnAt = QDateTime::currentDateTime();
         const QJSValue result = callLimited(e, e->runner.property(QStringLiteral("draw")),
@@ -801,8 +894,9 @@ private:
             op.font = fontFrom(o);
             const QString a = o.property(QStringLiteral("align")).toString();
             const QString va = o.property(QStringLiteral("valign")).toString();
-            op.align = (a == QLatin1String("center") || a == QLatin1String("centre") ? Qt::AlignHCenter
-                      : a == QLatin1String("right") ? Qt::AlignRight : Qt::AlignLeft)
+            const Qt::Alignment side = a == QLatin1String("center") || a == QLatin1String("centre") ? Qt::AlignHCenter
+                      : a == QLatin1String("right") ? Qt::AlignRight : a == QLatin1String("left") || !kind->aligns ? Qt::AlignLeft : nhui_side();
+            op.align = int(side)
                      | (va == QLatin1String("top") ? Qt::AlignTop : va == QLatin1String("bottom") ? Qt::AlignBottom : Qt::AlignVCenter);
             const int lines = qBound(1, int(numOr("lines", o.property(QStringLiteral("wrap")).toBool() ? 99 : 1)), 99);
             const int width = qMax(1, qRound(op.r.width())), px = op.font.pixelSize();

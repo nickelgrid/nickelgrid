@@ -74,7 +74,8 @@ Everything but `name` is optional.
 | `size` | `[columns, rows]` it's added at. People can resize it, so draw for any size. |
 | `style` | The default look: `card`, `bare`, `inverted`, `outline`, `paper` or `badge`. |
 | `refresh` | `minute` or `hour` to redraw on the clock while Home shows. Otherwise it redraws when Home is shown. Set it if your widget shows the time. |
-| `data` | Extra data to load: `books` (recent; or `books:reading`, `books:unread`, `books:finished`, `books:new`), `highlight`, `word`, `description`. To let people pick the books, use the `books` option below instead. |
+| `data` | Extra data to load, listed under [Data](#data). |
+| `align` | `true` offers **Align** under Advanced. Text you draw without an `align` then follows it. |
 | `variants` | Ways to draw it, offered in the Style sheet. The first is the default. Your script reads `g.variant`. |
 | `options` | Choices offered in the Options sheet, passed to your script. |
 | `script` | The script's file name, if not `widget.js`. |
@@ -108,6 +109,14 @@ narrows it to unread, reading or finished books. Your script can read the choice
 from `options.source`, `options.collection` (the name) and `options.status`, so
 those three keys are taken. `default` is `recent`, `reading`, `new`, `unread` or
 `finished`.
+
+### Advanced
+
+A widget that draws text also gets **Font** under Advanced, and **Text size**
+if it uses the named sizes. You don't have to do anything for those: measure
+with `g.lineHeight` and `g.measure` instead of assuming a height, and your
+layout follows. An option of your own with the key `font`, `text_size` or
+`align` takes that row's place.
 
 ## widget.js
 
@@ -195,7 +204,21 @@ Kobos colours show as greys.
 
 `g.variant`, `g.style` and `g.dark` say how the widget is being drawn, and
 `g.colour` whether the screen shows colour. `g.clock24` is true when the Kobo
-uses a 24-hour clock.
+uses a 24-hour clock. `g.align` is `left`, `center` or `right`.
+
+### Language
+
+`g.language` is the language NickelGrid shows, such as `en` or `es`.
+`g.date(date, format)` writes a date in it, from a `Date` or a day in the data:
+
+```js
+g.date(new Date(), 'dddd, d MMMM')  // "Monday, 28 December", "Lunes, 28 de diciembre"
+g.date(data.book.added, 'd MMM')    // "4 Dec"
+```
+
+`d`, `M` and `yyyy` are numbers, `ddd` and `MMM` short names, `dddd` and `MMMM`
+whole ones. `d MMMM`, `dddd, d MMMM`, `dddd, d MMMM yyyy` and `MMMM yyyy` also
+take each language's own wording, like the "de" above.
 
 ### Data
 
@@ -203,22 +226,33 @@ Always there:
 
 ```js
 data.book      // the book you're reading, or null:
-               // { id, title, author, percent, status, minutesLeft,
-               //   chapterMinutesLeft, minutesSpent }
+               // { id, title, author, percent, status, added, lastRead,
+               //   finished, minutesLeft, chapterMinutesLeft, minutesSpent }
 data.stats     // { finished, reading, library, minutesRead, streak,
                //   todayMinutes, finishedThisYear }
 data.days      // the last 35 days, oldest first: [{ date: "2026-12-20", minutes }]
 data.battery   // { level, charging }
 ```
 
-With `data` in widget.json:
+Every book has `id`, `title`, `author`, `percent`, `status` (`unread`,
+`reading` or `finished`) and the days it was `added`, `lastRead` and `finished`,
+like `"2026-12-20"`, or null when that isn't known.
 
-```js
-data.books     // [{ id, title, author, percent, status }], up to 24
-data.highlight // { text, book } or null, one a day
-data.word      // { text, book } or null, a word you looked up, one a day
-data.description // the current book's description as plain text, or ""
-```
+Ask for the rest with `data` in widget.json, such as `"data": ["books:new", "chapter"]`.
+Only what you ask for is loaded.
+
+| Ask for | You get |
+|---|---|
+| `books` | `data.books`: up to 24 books, the last read first. Or `books:reading`, `books:unread`, `books:new`, `books:finished`, `books:year` (finished this year) or `books:forgotten` (not opened for a month). To let people choose, use the `books` option above instead |
+| `upnext` | `data.upnext`: the books to read next, as in the Up next widget. With a `books` option set to a collection, that collection is the queue |
+| `series` | `data.series`: `{ name, number, book }`, the next book in the series you read last. `book` is null when there isn't one, and `data.series` when you aren't reading a series |
+| `chapter` | `data.chapter`: `{ title, number, count, percent, minutesLeft, starts }` for the current book, or null. `starts` is where each chapter begins, from 0 to 100 |
+| `description` | `data.description`: the current book's description as plain text, or `""` |
+| `collections` | `data.collections`: `[{ name, count }]`, the last used first |
+| `highlight` | `data.highlight`: `{ text, book }` or null, a new one each day. Or `highlight:latest`, `highlight:random` |
+| `word` | `data.word`: `{ text, book, date }` or null, a word you looked up, a new one each day. Or `word:latest`, `word:random` |
+| `days:90` | More days in `data.days`, up to 400 |
+| `history` | `data.history`: the books read on each of the last 35 days, `[{ date, books: [{ book, minutes }] }]`, oldest first and without the days you didn't read. `history:90` goes further back, up to 400 |
 
 Books from the data work with `g.cover` and `g.tap`. For the time and date,
 use JavaScript's own `new Date()`.

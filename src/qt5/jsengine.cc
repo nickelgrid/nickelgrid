@@ -152,7 +152,9 @@ static QList<QJSEngine::Native> &natives() { static QList<QJSEngine::Native> l; 
 static JSValue callNative(JSContext *, JSValueConst, int argc, JSValueConst *argv, int which) {
     QJSValueList args;
     for (int i = 0; i < argc; i++) args.append(QJSValue::take(JS_DupValue(ctx, argv[i])));
-    const double n = natives().at(which)(args).toNumber(); // all of the mod's return numbers
+    const QJSValue r = natives().at(which)(args); // all of the mod's return numbers or text
+    if (r.isString()) return newString(r.toString());
+    const double n = r.toNumber();
     return std::isnan(n) ? JS_UNDEFINED : JS_NewFloat64(ctx, n);
 }
 

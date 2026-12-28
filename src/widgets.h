@@ -21,7 +21,11 @@ struct NHUIBook {
     int     status = 0; // 0 unread, 1 reading, 2 finished
     int     percent = 0;
     int     words = 0; // the book's length; 0 when unknown (books() fills it)
+    // When it arrived, was last open and was finished, as Nickel stores them
+    // (nhui_nickel_date reads them). Not filled for a highlight, word or pick.
+    QString added, lastRead, finishedAt;
 };
+QDate nhui_nickel_date(const QString &t); // in the Kobo's own time zone
 
 // The ways a widget type can be drawn ("variant" in home.json), the default
 // first, with a short label for the editor. Empty for types with only one.

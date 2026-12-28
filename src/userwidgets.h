@@ -24,6 +24,11 @@ struct NHUIUserWidget {
     int        tickMinutes = 0;     // redraw this often while Home shows; 0 only on refresh
     QStringList needs;              // extra data: books, highlight, word
 
+    // Which of the shared text options do something for it.
+    bool usesText = false;  // font
+    bool usesSizes = false; // text_size: it draws text at the named sizes
+    bool aligns = false;    // align: "align": true in widget.json
+
     struct Opt {
         QByteArray label;     // its name on the Options sheet; made from the key when empty
         QByteArray key, kind; // kind: choice, bool, number, text or books

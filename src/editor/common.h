@@ -270,14 +270,25 @@ inline const QList<NHUIOptSpec> &nhui_all_opts() {
         gen = nhui_user_generation();
         all = new QList<NHUIOptSpec>;
         for (const NHUIOptSpec &s : nhui_builtin_opts) all->append(s);
-        for (const NHUIUserWidget *u : nhui_user_widgets())
+        for (const NHUIUserWidget *u : nhui_user_widgets()) {
+            QList<QByteArray> own;
             for (const NHUIUserWidget::Opt &o : u->opts) {
+                own << o.key;
                 const NHUIOptKind k = o.kind == "bool" ? NHUI_OPT_BOOL : o.kind == "number" ? NHUI_OPT_STEPPER
                                     : o.kind == "text" ? NHUI_OPT_TEXT : o.kind == "books" ? NHUI_OPT_SOURCE : NHUI_OPT_CHOICE;
                 all->append({ u->typeU.constData(), o.key.constData(), k, o.choices.constData(), o.def.constData(),
                               o.min, o.max, o.step,
                               o.label.isEmpty() ? nullptr : o.label.constData(), false });
             }
+            // Advanced, as for the mod's own: the rows that do something for it.
+            for (NHUIOptSpec s : nhui_builtin_opts) {
+                if (!s.advanced || qstrcmp(s.type, "current") != 0 || own.contains(s.key)) continue;
+                const QByteArray k = s.key;
+                if (k == "font" ? !u->usesText : k == "text_size" ? !u->usesSizes : k != "align" || !u->aligns) continue;
+                s.type = u->typeU.constData();
+                all->append(s);
+            }
+        }
     }
     return *all;
 }

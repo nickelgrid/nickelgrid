@@ -92,13 +92,24 @@ static NHUIBook nhui_book_from(const QSqlQuery &q, int first) {
     return b;
 }
 
+static const char nhui_date_cols[] = ", DateCreated, DateLastRead, LastTimeFinishedReading";
+
+// Reads the three nhui_date_cols columns starting at first.
+static void nhui_dates_from(const QSqlQuery &q, int first, NHUIBook &b) {
+    b.added    = q.value(first).toString();
+    b.lastRead = q.value(first + 1).toString();
+    if (b.status != 2) return;
+    b.finishedAt = q.value(first + 2).toString(); // as nhui_finished_at
+    if (b.finishedAt.isEmpty()) b.finishedAt = b.lastRead;
+}
+
 const NHUIReading &NHUIData::reading() {
     if (haveReading || !open)
         return r;
     haveReading = true;
     NHUIQuery q(db);
     if (q.exec(QStringLiteral("SELECT %1, RestOfBookEstimate, CurrentChapterEstimate, TimeSpentReading").arg(QLatin1String(nhui_book_cols))
-               + booksFrom()
+               + QLatin1String(nhui_date_cols) + booksFrom()
                + QStringLiteral(" AND ReadStatus = 1 ORDER BY DateLastRead DESC LIMIT 1"))
         && q.next()) {
         r.hasCurrent         = true;
@@ -106,6 +117,7 @@ const NHUIReading &NHUIData::reading() {
         r.secondsLeft        = q.value(6).toInt();
         r.chapterSecondsLeft = q.value(7).toInt();
         r.currentSpent       = q.value(8).toInt();
+        nhui_dates_from(q, 9, r.current);
     }
     if (q.exec(QStringLiteral("SELECT SUM(counts AND ReadStatus = 2), SUM(counts AND ReadStatus = 1), SUM(counts)"
                               " FROM (SELECT %1 AS counts, ReadStatus").arg(QLatin1String(nhui_in_library))
@@ -208,7 +220,7 @@ QList<NHUIBook> NHUIData::books(const QString &source, const QString &arg, int l
     const bool finished = source == QLatin1String("year") || source == QLatin1String("finished");
     NHUIQuery q(db);
     q.prepare(QStringLiteral("SELECT ") + QLatin1String(nhui_book_cols) + QStringLiteral(", WordCount, ___FileSize")
-              + booksFrom()
+              + QLatin1String(nhui_date_cols) + booksFrom()
               + (finished ? QStringLiteral(" AND ") + QLatin1String(nhui_in_library)
                           : QStringLiteral(" AND IsDownloaded IN (1, 'true')")) + filter
               + QStringLiteral(" ORDER BY ") + order
@@ -226,6 +238,7 @@ QList<NHUIBook> NHUIData::books(const QString &source, const QString &arg, int l
         // Nickel counts words for some books only; the file size is a fair
         // stand-in (about six bytes a word, compressed).
         b.words = q.value(6).toInt() > 0 ? q.value(6).toInt() : q.value(7).toInt() / 6;
+        nhui_dates_from(q, 8, b);
         out.append(b);
     }
     return out;
@@ -311,7 +324,7 @@ bool NHUIData::seriesNext(NHUISeriesNext &out) {
 
     // ...and the first unfinished book after it.
     q.prepare(QStringLiteral("SELECT %1, SeriesNumber").arg(QLatin1String(nhui_book_cols))
-              + booksFrom()
+              + QLatin1String(nhui_date_cols) + booksFrom()
               + QStringLiteral(" AND IsDownloaded IN (1, 'true') AND Series = :series AND ReadStatus != 2"
                                " AND %1 > :number ORDER BY %1 LIMIT 1").arg(QLatin1String(nhui_series_number)));
     q.bindValue(QStringLiteral(":series"), series);
@@ -321,6 +334,7 @@ bool NHUIData::seriesNext(NHUISeriesNext &out) {
     out.series = series;
     out.book   = nhui_book_from(q, 0);
     out.number = q.value(6).toString();
+    nhui_dates_from(q, 7, out.book);
     return true;
 }
 
@@ -565,6 +579,7 @@ static QDateTime nhui_nickel_time(const QString &t) {
     at.setTimeSpec(Qt::UTC);
     return at.toLocalTime();
 }
+QDate nhui_nickel_date(const QString &t) { return t.isEmpty() ? QDate() : nhui_nickel_time(t).date(); }
 
 // history.json: {"total": <Nickel's total reading seconds when last seen>,
 //                "looked": "<when that was, UTC>",
@@ -636,14 +651,15 @@ QHash<QString, NHUIBook> NHUIData::booksById(const QStringList &ids) {
     if (!open)
         return out;
     NHUIQuery q(db);
-    q.prepare(QStringLiteral("SELECT ") + QLatin1String(nhui_book_cols) + booksFrom()
+    q.prepare(QStringLiteral("SELECT ") + QLatin1String(nhui_book_cols) + QLatin1String(nhui_date_cols) + booksFrom()
               + QStringLiteral(" AND ContentID IN (%1)").arg(marks.join(QLatin1Char(','))));
     for (const QString &id : ids)
         q.addBindValue(id);
     if (!q.exec())
         nh_log("data: could not look up books: %s", qPrintable(q.lastError().text()));
     while (q.next()) {
-        const NHUIBook b = nhui_book_from(q, 0);
+        NHUIBook b = nhui_book_from(q, 0);
+        nhui_dates_from(q, 6, b);
         out.insert(b.id, b);
     }
     return out;

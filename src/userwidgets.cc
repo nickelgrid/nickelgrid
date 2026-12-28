@@ -121,6 +121,12 @@ NHUIUserWidget *load(const QFileInfo &dir) {
     }
     const QString refresh = j.value(QStringLiteral("refresh")).toString();
     w->tickMinutes = refresh == QLatin1String("minute") ? 1 : refresh == QLatin1String("hour") ? 60 : 0;
+    QFile js(w->script);
+    const QByteArray code = NHUIInput::read(js, 512 * 1024);
+    static const QRegularExpression named(QStringLiteral("\\.heading\\(|[\"'](head|body|small|title)[\"']"));
+    w->usesText  = code.contains(".text(") || code.contains(".heading(");
+    w->usesSizes = w->usesText && named.match(QString::fromUtf8(code)).hasMatch();
+    w->aligns    = w->usesText && j.value(QStringLiteral("align")).toBool(false);
     for (const QJsonValue &n : j.value(QStringLiteral("data")).toArray())
         w->needs << n.toString();
 
