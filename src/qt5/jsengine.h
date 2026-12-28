@@ -1,6 +1,6 @@
 // The part of Qt's QJSEngine and QJSValue that script.cc uses, on top of
-// QuickJS. Kobo software 4 has no QtQml, and its older QtScript doesn't know
-// today's JavaScript, so widgets written on software 6 wouldn't run on it.
+// QuickJS. Kobo software 4 has no QtQml, and the one in 5.18 and 6 crashes
+// Nickel when it frees memory (Qt 6.5.2), so both builds use this.
 //
 // There is one engine, never freed, and only the main thread uses it.
 

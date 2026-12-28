@@ -32,8 +32,8 @@ source. Those are tested in the emulator only.
 | `src/look.cc` | the accent colour across Nickel, the text size, and hiding status bar parts |
 | `src/safety.cc` | crash protection: the start counter, safe mode and the `disable` switch |
 | `src/userwidgets.cc` | finds the widgets people write in `.adds/nickelgrid/widgets/` and reads their `widget.json` |
-| `src/qt5/` | only in the version 4 build: stand-ins for what Qt 5.2 lacks, and QuickJS behind the same names as Qt's JavaScript engine |
-| `NickelHook/` | `nicoverbruggen/NickelHook` qt6-support, downloaded by the build scripts |
+| `src/qt5/` | `jsengine` puts QuickJS behind the same names as Qt's JavaScript engine, for both builds; the rest is only in the version 4 build, for what Qt 5.2 lacks |
+| `dependencies.sh` | gets NickelHook and QuickJS for both builds, checking them against their SHA-256 |
 | `build.sh` | cross-compiles for version 6 and packages `dist/Kobo.tgz` |
 | `build4.sh` | the same for version 4, as `dist/KoboRoot.tgz` |
 
@@ -41,7 +41,7 @@ source. Those are tested in the emulator only.
 ```sh
 apt-get install g++-arm-linux-gnueabihf python3-venv make curl unzip zstd
 python3 -m venv /opt/aqt && /opt/aqt/bin/pip install aqtinstall
-/opt/aqt/bin/aqt install-qt -b https://mirrors.ocf.berkeley.edu/qt/ linux desktop 6.5.2 gcc_64 -O /opt/qt --archives qtbase qtdeclarative
+/opt/aqt/bin/aqt install-qt -b https://mirrors.ocf.berkeley.edu/qt/ linux desktop 6.5.2 gcc_64 -O /opt/qt --archives qtbase
 ```
 These are Qt 6.5.2's headers and moc, to match the firmware's Qt. The plugin
 links against the firmware's own Qt libraries in `/opt/kobo/root`, from a
@@ -57,6 +57,8 @@ libstdc++ than GLIBCXX_3.4.29.
 ```powershell
 wsl -d Ubuntu-24.04 -u root --cd . -- bash build.sh
 ```
+The downloads are kept in `.downloads/` and checked again on every build, so
+later builds work offline.
 
 ## What differs on a Tolino
 - One font for everything (Bariol), and a blue accent (`#007dcb`).

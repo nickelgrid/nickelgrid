@@ -12,21 +12,7 @@ X=$P/bin/arm-nickel-linux-gnueabihf-
 INC=$P/arm-nickel-linux-gnueabihf/sysroot/usr/include
 [ -x "${X}g++" ] || { echo "missing NickelTC in /tc (see docs/development.md)"; exit 1; }
 
-# NickelHook, at the commit this was made with.
-[ -f NickelHook/NickelHook.mk ] || { mkdir -p NickelHook && curl -fsSL \
-  https://github.com/nicoverbruggen/NickelHook/archive/0611c65bdd17f1dfee5ac91b30e3fe4dd7dcc625.tar.gz |
-  tar xz -C NickelHook --strip-components=1; }
-
-# QuickJS runs the JavaScript widgets: this Qt has no engine recent enough.
-export QUICKJS=${QUICKJS:-/opt/quickjs-0.18.0}
-if [ ! -f "$QUICKJS/quickjs.o" ]; then
-  mkdir -p "$QUICKJS"
-  curl -fsSL -o "$QUICKJS/a.zip" https://github.com/quickjs-ng/quickjs/releases/download/v0.18.0/quickjs-amalgam.zip
-  echo "6c05066a6b62b483e2ba0f83d7a16688c6958182b214bfd693529434cef84a9e  $QUICKJS/a.zip" | sha256sum -c --quiet
-  unzip -o -q "$QUICKJS/a.zip" -d "$QUICKJS"
-  "${X}gcc" -std=gnu11 -D_GNU_SOURCE -O2 -march=armv7-a -mtune=cortex-a8 -mfpu=neon -mfloat-abi=hard -mthumb \
-    -fPIC -fvisibility=hidden -c "$QUICKJS/quickjs-amalgam.c" -o "$QUICKJS/quickjs.o"
-fi
+source ./dependencies.sh
 
 MAKEVARS=(
   NH_QT_MAJOR=5 CROSS_COMPILE="$X" MOC="$P/bin/moc" RCC="$P/bin/rcc"
@@ -38,7 +24,7 @@ MAKEVARS=(
 )
 
 make NH_QT_MAJOR=5 clean >/dev/null
-make -k -j"$(nproc)" "${MAKEVARS[@]}" all
+make -k -j"${JOBS:-$(nproc)}" "${MAKEVARS[@]}" all
 [ ! -d /opt/kobo4 ] || cp src/libnickelgrid.so /opt/kobo4/libnickelgrid.debug.so # with symbols, for the emulator
 make "${MAKEVARS[@]}" strip koboroot
 

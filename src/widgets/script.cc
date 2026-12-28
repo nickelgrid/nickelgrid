@@ -1,8 +1,8 @@
 // Widgets people write themselves, in JavaScript (docs/widgets.md).
 //
-// Each widget's widget.js defines draw(g, data, options). It runs in Qt's own
-// JavaScript engine (part of Kobo's software 6; QuickJS on software 4, see
-// qt5/jsengine.h), which has no file or network access. draw() only records shapes and text on g; they are painted after it
+// Each widget's widget.js defines draw(g, data, options). It runs in QuickJS
+// (qt5/jsengine.h), which has no file or network access and a limit on memory.
+// draw() only records shapes and text on g; they are painted after it
 // returns, in the widget's style, so a script never touches the painter. A
 // watchdog stops a script that runs too long, and any error turns that widget
 // into a small notice instead of taking Nickel down.
@@ -16,34 +16,10 @@
 #include "../layouts.h"
 #include "../userwidgets.h"
 #include <QCryptographicHash>
-#include <QJSEngine>
 #include <QSet>
-#include <chrono>
-#include <condition_variable>
-#ifndef NHUI_QT5
-#include <sys/mman.h>
-#endif
 #include <functional>
-#include <mutex>
-#include <thread>
 #include <iterator>
 
-#ifndef NHUI_QT5
-// The firmware's Qt 6.5.2 has a bug in its JavaScript memory: a block the garbage
-// collector gives back is locked with mprotect(PROT_NONE), but the function that
-// should unlock it again before reuse is empty, so the next allocation crashes
-// Nickel. The pages have already been returned with madvise by then, so skipping
-// the lock costs nothing and leaves the block usable.
-int (*NHUI_mprotect)(void *, size_t, int) = nullptr;
-
-extern "C" __attribute__((visibility("default"))) int _nhui_qml_mprotect(void *addr, size_t len, int prot) {
-    if (prot == PROT_NONE) return 0;
-    return NHUI_mprotect(addr, len, prot);
-}
-static bool jsReady() { return NHUI_mprotect; }
-#else
-static bool jsReady() { return true; }
-#endif
 
 namespace {
 
@@ -53,7 +29,6 @@ const int NHUI_SCRIPT_MAX_OPS    = 5000;
 const int NHUI_SCRIPT_MAX_STATE  = 16 * 1024;
 #define NHUI_PICTURES NHUI_HOME_DIR "/.pictures" // the last drawing of each widget
 
-#ifdef NHUI_QT5
 class Watchdog { // the engine looks at the clock itself
 public:
     explicit Watchdog(QJSEngine *e) : engine(e) {}
@@ -62,43 +37,7 @@ public:
 private:
     QJSEngine *engine;
 };
-#else
-// Interrupts the engine from another thread when a call overruns. One per
-// engine, alive for as long as the process.
-class Watchdog {
-public:
-    explicit Watchdog(QJSEngine *e) : engine(e) { std::thread([this] { loop(); }).detach(); }
-    void arm(int ms) {
-        std::lock_guard<std::mutex> l(m);
-        deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
-        armed = true;
-        cv.notify_one();
-    }
-    void disarm() {
-        std::lock_guard<std::mutex> l(m);
-        armed = false;
-        cv.notify_one();
-    }
-private:
-    void loop() {
-        std::unique_lock<std::mutex> l(m);
-        for (;;) {
-            if (!armed) { cv.wait_for(l, std::chrono::hours(1)); continue; } // not wait(): newer libstdc++ than the firmware has
-            const auto until = deadline;
-            cv.wait_until(l, until);
-            if (armed && deadline == until && std::chrono::steady_clock::now() >= until) {
-                engine->setInterrupted(true);
-                armed = false;
-            }
-        }
-    }
-    QJSEngine *engine;
-    std::mutex m;
-    std::condition_variable cv;
-    std::chrono::steady_clock::time_point deadline;
-    bool armed = false;
-};
-#endif
+
 
 // What g offers a script. Everything but measure() and lineHeight() just
 // records; the C++ side reads the list back after draw() returns.
@@ -204,22 +143,19 @@ enum Uses { UsesClock = 1, UsesChance = 2 };
 
 qint64 scriptTime(const NHUIUserWidget *kind) { return QFileInfo(kind->script).lastModified().toMSecsSinceEpoch(); }
 
-Engine *theEngine = nullptr; // never freed: its watchdog thread outlives everything
+Engine *theEngine = nullptr;
 
 Engine *engine() {
     Engine *&e = theEngine;
     if (!e) {
         e = new Engine;
         e->js.installExtensions(QJSEngine::ConsoleExtension);
-#ifdef NHUI_QT5
         QJSValue native = e->js.newObject();
         native.setProperty(QStringLiteral("measure"), e->js.newFunction([](const QJSValueList &a) {
             return QJSValue(theEngine->native.measure(a.value(0).toString(), a.value(1))); }));
         native.setProperty(QStringLiteral("lineHeight"), e->js.newFunction([](const QJSValueList &a) {
             return QJSValue(theEngine->native.lineHeight(a.value(0))); }));
-#else
-        const QJSValue native = e->js.newQObject(&e->native);
-#endif
+
         e->runner = e->js.evaluate(QString::fromUtf8(prelude)).call({ native, NHUI_SCRIPT_MAX_OPS });
         if (e->runner.isError())
             nh_log("widgets: prelude failed: %s", qPrintable(e->runner.toString()));
@@ -409,7 +345,7 @@ protected:
             origin = in.topLeft();
             lastLook = lookKey();
             dirty = true;
-            if (live() && kind && jsReady() && !warm()) { // drawn once Home is on screen
+            if (live() && kind && !warm()) { // drawn once Home is on screen
                 waiting = true;
                 warmUp();
                 if (pictureName() != shownName) loadPicture();
@@ -451,7 +387,6 @@ private:
     bool live() const { return property("nhuiType").isValid(); }
 
     void runTap(const QString &name) {
-        if (!jsReady()) return;
         Engine *e = engine();
         if (!kind || !live() || e->runner.isError()) return;
         const QJSValue fns = functionsOf(e, kind);
@@ -758,7 +693,6 @@ private:
         ops.clear();
         taps.clear();
         if (!kind) { error = nhui_tr("This widget's folder is gone"); return; }
-        if (!jsReady()) { error = nhui_tr("Your own widgets don't work on this firmware yet"); return; }
         Engine *e = engine();
         if (e->runner.isError()) { setError(e->runner.toString()); return; }
         QJSValue fn = functionsOf(e, kind);

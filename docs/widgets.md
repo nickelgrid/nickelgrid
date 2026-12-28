@@ -38,9 +38,8 @@ only gets the data listed below. But changing one means setting up a
 cross-compiler, rebuilding the mod and installing it again.
 
 A script is only text. You can write one in any editor, copy it over and share
-the folder. Kobo's software already includes a JavaScript engine, so the mod
-doesn't have to bring its own. It's safer too: a script with a mistake or an
-endless loop is stopped and shows an error in its own card, while a bug in C++
+the folder. It's safer too: a script with a mistake, an endless loop or too much
+memory in use is stopped and shows an error in its own card, while a bug in C++
 could take Nickel down with it.
 
 The price is a slower start. The engine takes a moment to load after a restart,
@@ -237,8 +236,8 @@ Kobo sleeps, so it costs no battery.
 
 ## What scripts can't do
 
-Scripts run in Qt's JavaScript engine, which is part of Kobo's software.
-They can't read or write files (besides their state), use the network, or run
+Scripts run in QuickJS, which is built into the mod, on every version of Kobo's
+software. They share one engine with 48 MB of memory. They can't read or write files (besides their state), use the network, or run
 programs.
 
 Each `draw` or `tap` gets 800 milliseconds, and up to 5,000 shapes. A script that
