@@ -561,7 +561,7 @@ private:
 
     QString lookKey() const {
         return QString::number(look.kind) + look.tint + QString::number(look.tintCard) + variant + QLatin1Char(' ')
-             + nhui_accent().name() + QString::number(nhui_text_pct()) + nhui_look_font();
+             + nhui_accent().name() + QString::number(nhui_text_pct()) + QString::number(nhui_accessibility_scale()) + nhui_look_font();
     }
 
     void follow() {

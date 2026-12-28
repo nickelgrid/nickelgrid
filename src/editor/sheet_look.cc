@@ -13,7 +13,8 @@ public:
 protected:
     static int textSize(int i) { static const int pct[] = { 100, 115, 130, 150 }; return pct[i]; }
     static constexpr qreal CaptionH = 34, SwatchRowH = 52;
-    enum { PerRow = 8, StatusCols = 4 };
+    enum { PerRow = 8 };
+    static int statusCols() { return nhui_accessibility_scale() > 1.15 ? 3 : 4; }
 
     // Two rows of swatches; the last is any colour, typed as #rrggbb. None on
     // black-and-white screens, where every accent is a grey.
@@ -21,7 +22,7 @@ protected:
 
     static qreal fullHeight() {
         return HeadH + 2 * RowH + (nhui_colour_screen() ? CaptionH + swatchRows() * SwatchRowH + 8 : 0)
-             + CaptionH + ((nhui_status_item_count + StatusCols - 1) / StatusCols) * CheckH + 16;
+             + CaptionH + ((nhui_status_item_count + statusCols() - 1) / statusCols()) * CheckH + 16;
     }
 
     QString title() const override { return nhui_tr("Look"); }
@@ -87,7 +88,7 @@ protected:
             names << nhui_tr(nhui_status_items[i].label);
             shown << !hidden.contains(QLatin1String(nhui_status_items[i].name));
         }
-        checkGrid(p, body, y, StatusCols, names, shown, 300);
+        checkGrid(p, body, y, statusCols(), names, shown, 300);
     }
 
     void tapped(int id) override {

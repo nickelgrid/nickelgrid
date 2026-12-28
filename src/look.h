@@ -66,6 +66,7 @@ QColor nhui_accent();          // the accent colour (Nickel's own unless set)
 // for anything else (and for "" or "none").
 QColor nhui_named_colour(const QString &name);
 QString nhui_accent_name();    // as in the config: a name from nhui_accents, or #rrggbb
+qreal nhui_accessibility_scale();
 int nhui_text_pct();           // 100 to 150
 QStringList nhui_status_hidden(); // names from nhui_status_items
 

@@ -96,7 +96,7 @@ protected:
             const bool on = enabled(b.second);
             const bool done = b.second == BtnDone || b.second == BtnPlace;
             const QColor ink = !on ? NHUI_DIM : done ? nhui_accent() : QColor(Qt::black);
-            const qreal is = 20 * s;
+            const qreal is = qMin(20 * s, h * 0.4);
             const QRectF icon(r.center().x() - is / 2, h * 0.34 - is / 2, is, is);
             switch (b.second) {
             case BtnAdd:     nhui_icon_plus(p, icon.center(), stroke * 0.8, is * 0.45, ink); break;
@@ -137,7 +137,8 @@ protected:
             lf.setBold(done);
             p.setFont(lf);
             p.setPen(ink);
-            p.drawText(QRectF(r.left(), h * 0.56, r.width(), h * 0.34), Qt::AlignHCenter | Qt::AlignVCenter, label(b.second));
+            const QRectF box(r.left() + s, h * 0.51, r.width() - 2 * s, h * 0.49);
+            p.drawText(box, Qt::AlignCenter, p.fontMetrics().elidedText(label(b.second), Qt::ElideRight, int(box.width())));
         }
     }
 

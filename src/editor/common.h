@@ -351,14 +351,14 @@ inline QImage nhui_thumb(const QString &file, const QSize &box) {
 
 inline QFont nhui_ui_font(qreal px, bool bold = false) {
     QFont f(nhui_sans_family());
-    f.setPixelSize(qMax(8, qRound(px)));
+    f.setPixelSize(qMax(8, qRound(px * nhui_accessibility_scale())));
     f.setBold(bold);
     return f;
 }
 
 inline QFont nhui_serif_font(qreal px, bool italic = false) {
     QFont f(nhui_title_family());
-    f.setPixelSize(qMax(8, qRound(px)));
+    f.setPixelSize(qMax(8, qRound(px * nhui_accessibility_scale())));
     f.setItalic(italic);
     return f;
 }
@@ -606,8 +606,18 @@ class NHUICog : public QWidget {
 public:
     NHUICog(QWidget *parent, NHUIEditor *ed) : QWidget(parent), ed(ed) {
         setObjectName(QStringLiteral("nhuiCog"));
-        setFixedWidth(70);
         setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
+        for (const char *name : { "lightIcon", "wifiIcon", "syncIcon", "searchIcon" })
+            if (QWidget *w = parent->findChild<QWidget*>(QLatin1String(name), Qt::FindDirectChildrenOnly)) {
+                icons << w;
+                w->installEventFilter(this);
+            }
+        fit();
+    }
+    bool eventFilter(QObject *obj, QEvent *event) override {
+        const QEvent::Type t = event->type();
+        if (t == QEvent::Resize || t == QEvent::Move || t == QEvent::Show || t == QEvent::Hide) fit();
+        return QWidget::eventFilter(obj, event);
     }
     void setActive(bool a) { if (a != active) { active = a; update(); } }
     bool isFor(const NHUIEditor *e) const { return ed == e; }
@@ -616,8 +626,10 @@ protected:
     void paintEvent(QPaintEvent*) override {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
-        // Status bar icons sit below Nickel's 36 px top padding.
-        const QPointF c(width() / 2.0, (36 + height()) / 2.0);
+        // Nickel draws a square icon at the bottom of each one's touch area.
+        const QWidget *like = neighbour();
+        const qreal side = like ? qMin(like->width(), like->height()) : 70;
+        const QPointF c(width() / 2.0, like ? like->y() - y() + like->height() - side / 2 : (36 + height()) / 2.0);
         // Nickel's own gear (from its reading menu), so the cog matches the
         // other status bar icons; its "hit" version is the editing state.
         static const QPixmap normal(QStringLiteral(":/images/reading/settings_gear.png"));
@@ -625,7 +637,7 @@ protected:
         const QPixmap &pm = active ? hit : normal;
         if (!pm.isNull()) {
             p.setRenderHint(QPainter::SmoothPixmapTransform);
-            p.drawPixmap(QRectF(c.x() - 35, c.y() - 35, 70, 70), pm, QRectF(pm.rect()));
+            p.drawPixmap(QRectF(c.x() - side / 2, c.y() - side / 2, side, side), pm, QRectF(pm.rect()));
             return;
         }
         // Fallback if a firmware drops the image: a thin drawn gear.
@@ -640,7 +652,20 @@ protected:
     void mouseReleaseEvent(QMouseEvent *ev) override;
 
 private:
+    // The icon to match. Any of them can be hidden, by Nickel or by the Look sheet.
+    QWidget *neighbour() const {
+        for (const QPointer<QWidget> &w : icons)
+            if (w && !w->isHidden() && w->width() > 0 && w->height() > 0) return w;
+        return nullptr;
+    }
+    void fit() {
+        const QWidget *like = neighbour();
+        setFixedWidth(like ? like->width() : 70);
+        update();
+    }
+
     NHUIEditor *ed;
+    QList<QPointer<QWidget>> icons;
     bool active = false;
 };
 
@@ -665,7 +690,10 @@ public:
     int sel = -1;
     bool resizeArmed = false;
 
-    qreal scale() const { return view->width() / 536.0; }
+    qreal scale() const {
+        const QWidget *win = window();
+        return qMin(win->width(), win->height()) / 536.0;
+    }
     QWidget *window() const { return view->window(); }
 
     QJsonArray widgets() const { return home->doc().value(QStringLiteral("widgets")).toArray(); }
@@ -1119,14 +1147,21 @@ public:
     qreal s() const { return ed->scale(); }
     void open() { raise(); show(); }
     void raiseAll() { raise(); if (menu) menu->raise(); }
+    void reflow() {
+        closeMenu();
+        setHeight(requestedHeight);
+    }
     void setHeight(qreal h) {
+        requestedHeight = h;
         const QWidget *win = ed->window();
-        const int px = qMin(qRound(h * s()), win->height() - qRound(120 * s()));
+        const int margin = win->width() > win->height() ? 0 : qRound(120 * s());
+        const int px = qMin(qRound(h * s()), win->height() - margin);
         setGeometry(0, win->height() - px, win->width(), px);
         update();
     }
 
 protected:
+    qreal requestedHeight = 0;
     virtual QString title() const { return QString(); }
     virtual void paintBody(QPainter &p, const QRectF &body) = 0;
     virtual void tapped(int id) = 0;

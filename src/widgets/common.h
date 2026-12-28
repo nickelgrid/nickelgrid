@@ -77,7 +77,7 @@ inline QFont nhui_font(bool serif, int px, bool bold = false) {
 // whatever the widget's size or kind. Only display text (big numbers, the
 // clock, quotes, words) is fitted to the space it has.
 // All four follow the text size: the widget's own, else [look] text_size.
-inline int nhui_sz(int px) { return (px * (NHUIText::now().pct ? NHUIText::now().pct : nhui_text_pct()) + 50) / 100; }
+inline int nhui_sz(int px) { return qRound(px * nhui_accessibility_scale() * (NHUIText::now().pct ? NHUIText::now().pct : nhui_text_pct()) / 100.0); }
 // Other sizes follow only the widget's own.
 inline int nhui_own_sz(int px) { return NHUIText::now().pct ? (px * NHUIText::now().pct + 50) / 100 : px; }
 // The most a display text may be: it can grow past its usual limit, not past its space.

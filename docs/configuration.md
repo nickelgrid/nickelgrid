@@ -316,7 +316,8 @@ Nickel's text hard to read; `opacity=50`-`70` helps. Changes apply after a reboo
   and by recolouring small icons (up to 160 px). Book covers and
   photos are never touched. A colour Nickel worked out before the change may
   stay red until that screen is rebuilt, or after a restart.
-- **Text size** scales headings, body text and captions in the mod's widgets.
+- **Text size** scales headings, body text and captions in the mod's widgets, on
+  top of Kobo's own text size setting, which the editor follows too.
   Nickel's own screens keep their size (use Nickel's own font settings there).
 - **Font** changes the mod's widgets, JavaScript ones included. Nickel's own
   screens keep theirs.
@@ -357,7 +358,7 @@ run=/mnt/onboard/.adds/kterm/kterm.sh
 
 ## Editing Home on the device
 
-A cog sits first in the status bar, before brightness, while Home is showing. Tap it to edit Home:
+A cog sits first in the status bar, before brightness (or Wi-Fi, without a light), while Home is showing. Tap it to edit Home:
 
 - **Free cells** show as dashed boxes. Nickel's own tiles get a dotted outline, and an empty dynamic tile says "Empty for now", so blank ones can still be found.
 - **Tap a widget** to select it: a heavy outline, its size in cells and a corner handle. The bottom bar then holds **Style**, **Options** and **Remove**. Tap the widget again, or outside the grid, to deselect.

@@ -164,8 +164,11 @@ void NHUIEditor::ensureCogs() {
                 continue;
             delete old; // the Home before this one's
         }
-        QWidget *light = icons->findChild<QWidget*>(QStringLiteral("lightIcon"));
-        const int at = light ? layout->indexOf(light) : 0;
+        // Before brightness, or before Wi-Fi on Kobos without a light.
+        int at = -1;
+        for (const char *name : { "lightIcon", "wifiIcon" })
+            if (QWidget *w = at < 0 ? icons->findChild<QWidget*>(QLatin1String(name), Qt::FindDirectChildrenOnly) : nullptr)
+                at = layout->indexOf(w);
         NHUICog *cog = new NHUICog(icons, this);
         cog->setActive(editing);
         layout->insertWidget(qMax(0, at), cog);
@@ -194,6 +197,14 @@ bool NHUIEditor::eventFilter(QObject *obj, QEvent *ev) {
             if (bar) bar->hide();
             closeSheet();
         }
+    } else if (obj == watchedWindow && ev->type() == QEvent::Resize && editing) {
+        // Nickel lays out MainNavView after the window receives its resize.
+        QTimer::singleShot(0, this, [this] {
+            if (!editing || !view->isVisible()) return;
+            if (bar) bar->place();
+            if (sheet) sheet->reflow();
+            updateUi();
+        });
     } else if (obj == watchedWindow && ev->type() == QEvent::ChildAdded) {
         QTimer::singleShot(0, this, [this] {
             if (view->isVisible()) { ensureCogs(); showCogs(true); raiseUi(); }

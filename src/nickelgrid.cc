@@ -1038,6 +1038,8 @@ void _nhui_homepageview_hook(HomePageView *_this, QWidget *parent) {
         return; // disabled or in safe mode: Nickel's own Home
     nh_log("HomePageView constructed (%p)", (void*)_this);
     nhui_safety_home_shown();
+    nh_log("Home: scale=%.2f, book actions=%d, menu=%d", double(nhui_accessibility_scale()),
+           int(nhui_can_open_books()), int(nhui_can_book_menu()));
 
     QElapsedTimer t;
     t.start();

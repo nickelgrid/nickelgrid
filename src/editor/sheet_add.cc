@@ -45,13 +45,24 @@ protected:
 
     // The groups as tabs, like the ones in My Books.
     void paintHeader(QPainter &p, const QRectF &r) override {
+        groups.clear();
+        const QFontMetrics fm(nhui_ui_font(14 * s(), true));
+        qreal needed = 0;
+        for (int g = 0; g < NHUI_GROUPS; ++g) {
+            if (g == NHUI_USER && nhui_user_widgets().isEmpty()) continue;
+            groups << nhui_tr(nhui_group_names[g]);
+            needed += fm.horizontalAdvance(groups.last()) + 24 * s();
+        }
+        if (needed - 7 * s() > r.width()) {
+            groupAnchor = dropRow(p, r, nhui_tr("Add"), groups.value(group), 2002);
+            return;
+        }
         qreal x = r.left();
         const QColor accent = nhui_colour_screen() ? nhui_accent() : QColor(Qt::black);
-        for (int g = 0; g < NHUI_GROUPS; g++) {
-            if (g == NHUI_USER && nhui_user_widgets().isEmpty()) continue;
-            const QString name = nhui_tr(nhui_group_names[g]);
+        for (int g = 0; g < groups.size(); g++) {
+            const QString name = groups[g];
             const bool on = g == group;
-            const qreal w = QFontMetrics(nhui_ui_font(14 * s(), true)).horizontalAdvance(name) + 10 * s();
+            const qreal w = fm.horizontalAdvance(name) + 10 * s();
             const QRectF tab(x, r.top() + 8 * s(), w, r.height() - 8 * s());
             p.setPen(on ? accent : QColor(Qt::black));
             p.setFont(nhui_ui_font(14 * s(), on));
@@ -63,7 +74,8 @@ protected:
     }
 
     void paintBody(QPainter &p, const QRectF &body) override {
-        const qreal gap = 14 * s(), cw = (body.width() - 2 * gap) / 3, ch = CellH * s(), label = LabelH * s();
+        const qreal gap = 14 * s(), cw = (body.width() - 2 * gap) / 3, label = qMax(LabelH * s(), qreal(QFontMetrics(nhui_serif_font(13 * s())).height()));
+        const qreal ch = (CellH + LabelH) * s() - label;
         if (items.isEmpty()) {
             p.setPen(Qt::black);
             p.setFont(nhui_serif_font(14.5 * s()));
@@ -88,6 +100,10 @@ protected:
     }
 
     void tapped(int id) override {
+        if (id == 2002) {
+            openMenu(id, groupAnchor, groups, group, [this](int index) { setGroup(index); });
+            return;
+        }
         if (id == 2000 || id == 2001) { page = qBound(0, page + (id == 2001 ? 1 : -1), pages() - 1); update(); return; }
         if (id >= 1000) { setGroup(id - 1000); return; }
         if (id < 0 || id >= items.size()) return;
@@ -101,6 +117,8 @@ protected:
 private:
     struct Item { QString type, label; QPixmap pm; };
     QList<Item> items;
+    QStringList groups;
+    QRectF groupAnchor;
     enum { PerPage = 9 }; // three rows of three
     static constexpr qreal CellH = 88, LabelH = 20;
     int pages() const { return int(items.size() + PerPage - 1) / PerPage; }
@@ -150,7 +168,8 @@ protected:
 
     // Rows of three previews with their names, the chosen one in a heavy frame.
     void paintChoices(QPainter &p, const QRectF &body, qreal top, const QList<QPixmap> &pms, const QStringList &names, int current, int base) {
-        const qreal gap = 14 * s(), cw = (body.width() - 2 * gap) / 3, ch = CellH * s(), label = 20 * s();
+        const qreal gap = 14 * s(), cw = (body.width() - 2 * gap) / 3, label = qMax(20 * s(), qreal(QFontMetrics(nhui_serif_font(13 * s())).height()));
+        const qreal ch = (CellH + 20) * s() - label;
         for (int i = 0; i < pms.size(); i++) {
             const QRectF cell(body.left() + (i % 3) * (cw + gap), top + 12 * s() + (i / 3) * StepH * s(), cw, ch);
             nhui_backdrop(p, cell);
@@ -158,7 +177,8 @@ protected:
             nhui_frame(p, cell, i == current, s());
             p.setPen(Qt::black);
             p.setFont(nhui_serif_font(13 * s()));
-            p.drawText(QRectF(cell.left(), cell.bottom() + 2 * s(), cw, label), Qt::AlignCenter, names[i]);
+            p.drawText(QRectF(cell.left(), cell.bottom() + 2 * s(), cw, label), Qt::AlignCenter,
+                       p.fontMetrics().elidedText(names[i], Qt::ElideRight, int(cw)));
             hit(cell.adjusted(0, 0, 0, label), base + i);
         }
     }

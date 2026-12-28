@@ -218,6 +218,13 @@ QColor nhui_named_colour(const QString &name) {
     return QColor();
 }
 QString nhui_accent_name() { return cur().accentName; }
+// Nickel publishes its effective UI scale on the application. Read it on
+// demand so opening a sheet after a settings change needs no restart.
+qreal nhui_accessibility_scale() {
+    const double scale = qApp ? qApp->property("fontScale").toDouble() : 0;
+    return scale > 0 && scale <= 3 ? scale : 1;
+}
+
 int nhui_text_pct() { return cur().textPct; }
 QString nhui_look_font() { return cur().font; }
 

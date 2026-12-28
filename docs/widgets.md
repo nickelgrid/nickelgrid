@@ -141,7 +141,7 @@ take `rotate`, in degrees about the middle of the box.
 Text options:
 
 - `size`: `head` (the default), `body`, `small`, `title` (serif bold), or a
-  pixel size. The named sizes follow the text size setting.
+  pixel size. The named sizes follow the text size setting and Kobo's own.
 - `bold`, `serif`: true or false.
 - `align`: `left`, `center` or `right`. `valign`: `top`, `middle` (the
   default) or `bottom`.
