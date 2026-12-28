@@ -195,6 +195,7 @@ static struct nh_dlsym NickelGridDlsym[] = {
     NHUI_BOOK_SYM("_ZN22ThisBookMenuController4showEv", NHUI_ThisBookMenu_show),                    // libnickel 6.1.286258
     NHUI_BOOK_SYM("_ZTV22ThisBookMenuController", NHUI_ThisBookMenu_vtable),                        // libnickel 6.1.286258
     NHUI_BOOK_SYM("_ZN3TabC1Ev", NHUI_Tab_ctor),                                                    // libnickel 6.1.286258
+    NHUI_BOOK_SYM("_ZN11QMetaTypeIdI6VolumeE14qt_metatype_idEv", NHUI_volumeType),                     // libnickel 6.1.286258
     NHUI_BOOK_SYM("_ZN18AbstractController12forceCleanupEv", NHUI_AbstractController_forceCleanup),  // libnickel 6.1.286258
 #undef NHUI_BOOK_SYM
     {

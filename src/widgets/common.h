@@ -701,7 +701,8 @@ public:
         timer.setSingleShot(true);
         timer.setInterval(600);
         QObject::connect(&timer, &QTimer::timeout, [this] {
-            if (widget) fired = nhui_book_menu(book, widget, anchor);
+            fired = true; // even without a menu, a hold is not a tap
+            if (widget && nhui_can_book_menu()) nhui_book_menu(book, widget, anchor);
         });
     }
     void press(QWidget *w, const QString &id, const QRect &r) {
@@ -709,7 +710,7 @@ public:
         book = id;
         anchor = r;
         widget = w;
-        if (!id.isEmpty() && nhui_can_book_menu()) timer.start();
+        if (!id.isEmpty()) timer.start();
         else timer.stop();
     }
     bool release() {

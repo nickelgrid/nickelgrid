@@ -15,6 +15,7 @@
 
 #include "books.h"
 
+#include <QMetaType>
 #include <QObject>
 #include <QCoreApplication>
 #include <QPointer>
@@ -49,6 +50,21 @@ static const unsigned NHUI_OBJECT_BUFFER = 4096;
 
 // Volume is 12 bytes on 6.1 and 8 on 4.46 (vtable, shared data pointer, flags).
 static const unsigned NHUI_VOLUME_BUFFER = 256;
+
+int (*NHUI_volumeType)();
+
+// Nickel registers Volume with Qt, which knows its real size.
+static bool nhui_volume_fits() {
+    if (!NHUI_volumeType) return true;
+    const int id = NHUI_volumeType();
+#ifdef NHUI_QT5
+    const int size = QMetaType::sizeOf(id);
+#else
+    const int size = int(QMetaType(id).sizeOf());
+#endif
+    nh_log("books: Volume is %d bytes", size);
+    return size <= int(NHUI_VOLUME_BUFFER);
+}
 
 static void *nhui_object_buffer() {
     void *mem = ::operator new(NHUI_OBJECT_BUFFER);
@@ -85,10 +101,11 @@ static long nhui_vtable_base(const void *vtable, const char *base) {
 bool nhui_can_open_books() {
     // It is handed to Qt as a QObject, so that has to come first in it.
     static const bool proxyOk = nhui_vtable_base(NHUI_ReadBookActionProxy_vtable, "7QObject") == 0;
+    static const bool volumeOk = nhui_volume_fits();
     return NHUI_Device_getCurrentDevice && NHUI_Device_getDbName && NHUI_VolumeManager_getById
         && NHUI_Volume_isValid && NHUI_Volume_dtor
         && NHUI_ReadBookActionProxy_ctor && NHUI_ReadBookActionProxy_onSelected
-        && proxyOk;
+        && proxyOk && volumeOk;
 }
 
 bool nhui_open_book(const QString &contentId, QObject *owner) {
@@ -117,10 +134,10 @@ bool nhui_open_book(const QString &contentId, QObject *owner) {
         void *mem = nhui_object_buffer();
         NHUI_ReadBookActionProxy_ctor(mem, owner, volume);
         last = static_cast<QObject*>(mem);
-        nh_log("books: opening %s", qPrintable(contentId));
+        nh_log("books: opening a book");
         NHUI_ReadBookActionProxy_onSelected(mem);
     } else {
-        nh_log("books: Nickel does not know %s", qPrintable(contentId));
+        nh_log("books: Nickel does not know this book");
     }
     NHUI_Volume_dtor(volume);
     return valid;
@@ -157,7 +174,7 @@ bool nhui_book_menu(const QString &contentId, QWidget *widget, const QRect &anch
     memset(volume, 0, NHUI_VOLUME_BUFFER);
     NHUI_VolumeManager_getById(volume, contentId, NHUI_Device_getDbName(device));
     if (!NHUI_Volume_isValid(volume)) {
-        nh_log("books: Nickel does not know %s", qPrintable(contentId));
+        nh_log("books: Nickel does not know this book");
         NHUI_Volume_dtor(volume);
         ::operator delete(volume);
         return false;
@@ -197,7 +214,7 @@ bool nhui_book_menu(const QString &contentId, QWidget *widget, const QRect &anch
         if (pinp)
             pinp->deleteLater();
     });
-    nh_log("books: menu for %s", qPrintable(contentId));
+    nh_log("books: showing the menu");
     NHUI_ThisBookMenu_show(mem);
     return true;
 }

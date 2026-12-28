@@ -24,6 +24,7 @@ extern void           (*NHUI_ThisBookMenu_show)(void *self);
 extern const void     *NHUI_ReadBookActionProxy_vtable;
 extern const void     *NHUI_ThisBookMenu_vtable;
 extern void           (*NHUI_Tab_ctor)(void *self);
+extern int            (*NHUI_volumeType)();
 extern void           (*NHUI_AbstractController_forceCleanup)(void *self);
 
 // True when this firmware has every entry point and its helper object is laid
