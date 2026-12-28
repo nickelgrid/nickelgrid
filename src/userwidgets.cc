@@ -1,5 +1,6 @@
 // Finds the widgets people write themselves in .adds/nickelgrid/widgets/.
 
+#include "input.h"
 #include "userwidgets.h"
 #include <cctype>
 #include "layouts.h"
@@ -93,10 +94,11 @@ NHUIUserWidget *load(const QFileInfo &dir) {
         return nullptr;
     }
     QFile f(dir.filePath() + QStringLiteral("/widget.json"));
-    if (!f.open(QIODevice::ReadOnly)) return nullptr;
+    const QByteArray bytes = NHUIInput::read(f, 64 * 1024);
+    if (bytes.isNull()) return nullptr;
     QJsonParseError err;
-    const QJsonObject j = QJsonDocument::fromJson(f.readAll(), &err).object();
-    if (err.error != QJsonParseError::NoError) {
+    const QJsonObject j = QJsonDocument::fromJson(bytes, &err).object();
+    if (j.isEmpty() || err.error != QJsonParseError::NoError) {
         nh_log("widgets: %s/widget.json: %s at %d", qPrintable(dir.fileName()), qPrintable(err.errorString()), err.offset);
         return nullptr;
     }

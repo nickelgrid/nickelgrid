@@ -1,5 +1,6 @@
 // What the widgets read: Kobo's database, the reading history, quotes.
 
+#include "../input.h"
 #include "common.h"
 
 #include <QDataStream>
@@ -555,17 +556,31 @@ static QDateTime nhui_nickel_time(const QString &t) {
 //                "spent": {"<ContentID>": <that book's seconds when last seen>, ...},
 //                "books": {"2026-12-18": {"<ContentID>": <seconds that day>, ...}, ...},
 //                "titles": {"<ContentID>": "<title>", ...}} for the books in "books"
-static void nhui_read_history(QJsonObject &o, QMap<QDate, int> &days) {
+static bool nhui_read_history(QJsonObject &o, QMap<QDate, int> &days) {
     QFile f(QStringLiteral(NHUI_HISTORY));
-    if (f.open(QIODevice::ReadOnly))
-        o = QJsonDocument::fromJson(f.readAll()).object();
     days.clear();
+    if (f.exists()) {
+        const QByteArray bytes = NHUIInput::read(f, NHUIInput::history);
+        if (bytes.isNull()) {
+            nh_log("data: cannot read the reading history, leaving it alone");
+            return false;
+        }
+        const auto doc = QJsonDocument::fromJson(bytes);
+        o = doc.object();
+        if (!doc.isObject()) { // damaged: keep it aside and start again, or no day would ever count
+            const QString aside = QStringLiteral(NHUI_HISTORY ".damaged");
+            f.close();
+            if (!QFile::exists(aside) && !f.rename(aside)) return false;
+            nh_log("data: the reading history is damaged, starting again (kept as %s)", qPrintable(aside));
+        }
+    }
     const QJsonObject d = o.value(QStringLiteral("days")).toObject();
     for (auto it = d.begin(); it != d.end(); ++it) {
         const QDate date = QDate::fromString(it.key(), Qt::ISODate);
         if (date.isValid())
             days.insert(date, it.value().toInt());
     }
+    return true;
 }
 
 const QMap<QDate, int> &NHUIData::history() {
@@ -621,7 +636,7 @@ QHash<QString, NHUIBook> NHUIData::booksById(const QStringList &ids) {
 void NHUIData::recordHistory(bool forWidgets) {
     if (!open)
         return;
-    nhui_read_history(hist, days);
+    if (!nhui_read_history(hist, days)) return;
     haveHistory = true;
     QJsonObject &o = hist;
 
@@ -719,8 +734,8 @@ void NHUIData::recordHistory(bool forWidgets) {
     o.insert(QStringLiteral("titles"), keepTitles);
 
     QSaveFile f(QStringLiteral(NHUI_HISTORY));
-    if (f.open(QIODevice::WriteOnly)) {
-        f.write(QJsonDocument(o).toJson(QJsonDocument::Compact));
+    const auto bytes = QJsonDocument(o).toJson(QJsonDocument::Compact);
+    if (bytes.size() <= NHUIInput::history && f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size()) {
         f.commit();
     }
 }

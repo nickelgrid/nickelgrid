@@ -5,6 +5,7 @@
 #ifndef NHUI_EDITOR_COMMON_H
 #define NHUI_EDITOR_COMMON_H
 
+#include "../input.h"
 #include "../look.h"
 #include "../lang.h"
 #include "../layouts.h"
@@ -329,10 +330,12 @@ inline QStringList nhui_images() {
 
 inline QImage nhui_thumb(const QString &file, const QSize &box) {
     QImageReader r(QDir::isAbsolutePath(file) ? file : QStringLiteral(NHUI_HOME_DIR "/") + file);
+    if (!NHUIInput::image(r)) return {};
     r.setAutoTransform(true);
     QSize s = r.size();
     if (s.isValid()) {
         s.scale(box * 2, Qt::KeepAspectRatioByExpanding);
+        if (s.width() > 2048 || s.height() > 2048) s.scale(2048, 2048, Qt::KeepAspectRatio);
         r.setScaledSize(s);
     }
     return r.read();
@@ -882,7 +885,7 @@ public:
         const int to = home->page() + by;
         if (to < 0) return;
         if (to >= home->pageCount()) {
-            if (widgets().isEmpty()) return; // this is the new one
+            if (widgets().isEmpty() || to >= NHUIInput::pages) return;
             home->addPage();
         }
         if (sel >= 0) {

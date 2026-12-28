@@ -26,6 +26,7 @@
 #include "books.h"
 #include "layouts.h"
 #include "look.h"
+#include "input.h"
 #include "safety.h"
 
 NHUIAccent nhui_accents[] = {
@@ -196,7 +197,7 @@ bool nhui_colour_screen() {
     } else {
         // The model id ends .kobo/version: ...0390 Libra Colour, ...0393 Clara Colour.
         QFile f(QStringLiteral("/mnt/onboard/.kobo/version"));
-        const QString v = f.open(QIODevice::ReadOnly) ? QString::fromLatin1(f.readAll()).trimmed() : QString();
+        const QString v = QString::fromLatin1(NHUIInput::read(f, 4096)).trimmed();
         const QString id = v.section(QLatin1Char(','), 5, 5).trimmed();
         known = id.endsWith(QLatin1String("0390")) || id.endsWith(QLatin1String("0393")) ? 1 : 0;
     }
@@ -235,8 +236,10 @@ static const QMap<QString, QString> &nhui_own_fonts() {
     families.clear();
     for (const QString &name : files) {
         QFile f(dir.filePath(name));
-        if (name.startsWith(QLatin1Char('.')) || f.size() > 24 * 1024 * 1024 || !f.open(QIODevice::ReadOnly)) continue;
-        const QRawFont raw(f.readAll(), 12);
+        if (name.startsWith(QLatin1Char('.'))) continue;
+        const auto bytes = NHUIInput::read(f, 24 * 1024 * 1024);
+        if (bytes.isEmpty()) continue;
+        const QRawFont raw(bytes, 12);
         if (raw.isValid() && !raw.familyName().isEmpty()) families.insert(dir.filePath(name), raw.familyName());
     }
     return families;
@@ -274,8 +277,9 @@ QString nhui_font_family(const QString &font, bool serif) {
             const QMap<QString, QString> &own = nhui_own_fonts();
             for (auto o = own.constBegin(); o != own.constEnd(); ++o) {
                 QFile f(o.key());
-                if (o.value() == want && f.open(QIODevice::ReadOnly))
-                    have |= QFontDatabase::addApplicationFontFromData(f.readAll()) >= 0;
+                if (o.value() != want) continue;
+                const auto bytes = NHUIInput::read(f, 24 * 1024 * 1024);
+                if (!bytes.isEmpty()) have |= QFontDatabase::addApplicationFontFromData(bytes) >= 0;
             }
         }
         if (!have) nh_log("look: no font called '%s', using Kobo's", qPrintable(want));

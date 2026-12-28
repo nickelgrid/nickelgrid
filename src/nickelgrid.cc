@@ -29,6 +29,7 @@
 // Keep to Qt and libc here: NickelHook advises against C++ standard library
 // features, whose ABI is not guaranteed to match the firmware's libstdc++.
 
+#include "input.h"
 #include <QApplication>
 #include <QDir>
 #include <QElapsedTimer>
@@ -834,6 +835,7 @@ static QImage nhui_compose(const NHUIPicture &pic, const QSize &area, QSize scre
     QImage image;
     {
         QImageReader reader(pic.file);
+        if (!NHUIInput::image(reader)) return out;
         reader.setAutoTransform(true);
         screen = QSize(qMin(screen.width(), screen.height()), qMax(screen.width(), screen.height()));
         const QSize stored = reader.size();

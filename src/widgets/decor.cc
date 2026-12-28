@@ -1,5 +1,6 @@
 // Widgets for decoration: quote, image, label.
 
+#include "../input.h"
 #include "common.h"
 
 // --- quote
@@ -20,7 +21,8 @@ public:
     void refresh(NHUIData &) override {
         QFile f(file);
         quotes.clear();
-        if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        const auto bytes = NHUIInput::read(f, 2 * 1024 * 1024);
+        if (!bytes.isNull()) {
             QStringList block;
             const auto flush = [&] {
                 if (block.isEmpty()) return;
@@ -36,8 +38,8 @@ public:
                 if (!q.text.isEmpty()) quotes.append(q);
                 block.clear();
             };
-            while (!f.atEnd()) {
-                const QString line = QString::fromUtf8(f.readLine()).trimmed();
+            for (const auto &raw : bytes.split('\n')) {
+                const QString line = QString::fromUtf8(raw).trimmed();
                 if (line.isEmpty()) flush();
                 else if (!line.startsWith(QLatin1Char('#'))) block.append(line);
             }
@@ -124,8 +126,11 @@ public:
         stamp = mtime;
         image = QImage();
         scaled = QImage();
+        tooBig = false;
         if (fi.exists()) {
             QImageReader reader(file);
+            tooBig = !NHUIInput::image(reader);
+            if (tooBig) { update(); return; }
             reader.setAutoTransform(true); // honour JPEG orientation
             // A widget is never bigger than the screen: decode big photos down.
             const QSize size = reader.size();
@@ -155,7 +160,7 @@ protected:
             p.setPen(look.fg());
             p.setFont(nhui_font(false, NHUI_SMALL));
             p.drawText(in.adjusted(12, 12, -12, -12), Qt::AlignCenter | Qt::TextWordWrap,
-                       nhui_tr("Image not found:\n%1").arg(file.section(QLatin1Char('/'), -1)));
+                       (tooBig ? nhui_tr("Can't open this image, or it's too big:\n%1") : nhui_tr("Image not found:\n%1")).arg(file.section(QLatin1Char('/'), -1)));
             return;
         }
 
@@ -214,7 +219,7 @@ private:
     Mode mode;
     int opacity, padding;
     Qt::Alignment align;
-    bool loaded = false;
+    bool loaded = false, tooBig = false;
     QDateTime stamp;
     QImage image, scaled;
     NHUITapTracker tap;

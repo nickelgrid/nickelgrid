@@ -1,5 +1,6 @@
 // The quick-action buttons widget, with Nickel's own icons.
 
+#include "../input.h"
 #include "common.h"
 #include "../koreader_icon.h"
 
@@ -297,6 +298,7 @@ private:
                 reader.setFormat("png");
             } else {
                 reader.setFileName(path);
+                if (!NHUIInput::image(reader)) continue;
             }
             if (n.endsWith(QLatin1String(".svg")))
                 reader.setScaledSize(QSize(size.width() * 2, size.width() * 2));

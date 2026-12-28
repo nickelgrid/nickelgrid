@@ -38,6 +38,20 @@ screen=              ; bw or colour pretends to be that kind of Kobo; empty dete
 gallery=false        ; true renders every widget at nine sizes into gallery/
 ```
 
+### Limits
+
+A file over its limit is skipped, never cut short or overwritten.
+
+| File | Limit |
+|---|---|
+| JPEG | 32 MB and 64 megapixels |
+| Other pictures | 16 MB, 16 megapixels and 8192 pixels a side |
+| `config` | 64 KB |
+| `home.json` | 1 MB and 32 pages |
+| `quotes.txt` | 2 MB |
+| a widget's `widget.json` | 64 KB |
+| a language file | 256 KB |
+
 ## Layouts
 Home becomes a grid of widgets, like a phone's home screen. `classic` leaves
 Nickel's Home alone. `clock`, `focus` and `shelf` are built-in grids, and

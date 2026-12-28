@@ -243,6 +243,7 @@
   "yesterday": "ayer",
   "Add quotes to %1, separated by blank lines.": "Añade citas a %1, separadas por líneas en blanco.",
   "Image not found:\n%1": "No se encuentra la imagen:\n%1",
+  "Can't open this image, or it's too big:\n%1": "No se puede abrir la imagen o es demasiado grande:\n%1",
   "%1 finished": {
     "one": "%1 terminado",
     "other": "%1 terminados"

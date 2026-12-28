@@ -11,6 +11,7 @@
 // saved as state.json in the widget's folder) and define tap(name, state,
 // data, options), called for areas marked with g.tap(.., "do:name").
 
+#include "../input.h"
 #include "common.h"
 #include "script.h"
 #include "../layouts.h"
@@ -192,12 +193,12 @@ QJSValue functionsOf(Engine *e, const NHUIUserWidget *kind) {
         return *it;
     QFile f(kind->script);
     QJSValue fn;
-    if (!f.open(QIODevice::ReadOnly) || f.size() > 512 * 1024) {
+    const QByteArray text = NHUIInput::read(f, 512 * 1024);
+    if (text.isNull()) {
         fn = e->js.newErrorObject(QJSValue::GenericError, QStringLiteral("can't read %1").arg(QFileInfo(kind->script).fileName()));
     } else {
         // Its own scope, so widgets can't trip over each other's names. The
         // wrapper's first line is line 0, so errors keep the file's numbering.
-        const QByteArray text = f.readAll();
         e->uses.insert(kind, (text.contains("Date") ? UsesClock : 0) | (text.contains("random") ? UsesChance : 0));
         const QString src = QStringLiteral("(function () { ") + QString::fromUtf8(text)
                           + QStringLiteral("\n;return { draw: typeof draw === 'function' ? draw : null,"
@@ -271,8 +272,8 @@ QString loadState(const NHUIUserWidget *kind) {
     s.mtime = mtime;
     s.text = QStringLiteral("{}");
     QFile f(fi.filePath());
-    if (mtime && fi.size() <= NHUI_SCRIPT_MAX_STATE && f.open(QIODevice::ReadOnly))
-        s.text = QString::fromUtf8(f.readAll());
+    const auto bytes = NHUIInput::read(f, NHUI_SCRIPT_MAX_STATE);
+    if (!bytes.isNull()) s.text = QString::fromUtf8(bytes);
     return s.text;
 }
 
@@ -927,6 +928,7 @@ private:
             const QString path = QDir(kind->dir).absoluteFilePath(op.s);
             if (QFileInfo(path).canonicalFilePath().startsWith(QFileInfo(kind->dir).canonicalFilePath() + QLatin1Char('/'))) {
                 QImageReader r(path);
+                if (!NHUIInput::image(r)) return;
                 r.setAutoTransform(true);
                 const QSize s = r.size();
                 if (s.isValid() && s.width() * s.height() > 1600 * 1600) r.setScaledSize(s.scaled(1600, 1600, Qt::KeepAspectRatio));

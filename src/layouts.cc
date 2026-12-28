@@ -25,6 +25,8 @@
 // and the rows are kept hidden. Where each tile came from is remembered, so
 // the editor can put Nickel's Home back exactly as it was.
 
+#include "input.h"
+#include "userwidgets.h"
 #include "lang.h"
 #include "layouts.h"
 #include "swipe.h"
@@ -127,9 +129,7 @@ static bool nhui_load_layout(const QString &style, const QString &file, QJsonObj
         if (sf.open(QIODevice::WriteOnly) && sf.write(json + "\n") == json.size() + 1 && sf.commit()) {
             nh_log("layout: wrote a starting layout to %s", qPrintable(file));
         }
-    } else if (f.open(QIODevice::ReadOnly)) {
-        json = f.readAll();
-    } else {
+    } else if ((json = NHUIInput::read(f, NHUIInput::layout)).isNull()) {
         nh_log("layout: cannot read %s", qPrintable(file));
         return false;
     }
@@ -141,7 +141,13 @@ static bool nhui_load_layout(const QString &style, const QString &file, QJsonObj
                qPrintable(file), qPrintable(err.errorString()), err.offset);
         return false;
     }
-    out = doc.object();
+    const QJsonObject root = doc.object();
+    const QJsonValue more = root.value(QStringLiteral("pages"));
+    if (more.toArray().size() >= NHUIInput::pages) {
+        nh_log("layout: %s has more than %d pages", qPrintable(file), NHUIInput::pages);
+        return false;
+    }
+    out = root;
     return true;
 }
 
@@ -363,6 +369,7 @@ void NHUIHome::show(int i) {
 }
 
 void NHUIHome::addPage() {
+    if (pages.size() >= NHUIInput::pages) return;
     Page pg;
     for (const char *k : { "columns", "rows", "gap" }) {
         const QString key = QLatin1String(k);
@@ -463,6 +470,7 @@ void NHUIHome::build(const QJsonObject &d) {
         const QRect cells(o.value(QStringLiteral("x")).toInt(-1), o.value(QStringLiteral("y")).toInt(-1),
                           o.value(QStringLiteral("w")).toInt(1), o.value(QStringLiteral("h")).toInt(1));
         if (cells.x() < 0 || cells.y() < 0 || cells.width() < 1 || cells.height() < 1
+            || cells.x() >= columns || cells.y() >= nrows || cells.width() > columns || cells.height() > nrows
             || cells.right() >= columns || cells.bottom() >= nrows) {
             nh_log("layout: widget %d (%s) does not fit the %dx%d grid, skipped", i, qPrintable(type), columns, nrows);
             continue;
@@ -731,6 +739,7 @@ bool NHUIHome::save() {
     if (first > 0) one[nhui_default_key] = first + 1;
     const QByteArray out = nhui_page_text(one, QByteArray(), more) + "\n";
 
+    if (out.size() > NHUIInput::layout) return false;
     QDir().mkpath(QFileInfo(file).absolutePath());
     QSaveFile f(file);
     if (!f.open(QIODevice::WriteOnly) || f.write(out) != out.size() || !f.commit()) {
@@ -750,10 +759,11 @@ static QString nhui_config_path() { return QStringLiteral(NHUI_HOME_DIR "/config
 
 QByteArray nhui_config_read() {
     QFile f(nhui_config_path());
-    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+    return f.exists() ? NHUIInput::read(f, NHUIInput::config) : QByteArray("");
 }
 
 bool nhui_config_write(const QByteArray &text) {
+    if (text.isNull() || text.size() > NHUIInput::config) return false;
     QDir().mkpath(QStringLiteral(NHUI_HOME_DIR));
     QSaveFile f(nhui_config_path());
     return f.open(QIODevice::WriteOnly) && f.write(text) == text.size() && f.commit();
@@ -790,7 +800,9 @@ static QByteArray nhui_lines(const QList<QByteArray> &lines) {
 }
 
 bool nhui_config_set(const QString &section, const QString &key, const QString &value) {
-    QList<QByteArray> lines = nhui_config_read().split('\n');
+    const QByteArray original = nhui_config_read();
+    if (original.isNull() || value.contains(QLatin1Char('\n')) || value.contains(QLatin1Char('\r'))) return false;
+    QList<QByteArray> lines = original.split('\n');
     for (QByteArray &l : lines)
         if (l.endsWith('\r')) l.chop(1);
     while (!lines.isEmpty() && lines.last().trimmed().isEmpty())

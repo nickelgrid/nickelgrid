@@ -1,3 +1,4 @@
+#include "input.h"
 #include "lang.h"
 #include "layouts.h"
 #include <QFile>
@@ -60,7 +61,8 @@ bool nhui_lang_sync() {
             if (n == QLatin1String(l.name)) nhui_lang_read(QByteArray(l.json), n + QStringLiteral(" (built in)"));
     for (const QString &n : names) {
         QFile f(QStringLiteral(NHUI_HOME_DIR "/languages/") + n + QStringLiteral(".json"));
-        if (f.open(QIODevice::ReadOnly)) nhui_lang_read(f.readAll(), f.fileName());
+        const auto bytes = NHUIInput::read(f, 256 * 1024);
+        if (!bytes.isNull()) nhui_lang_read(bytes, f.fileName());
     }
     return !first;
 }

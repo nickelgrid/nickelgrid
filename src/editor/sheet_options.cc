@@ -457,8 +457,8 @@ protected:
             return;
         }
         if (spec.kind == NHUI_OPT_STEPPER) {
-            const int v = value(spec).toInt() + (ci == 99 ? spec.step : -spec.step);
-            set(spec, QString::number(qBound(spec.min, v, spec.max)));
+            const qint64 v = qint64(value(spec).toInt()) + (ci == 99 ? spec.step : -qint64(spec.step));
+            set(spec, QString::number(qBound(qint64(spec.min), v, qint64(spec.max))));
             return;
         }
         if (row.isSwitch()) {

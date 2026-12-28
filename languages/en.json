@@ -242,6 +242,7 @@
   "today": "today",
   "yesterday": "yesterday",
   "Add quotes to %1, separated by blank lines.": "Add quotes to %1, separated by blank lines.",
+  "Can't open this image, or it's too big:\n%1": "Can't open this image, or it's too big:\n%1",
   "Image not found:\n%1": "Image not found:\n%1",
   "%1 finished": {
     "one": "%1 finished",

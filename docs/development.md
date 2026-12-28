@@ -33,6 +33,7 @@ source. Those are tested in the emulator only.
 | `src/safety.cc` | crash protection: the start counter, safe mode and the `disable` switch |
 | `src/userwidgets.cc` | finds the widgets people write in `.adds/nickelgrid/widgets/` and reads their `widget.json` |
 | `src/qt5/` | `jsengine` puts QuickJS behind the same names as Qt's JavaScript engine, for both builds; the rest is only in the version 4 build, for what Qt 5.2 lacks |
+| `src/input.h` | size limits for the files and pictures people add |
 | `dependencies.sh` | gets NickelHook and QuickJS for both builds, checking them against their SHA-256 |
 | `build.sh` | cross-compiles for version 6 and packages `dist/Kobo.tgz` |
 | `build4.sh` | the same for version 4, as `dist/KoboRoot.tgz` |
@@ -131,7 +132,9 @@ All of these files go in `KOBOeReader/.adds/nickelgrid/`, over USB:
   before NickelHook sets any hook, so none are.
 - **Saves:** `home.json`, `config` and the reading history are written to a
   temporary file and renamed into place, so a crash or flat battery mid-save
-  leaves the old file. A `home.json` that doesn't parse keeps Nickel's Home.
+  leaves the old file. A `home.json` that doesn't parse keeps Nickel's Home. A
+  `config` that can't be read is never written over, and a damaged
+  `history.json` is kept as `history.json.damaged`.
 
 ### Memory and speed
 - **Covers** are read when first painted, so books that don't fit cost nothing,

@@ -5,6 +5,7 @@
 #ifndef NHUI_WIDGETS_COMMON_H
 #define NHUI_WIDGETS_COMMON_H
 
+#include "../input.h"
 #include "../look.h"
 #include "../widgets.h"
 #include "../actions.h"
@@ -336,6 +337,7 @@ inline QImage nhui_load_cover(const QStringList &files, const QSize &need) {
             return have->image;
         QImageReader reader(key.section(QLatin1Char('\n'), 0, 0));
         reader.setDecideFormatFromContent(true);
+        if (!NHUIInput::image(reader)) continue;
         QSize size = reader.size();
         if (size.height() > NHUI_COVER_MAX_H)
             size = size.scaled(NHUI_COVER_MAX_H * 2, NHUI_COVER_MAX_H, Qt::KeepAspectRatio);
