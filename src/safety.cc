@@ -17,7 +17,8 @@
 //  - An empty .adds/nickelgrid/disable turns the mod off on purpose, keeping
 //    it installed and its settings as they are.
 //
-// Off means loaded but inert: hooks pass through to Nickel (nhui_off).
+// Off means loaded but inert: this runs before NickelHook sets any hook, and
+// then there are none to set (nhui_off, nhui_check_first in nickelgrid.cc).
 
 #include <dlfcn.h>
 #include <errno.h>
@@ -57,6 +58,8 @@ static int nhui_read_starts() {
     char buf[16] = {0};
     const ssize_t len = read(fd, buf, sizeof(buf) - 1);
     close(fd);
+    if (len < 1 || buf[0] < '0' || buf[0] > '9')
+        return 1; // damaged, likely by a crash or a flat battery: count one bad start
     int n = 0;
     for (ssize_t i = 0; i < len && buf[i] >= '0' && buf[i] <= '9' && n < 1000; i++)
         n = n * 10 + (buf[i] - '0');
@@ -75,9 +78,8 @@ static void nhui_write_file(const char *path, const char *text) {
     }
     const size_t len = strlen(text);
     const bool ok = write(fd, text, len) == (ssize_t)len;
-    fsync(fd);
-    close(fd);
-    if (!ok || rename(tmp, path)) {
+    const bool flushed = !fsync(fd);
+    if (close(fd) || !flushed || !ok || rename(tmp, path)) {
         nh_log("safety: could not write %s", path);
         unlink(tmp);
     }
@@ -121,6 +123,11 @@ static bool nhui_same_file_text(const char *path, const char *text) {
 
 void nhui_safety_init() {
     struct stat st;
+    // A new install has no folder yet, and the first start counts too.
+    if (!stat("/mnt/onboard/.kobo", &st)) {
+        mkdir("/mnt/onboard/.adds", 0755);
+        mkdir(NHUI_DIR, 0755);
+    }
     if (!stat(NHUI_DISABLE, &st)) {
         nhui_off = true;
         nh_log("safety: %s exists, the mod is off (delete it and restart to turn it back on)", NHUI_DISABLE);

@@ -344,11 +344,15 @@ private:
 };
 static NHUIHomeGuard *nhui_guard = nullptr;
 
+static bool nhui_checked = false; // the safety checks ran before the hooks
+
 static int nhui_init() {
-    const bool oldRunning = nhui_migrate();
-    nhui_safety_init();
-    if (oldRunning)
-        nhui_off = true;
+    if (!nhui_checked) {
+        const bool oldRunning = nhui_migrate();
+        nhui_safety_init();
+        if (oldRunning)
+            nhui_off = true;
+    }
     void **slot = nhui_off || !QCoreApplication::instance() ? nullptr : nhui_home_slot();
     if (slot) QCoreApplication::instance()->installEventFilter(nhui_guard = new NHUIHomeGuard(slot));
     return 0; // never fail: off still keeps the hooks, passing through
@@ -360,6 +364,23 @@ NickelHook(
     .hook  = NickelGridHook,
     .dlsym = NickelGridDlsym,
 )
+
+// NickelHook sets the hooks before it calls init, so check first whether the
+// mod is off: then nothing of Nickel's is touched at all. Runs before
+// NickelHook's own constructor and its failsafe, so only plain file calls here.
+// The move from NickelHomeUI needs more, and stays in init.
+__attribute__((constructor(200))) static void nhui_check_first() {
+    struct stat st;
+    if (!stat(NHUI_DIR "/uninstall-now", &st) || !stat(NHUI_OLD_LIB, &st) || !stat(NHUI_OLD_PARKED, &st)
+        || (!stat(NHUI_OLD_DIR, &st) && stat(NHUI_DIR, &st)))
+        return;
+    nhui_safety_init();
+    nhui_checked = true;
+    if (nhui_off) {
+        NickelHook.hook = nullptr;
+        NickelHook.dlsym = nullptr;
+    }
+}
 
 // --- config
 

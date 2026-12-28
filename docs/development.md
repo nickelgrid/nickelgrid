@@ -127,8 +127,8 @@ All of these files go in `KOBOeReader/.adds/nickelgrid/`, over USB:
   safe mode: it writes `safe-mode` saying why and stays off, showing Nickel's
   own Home, until that file is deleted or a different build is installed
   (told apart by the library's size and date, in `.safe-mode-build`).
-- **Off** (disabled or safe mode) means loaded but doing nothing: every hook
-  passes straight to Nickel, and nothing is drawn or changed.
+- **Off** (disabled or safe mode) means loaded but doing nothing. This is checked
+  before NickelHook sets any hook, so none are.
 - **Saves:** `home.json`, `config` and the reading history are written to a
   temporary file and renamed into place, so a crash or flat battery mid-save
   leaves the old file. A `home.json` that doesn't parse keeps Nickel's Home.
