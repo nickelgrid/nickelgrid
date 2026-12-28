@@ -273,8 +273,30 @@ NHUIHome *NHUIHome::attach(QWidget *view, const QString &style, const QString &f
     nhui_lang_sync();
     NHUIHome *home = new NHUIHome(view, main, mainLayout, file);
     QJsonObject doc;
-    if (style != QLatin1String("classic") && nhui_load_layout(style, file, doc))
+    if (style != QLatin1String("classic") && nhui_load_layout(style, file, doc)) {
         home->load(doc, nhui_last_page);
+        // Early Home construction can precede widget directory availability.
+        // Retry once after the discovery cache expires, only for this grid.
+        QStringList missing;
+        const QJsonArray entries = home->doc().value(QStringLiteral("widgets")).toArray();
+        for (int i = 0; i < entries.size(); ++i) {
+            if (home->placed().value(i)) continue;
+            const QString type = entries[i].toObject().value(QStringLiteral("type")).toString();
+            if (type.startsWith(QLatin1String("user:")) && !nhui_user_widget(type)) missing << type;
+        }
+        if (!missing.isEmpty()) {
+            const QPointer<NHUIGrid> initial = home->grid();
+            QTimer::singleShot(3500, home, [home, initial, missing] {
+                if (!initial || home->grid() != initial || home->isEditing()) return;
+                for (const auto &type : missing) {
+                    if (!nhui_user_widget(type)) continue;
+                    nh_log("widgets: retrying Home after widget discovery");
+                    home->build(QJsonObject(home->doc()));
+                    return;
+                }
+            });
+        }
+    }
     nhui_editor_attach(home);
     return home;
 }
