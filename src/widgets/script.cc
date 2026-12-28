@@ -624,12 +624,23 @@ private:
         data = d.scriptData;
         if (d.reading().hasCurrent) keep(d.reading().current);
 
+        if (kind->picksBooks) { // whatever is chosen under Options
+            const QJsonObject o = options();
+            QJsonArray list;
+            for (const NHUIBook &b : d.books(o.value(QStringLiteral("source")).toString(),
+                                             o.value(QStringLiteral("collection")).toString(), 24, nhui_book_status(o)))
+                list.append(keep(b));
+            data[QStringLiteral("books")] = list;
+        }
         for (const QString &need : kind->needs) {
+            if (kind->picksBooks && need.startsWith(QLatin1String("books"))) continue;
             if (need == QLatin1String("books") || need.startsWith(QLatin1String("books:"))) {
                 const QString source = need.contains(QLatin1Char(':')) ? need.section(QLatin1Char(':'), 1) : QStringLiteral("recent");
                 QJsonArray list;
                 for (const NHUIBook &b : d.books(source, QString(), 24)) list.append(keep(b));
                 data[QStringLiteral("books")] = list;
+            } else if (need == QLatin1String("description")) {
+                data[QStringLiteral("description")] = d.description(d.reading().current.id);
             } else if (need == QLatin1String("highlight")) {
                 NHUIHighlight h;
                 data[QStringLiteral("highlight")] = d.highlight(QStringLiteral("daily"), 400, h)

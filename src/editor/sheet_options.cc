@@ -17,12 +17,19 @@ protected:
         rows.clear();
         const QString type = ed->typeAt(ed->sel);
         bool own = false, more = false;
+        bool picks = false;
         for (const NHUIOptSpec &spec : nhui_all_opts())
-            if (type == QLatin1String(spec.type)) (spec.advanced ? more : own) = true;
+            if (type == QLatin1String(spec.type)) {
+                (spec.advanced ? more : own) = true;
+                picks |= spec.kind == NHUI_OPT_SOURCE;
+            }
+        const QJsonObject now = ed->widgetAt(ed->sel);
         const bool folds = own && more;
         for (const NHUIOptSpec &spec : nhui_all_opts()) {
             if (type != QLatin1String(spec.type) || spec.advanced) continue;
-            if (qstrcmp(spec.key, "status") == 0 && !ed->widgetAt(ed->sel).contains(QStringLiteral("collection"))) continue;
+            if (picks && qstrcmp(spec.key, "status") == 0 && !now.contains(QStringLiteral("collection"))) continue;
+            if (type == QLatin1String("current") && qstrcmp(spec.key, "description") == 0
+                && !now.value(QStringLiteral("variant")).toString().isEmpty()) continue; // only the card has room
             addRow(type, spec);
         }
         if (folds) {

@@ -273,7 +273,7 @@ inline const QList<NHUIOptSpec> &nhui_all_opts() {
         for (const NHUIUserWidget *u : nhui_user_widgets())
             for (const NHUIUserWidget::Opt &o : u->opts) {
                 const NHUIOptKind k = o.kind == "bool" ? NHUI_OPT_BOOL : o.kind == "number" ? NHUI_OPT_STEPPER
-                                    : o.kind == "text" ? NHUI_OPT_TEXT : NHUI_OPT_CHOICE;
+                                    : o.kind == "text" ? NHUI_OPT_TEXT : o.kind == "books" ? NHUI_OPT_SOURCE : NHUI_OPT_CHOICE;
                 all->append({ u->typeU.constData(), o.key.constData(), k, o.choices.constData(), o.def.constData(),
                               o.min, o.max, o.step,
                               o.label.isEmpty() ? nullptr : o.label.constData(), false });

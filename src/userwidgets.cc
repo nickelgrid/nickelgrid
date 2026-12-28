@@ -131,16 +131,40 @@ NHUIUserWidget *load(const QFileInfo &dir) {
     }
     if (!w->variants.isEmpty() && !w->variants.first().first.isEmpty())
         w->variants.prepend({ QByteArray(), w->variants.first().second }); // the default needs an empty value
-    for (const QJsonValue &v : j.value(QStringLiteral("options")).toArray()) {
+    const QJsonArray options = j.value(QStringLiteral("options")).toArray();
+    bool picksBooks = false;
+    for (const QJsonValue &v : options)
+        picksBooks |= v.toObject().value(QStringLiteral("type")).toString() == QLatin1String("books");
+    for (const QJsonValue &v : options) {
         const QJsonObject o = v.toObject();
         NHUIUserWidget::Opt opt;
         opt.key  = o.value(QStringLiteral("key")).toString().toUtf8();
         opt.kind = o.value(QStringLiteral("type")).toString(QStringLiteral("choice")).toUtf8();
+        if (opt.kind == "books") opt.key = "source";
         if (opt.key.isEmpty()) continue;
         opt.label = o.value(QStringLiteral("label")).toString().toUtf8();
         static const char *const layoutKeys[] = { "type", "x", "y", "w", "h", "style", "variant", "radius", "border", "color", "color_on" };
         if (std::any_of(std::begin(layoutKeys), std::end(layoutKeys), [&](const char *k) { return opt.key == k; })) {
             nh_log("widgets: %s: option key %s is taken", qPrintable(dir.fileName()), opt.key.constData());
+            continue;
+        }
+        if (picksBooks && (opt.kind != "books" || w->picksBooks) && (opt.key == "source" || opt.key == "collection" || opt.key == "status")) {
+            nh_log("widgets: %s: option key %s is used by the books option", qPrintable(dir.fileName()), opt.key.constData());
+            continue;
+        }
+        if (opt.kind == "books") {
+            // As the shelf's: where books come from, your collections included,
+            // and for a collection which of its books.
+            opt.choices = "recent|Recent;reading|Reading;new|New;unread|Unread;finished|Finished";
+            opt.def = str(o.value(QStringLiteral("default")), "recent");
+            if (!(';' + opt.choices).contains(';' + opt.def + '|')) opt.def = "recent";
+            w->picksBooks = true;
+            w->opts.append(opt);
+            NHUIUserWidget::Opt status;
+            status.key     = "status";
+            status.kind    = "choice";
+            status.choices = "|All;unread|Unread;reading|Reading;finished|Finished";
+            w->opts.append(status);
             continue;
         }
         if (opt.kind == "choice") {

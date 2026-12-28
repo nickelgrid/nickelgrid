@@ -26,12 +26,13 @@ struct NHUIUserWidget {
 
     struct Opt {
         QByteArray label;     // its name on the Options sheet; made from the key when empty
-        QByteArray key, kind; // kind: choice, bool, number or text
+        QByteArray key, kind; // kind: choice, bool, number, text or books
         QByteArray choices;   // "value|Label;...", the number's format, or the text's placeholder
         QByteArray def;
         int min = 0, max = 100, step = 1;
     };
     QList<Opt> opts;
+    bool picksBooks = false; // has the books option, stored as the shelf's: source, collection, status
     QList<QPair<QByteArray, QByteArray>> variants; // (value, label), the default first
 };
 

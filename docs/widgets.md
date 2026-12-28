@@ -74,7 +74,7 @@ Everything but `name` is optional.
 | `size` | `[columns, rows]` it's added at. People can resize it, so draw for any size. |
 | `style` | The default look: `card`, `bare`, `inverted`, `outline`, `paper` or `badge`. |
 | `refresh` | `minute` or `hour` to redraw on the clock while Home shows. Otherwise it redraws when Home is shown. Set it if your widget shows the time. |
-| `data` | Extra data to load: `books` (recent; or `books:reading`, `books:unread`, `books:finished`, `books:new`), `highlight`, `word`. |
+| `data` | Extra data to load: `books` (recent; or `books:reading`, `books:unread`, `books:finished`, `books:new`), `highlight`, `word`, `description`. To let people pick the books, use the `books` option below instead. |
 | `variants` | Ways to draw it, offered in the Style sheet. The first is the default. Your script reads `g.variant`. |
 | `options` | Choices offered in the Options sheet, passed to your script. |
 | `script` | The script's file name, if not `widget.js`. |
@@ -92,9 +92,22 @@ key is used, so `hemisphere` shows as "Hemisphere".
 | `bool` | `labels`: `["On label", "Off label"]` | A switch, named by its `label` or else the on label |
 | `number` | `min`, `max`, `step`, `format` (like `"%1 days"`) | A stepper |
 | `text` | `placeholder` | A text field with Nickel's keyboard |
+| `books` | none | A list to pick from: recent, reading, new, unread, finished, or one of your collections |
 
 A `text` option with the key `title` also gets a switch
 to turn the heading off.
+
+A widget can have one `books` option, and it needs no `key`:
+
+```json
+"options": [{ "type": "books", "default": "unread" }]
+```
+
+`data.books` then holds the books picked there. With a collection, a second row
+narrows it to unread, reading or finished books. Your script can read the choice
+from `options.source`, `options.collection` (the name) and `options.status`, so
+those three keys are taken. `default` is `recent`, `reading`, `new`, `unread` or
+`finished`.
 
 ## widget.js
 
@@ -204,6 +217,7 @@ With `data` in widget.json:
 data.books     // [{ id, title, author, percent, status }], up to 24
 data.highlight // { text, book } or null, one a day
 data.word      // { text, book } or null, a word you looked up, one a day
+data.description // the current book's description as plain text, or ""
 ```
 
 Books from the data work with `g.cover` and `g.tap`. For the time and date,
