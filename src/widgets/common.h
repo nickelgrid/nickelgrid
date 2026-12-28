@@ -253,6 +253,15 @@ inline Qt::Alignment nhui_align(const QJsonObject &o, Qt::Alignment def) {
     return def;
 }
 
+// The reading days Kobalt has kept, in history.json next to ours (kobalt.cc).
+// read: from its database, when that changed and is closed; true if history
+// changed. known: the books in Nickel's library. add: into our days or a day's
+// books. waiting: it is installed but has not been read yet.
+bool nhui_kobalt_read(QJsonObject &history, const QSet<QString> &known, const QDate &from);
+void nhui_kobalt_add(const QJsonObject &history, QMap<QDate, int> &days);
+void nhui_kobalt_books(const QJsonObject &theirs, QJsonObject &read);
+bool nhui_kobalt_waiting(const QJsonObject &history);
+
 // Consecutive days with reading, ending today (or yesterday, if today has
 // none yet).
 inline int nhui_streak(const QMap<QDate, int> &days) {

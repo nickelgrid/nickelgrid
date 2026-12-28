@@ -135,6 +135,8 @@ public:
     // Credits growth in Nickel's reading times since the last call to the days
     // the books were read. forWidgets: the widgets read the books next.
     void recordHistory(bool forWidgets = false);
+    // Kobalt is installed, but its days could not be read yet.
+    bool kobaltWaiting() const { return waiting; }
 
     // What every JavaScript widget is given, built by the first one to refresh.
     QJsonObject scriptData;
@@ -144,7 +146,7 @@ private:
     bool triedCopy = false, haveCopy = false;
     QSqlDatabase db;
     bool open = false;
-    bool haveReading = false, haveHistory = false;
+    bool haveReading = false, haveHistory = false, waiting = false;
     NHUIReading r;
     QMap<QDate, int> days;
     QJsonObject hist; // history.json, once haveHistory

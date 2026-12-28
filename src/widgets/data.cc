@@ -586,7 +586,8 @@ QDate nhui_nickel_date(const QString &t) { return t.isEmpty() ? QDate() : nhui_n
 //                "days": {"2026-12-18": <seconds read that day>, ...},
 //                "spent": {"<ContentID>": <that book's seconds when last seen>, ...},
 //                "books": {"2026-12-18": {"<ContentID>": <seconds that day>, ...}, ...},
-//                "titles": {"<ContentID>": "<title>", ...}} for the books in "books"
+//                "titles": {"<ContentID>": "<title>", ...}, for the books in "books"
+//                "kobalt": {"file": "<which was read>", "days", "books", "titles": as above}}
 static bool nhui_read_history(QJsonObject &o, QMap<QDate, int> &days) {
     QFile f(QStringLiteral(NHUI_HISTORY));
     days.clear();
@@ -617,6 +618,7 @@ static bool nhui_read_history(QJsonObject &o, QMap<QDate, int> &days) {
 const QMap<QDate, int> &NHUIData::history() {
     if (!haveHistory) {
         nhui_read_history(hist, days);
+        nhui_kobalt_add(hist, days);
         haveHistory = true;
     }
     return days;
@@ -626,8 +628,11 @@ QMap<QDate, QMap<QString, int>> NHUIData::bookHistory(const QDate &from) {
     history();
     QMap<QDate, QMap<QString, int>> out;
     const QJsonObject all = hist.value(QStringLiteral("books")).toObject();
+    const QJsonObject kobalt = hist.value(QStringLiteral("kobalt")).toObject().value(QStringLiteral("books")).toObject();
     for (QDate d = from; d <= QDate::currentDate(); d = d.addDays(1)) {
-        const QJsonObject day = all.value(d.toString(Qt::ISODate)).toObject();
+        const QString key = d.toString(Qt::ISODate);
+        QJsonObject day = all.value(key).toObject();
+        nhui_kobalt_books(kobalt.value(key).toObject(), day);
         for (auto it = day.begin(); it != day.end(); ++it)
             out[d].insert(it.key(), it.value().toInt());
     }
@@ -639,12 +644,13 @@ QHash<QString, NHUIBook> NHUIData::booksById(const QStringList &ids) {
     if (ids.isEmpty())
         return out;
     history();
-    const QJsonObject titles = hist.value(QStringLiteral("titles")).toObject();
+    const QJsonObject titles = hist.value(QStringLiteral("titles")).toObject(),
+                      theirs = hist.value(QStringLiteral("kobalt")).toObject().value(QStringLiteral("titles")).toObject();
     QStringList marks;
     for (const QString &id : ids) {
         NHUIBook b;
         b.id    = id;
-        b.title = titles.value(id).toString();
+        b.title = titles.contains(id) ? titles.value(id).toString() : theirs.value(id).toString();
         out.insert(id, b);
         marks << QStringLiteral("?");
     }
@@ -671,6 +677,10 @@ void NHUIData::recordHistory(bool forWidgets) {
     if (!nhui_read_history(hist, days)) return;
     haveHistory = true;
     QJsonObject &o = hist;
+    struct Kobalt { // last, as only our own days are written
+        NHUIData &d;
+        ~Kobalt() { nhui_kobalt_add(d.hist, d.days); d.waiting = nhui_kobalt_waiting(d.hist); }
+    } kobalt{ *this };
 
     const QDateTime now = QDateTime::currentDateTime();
     const QDateTime looked = nhui_nickel_time(o.value(QStringLiteral("looked")).toString());
@@ -732,6 +742,8 @@ void NHUIData::recordHistory(bool forWidgets) {
             changed = true;
         }
     }
+    const QDate oldest = now.date().addDays(-400);
+    if (nhui_kobalt_read(o, present, oldest)) changed = true;
     if (!changed)
         return;
 
@@ -743,7 +755,6 @@ void NHUIData::recordHistory(bool forWidgets) {
     }
 
     QJsonObject d;
-    const QDate oldest = now.date().addDays(-400);
     for (auto it = days.begin(); it != days.end(); ++it)
         if (it.key() >= oldest)
             d.insert(it.key().toString(Qt::ISODate), it.value());

@@ -14,6 +14,7 @@ source. Those are tested in the emulator only.
 | `src/swipe.h` | the page dots, turning pages with a swipe, and the Home tab going to the default page |
 | `src/widgets/common.h`, `common.cc` | shared by all widgets: looks, the type scale, drawing helpers, covers, tap and hold, the variant list |
 | `src/widgets/data.cc` | what widgets read: Kobo's database, the reading history, quotes |
+| `src/widgets/kobalt.cc` | the reading days kept by Kobalt, read from its database |
 | `src/widgets/factory.cc` | creates a widget from its `home.json` entry |
 | `src/widgets/time.cc` | clock, calendar, battery |
 | `src/widgets/progress.cc` | stats, reading goal, week strip |

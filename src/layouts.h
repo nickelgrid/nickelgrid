@@ -151,6 +151,7 @@ private:
     QWidget *parking = nullptr;
     QList<Page> pages;
     int at = 0, first = 0;
+    int kobaltTries = 0;
     bool editing = false;
     NHUIDots *dots = nullptr;
     NHUISwipe *swipe = nullptr;

@@ -247,6 +247,11 @@ it, so they start empty when the mod is installed and fill in from then on.
 Reading done while the mod isn't installed is credited to the day you last had
 the book open. Reading in KOReader isn't counted, as it keeps its own log.
 
+If you read in [Kobalt](https://github.com/nicoverbruggen/kobalt), the days it
+has kept count too, including those from before NickelGrid was installed. Its
+history is read from a copy, only while Kobalt has it closed, and never
+changed. Reading in Kobalt that Nickel also knows about counts once.
+
 It also keeps each book's time per day, for the calendar's `bars` and
 `covers`. That starts with the version that added them: earlier days only have
 a total, so they get the usual mark instead of a book.

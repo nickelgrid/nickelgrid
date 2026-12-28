@@ -677,6 +677,10 @@ void NHUIHome::refresh(bool force) {
         return;
     data.recordHistory(true); // before the widgets read it
     NHUIReadingWatch::start(homeView);
+    // Kobalt closes its history a moment after Home shows. Only until its days
+    // have been read once: from then on ours has the new ones too.
+    if (data.kobaltWaiting() && kobaltTries++ < 3)
+        QTimer::singleShot(5000, this, [this] { if (homeView && homeView->isVisible()) refresh(true); });
     const qint64 setupMs = total.elapsed();
     qint64 slowestMs = -1;
     QString slowest;
