@@ -56,6 +56,8 @@
 
 #include <cerrno>
 #include <cstdio>
+#include <dlfcn.h>
+#include <link.h>
 #include <cstring>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -305,11 +307,65 @@ static bool nhui_migrate() {
     return false;
 }
 
+// --- other mods that change Home
+
+// Mods made with an older NickelHook (NickelHome before 0.7, NickelMenu forks
+// before 1.2) call Nickel's constructor directly from their own hook, which
+// skips ours when they load after us. So until Home is built, put ours back on
+// top whenever another takes its place. A mod that does pass the call on
+// brings it back to our hook, which then calls the original.
+extern "C" void _nhui_homepageview_hook(HomePageView *_this, QWidget *parent);
+static void (*HomePageView_original)(HomePageView *_this, QWidget *parent);
+
+// Where libnickel keeps the address it calls for Home: NickelHook has just put
+// our hook there, and left it writable.
+static void **nhui_home_slot() {
+    void *nickel = dlopen("libnickel.so.1.0.0", RTLD_LAZY | RTLD_NODELETE);
+    struct link_map *lm = nullptr;
+    if (!nickel || dlinfo(nickel, RTLD_DI_LINKMAP, &lm) || !lm) return nullptr;
+    const ElfW(Rel) *rel = nullptr;
+    size_t size = 0;
+    for (const ElfW(Dyn) *d = lm->l_ld; d->d_tag != DT_NULL; d++) {
+        if (d->d_tag == DT_JMPREL) rel = reinterpret_cast<const ElfW(Rel) *>(d->d_un.d_ptr);
+        if (d->d_tag == DT_PLTRELSZ) size = d->d_un.d_val;
+        if (d->d_tag == DT_PLTREL && d->d_un.d_val != DT_REL) return nullptr;
+    }
+    for (size_t i = 0; rel && i < size / sizeof(*rel); i++) {
+        void **slot = reinterpret_cast<void **>(lm->l_addr + rel[i].r_offset);
+        if (*slot == reinterpret_cast<void *>(&_nhui_homepageview_hook)) return slot;
+    }
+    return nullptr;
+}
+
+// Nickel builds Home while it starts, before its event loop runs, so this
+// looks at every event sent until then.
+class NHUIHomeGuard : public QObject {
+public:
+    explicit NHUIHomeGuard(void **slot) : slot(slot) {}
+    bool eventFilter(QObject *, QEvent *) override {
+        void *ours = reinterpret_cast<void *>(&_nhui_homepageview_hook);
+        if (*slot != ours) {
+            if (!HomePageView_original) HomePageView_original = HomePageView_HomePageView;
+            *nh_symoutptr(HomePageView_HomePageView) = *slot;
+            *slot = ours;
+            Dl_info by;
+            nh_log("hook: put back over the one from %s",
+                   dladdr(*nh_symoutptr(HomePageView_HomePageView), &by) && by.dli_fname ? by.dli_fname : "another mod");
+        }
+        return false;
+    }
+private:
+    void **slot;
+};
+static NHUIHomeGuard *nhui_guard = nullptr;
+
 static int nhui_init() {
     const bool oldRunning = nhui_migrate();
     nhui_safety_init();
     if (oldRunning)
         nhui_off = true;
+    void **slot = nhui_off || !QCoreApplication::instance() ? nullptr : nhui_home_slot();
+    if (slot) QCoreApplication::instance()->installEventFilter(nhui_guard = new NHUIHomeGuard(slot));
     return 0; // never fail: off still keeps the hooks, passing through
 }
 
@@ -961,7 +1017,14 @@ private:
 
 extern "C" __attribute__((visibility("default")))
 void _nhui_homepageview_hook(HomePageView *_this, QWidget *parent) {
+    static HomePageView *building = nullptr;
+    if (building == _this && HomePageView_original)
+        return HomePageView_original(_this, parent); // passed on by the mod below
+    if (nhui_guard) nhui_guard->deleteLater();
+    nhui_guard = nullptr;
+    building = _this;
     HomePageView_HomePageView(_this, parent);
+    building = nullptr;
     if (nhui_off)
         return; // disabled or in safe mode: Nickel's own Home
     nh_log("HomePageView constructed (%p)", (void*)_this);
