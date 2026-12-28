@@ -218,7 +218,7 @@ protected:
         const QColor fg = look.fg(), bg = look.kind == NHUILook::Inverted ? Qt::black : Qt::white;
         const int kh = nhui_draw_header(p, in, nhui_tr("Chapter %1 of %2").arg(c.index).arg(c.count),
                                         QStringLiteral("%1%").arg(c.book.percent), fg);
-        const int rh = qBound(34, (in.height() - kh) / 3, 72), pointer = 14;
+        const int pointer = 14, rh = qMax(20, qMin(qBound(34, (in.height() - kh) / 3, 72), in.height() - kh - pointer));
         const QRectF ruler(in.left() + 1, in.bottom() - rh, in.width() - 2, rh);
         paintName(p, QRect(in.left(), in.top() + kh + 8, in.width(), int(ruler.top()) - pointer - 8 - (in.top() + kh + 8)), fg);
         const qreal L = ruler.left() + 8, W = ruler.width() - 16;
@@ -284,6 +284,17 @@ protected:
         if (c.secondsLeft > 0)
             caption += QStringLiteral(" \u00b7 ") + nhui_tr("%1 left").arg(nhui_duration(c.secondsLeft));
         p.setFont(cf);
+        if (y - 8 - barH < in.top() + kh + 4) { // too short for the caption: beside the bar, or its number
+            const QFontMetrics fm(cf);
+            if (fm.horizontalAdvance(caption) > in.width() / 2) caption = QStringLiteral("%1%").arg(c.percent);
+            const int cw = fm.horizontalAdvance(caption) + 12;
+            const QRect row(in.left(), in.top() + kh, in.width(), in.height() - kh);
+            nhui_draw_bar(p, QRectF(row.left() + 1, row.center().y() - barH / 2, qMax(20, row.width() - cw - 2), barH),
+                          c.percent, look.fg(), bg, look.mark());
+            p.setPen(fg);
+            p.drawText(row, Qt::AlignRight | Qt::AlignVCenter, caption);
+            return;
+        }
         p.drawText(QRect(in.left(), y, in.width(), ch), nhui_side() | Qt::AlignVCenter,
                    QFontMetrics(cf).elidedText(caption, Qt::ElideRight, in.width()));
         y -= 8 + barH;
