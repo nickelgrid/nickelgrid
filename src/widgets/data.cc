@@ -4,6 +4,7 @@
 #include "common.h"
 
 #include <QDataStream>
+#include <QTextDocumentFragment>
 
 // --- data
 
@@ -228,6 +229,21 @@ QList<NHUIBook> NHUIData::books(const QString &source, const QString &arg, int l
         out.append(b);
     }
     return out;
+}
+
+QString NHUIData::description(const QString &id) {
+    if (!open || id.isEmpty())
+        return QString();
+    NHUIQuery q(db);
+    q.prepare(QStringLiteral("SELECT substr(Description, 1, 20000) FROM content WHERE ContentID = :id AND ContentType = 6"));
+    q.bindValue(QStringLiteral(":id"), id);
+    if (!q.exec() || !q.next())
+        return QString();
+    QString text = q.value(0).toString();
+    if (text.contains(QLatin1Char('<')) || text.contains(QLatin1Char('&'))) // HTML, from the shop and most EPUBs
+        text = QTextDocumentFragment::fromHtml(text).toPlainText();
+    text.remove(QChar::ObjectReplacementCharacter); // where a picture was
+    return text.simplified();
 }
 
 int NHUIData::finishedSince(const QDate &from) {

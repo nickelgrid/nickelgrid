@@ -101,6 +101,8 @@ public:
     // author; arg is the collection or author name. status keeps only a
     // collection's unread (0), current (1) or finished (2) books.
     QList<NHUIBook> books(const QString &source, const QString &arg, int limit, int status = -1);
+    // A book's description as plain text, or empty.
+    QString description(const QString &id);
     // The current book's chapter.
     bool chapter(NHUIChapter &out);
     // One book from source (unread, forgotten or unfinished); pick is daily,

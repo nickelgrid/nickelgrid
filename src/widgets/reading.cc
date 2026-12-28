@@ -11,10 +11,12 @@ public:
     NHUICurrent(QWidget *parent, const QJsonObject &o) : NHUIBookWidget(parent) {
         coverMode = nhui_cover_mode(o);
         showTitle = o.value(QStringLiteral("book_title")).toBool(true);
+        showAbout = o.value(QStringLiteral("description")).toBool(false);
     }
 
     void refresh(NHUIData &data) override {
         r = data.reading();
+        about = showAbout && r.hasCurrent ? data.description(r.current.id) : QString();
         art.set(r.hasCurrent ? r.current : NHUIBook());
         tapBook = r.hasCurrent ? r.current.id : QString();
         update();
@@ -221,19 +223,26 @@ protected:
         // Full: title, author, bar, "% read" and time left. Compact (when
         // that does not fit): title and a bar with the percentage beside it.
         const int fullH = 2 * tlh + 8 + lh + 12 + 22 + 12 + 2 * lh;
-        in = nhui_place_cover(p, art, in, coverMode, pad, fullH);
+        const QFont df = nhui_font(false, NHUI_SMALL);
+        // A cover above the text leaves room for some of the description.
+        in = nhui_place_cover(p, art, in, coverMode, pad, fullH + (about.isEmpty() ? 0 : 10 + 6 * QFontMetrics(df).height()));
         const bool compact = in.height() < fullH;
         const int bottomH = compact ? 22 : 22 + 12 + 2 * lh;
         const int textBottom = in.bottom() - bottomH - 10;
 
         p.setFont(tf);
-        const int titleLines = qMax(1, compact ? (textBottom - in.top()) / tlh : 3);
+        const int titleLines = !compact ? 3 : about.isEmpty() ? qMax(1, (textBottom - in.top()) / tlh) : 1;
         int y = showTitle ? nhui_draw_lines(p, QRect(in.left(), in.top(), in.width(), textBottom - in.top()),
                                             r.current.title, titleLines) + 6
                           : in.top();
         if (!compact && !r.current.author.isEmpty()) {
             p.setFont(bf);
-            nhui_draw_lines(p, QRect(in.left(), y, in.width(), textBottom - y), r.current.author, 2);
+            y = nhui_draw_lines(p, QRect(in.left(), y, in.width(), textBottom - y), r.current.author, 2);
+        }
+        if (!about.isEmpty()) {
+            const int gap = compact ? 2 : 10;
+            p.setFont(df);
+            nhui_draw_wrapped(p, QRect(in.left(), y + gap, in.width(), textBottom - y - gap), about);
         }
 
         const QColor mk = look.mark(), bg = look.kind == NHUILook::Inverted ? Qt::black : Qt::white;
@@ -266,6 +275,8 @@ protected:
 private:
     int coverMode;
     bool showTitle = true;
+    bool showAbout = false; // the description, on the card
+    QString about;
     NHUIReading r;
     NHUICoverArt art;
 };

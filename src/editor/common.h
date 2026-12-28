@@ -154,6 +154,7 @@ NHUI_TABLE const struct NHUIOptSpec {
                                                    "finished,in_progress,time", 0, 0, 0 },
     { "current",    "cover",   NHUI_OPT_BOOL,      "|Auto;true|Show;false|Hide", "", 0, 0, 0 },
     { "current",    "book_title", NHUI_OPT_BOOL,   "true|Title;false|No title", "true", 0, 0, 0 },
+    { "current",    "description", NHUI_OPT_BOOL,  "true|Description;false|No description", "false", 0, 0, 0 }, // on the card
     { "highlight",  "pick",    NHUI_OPT_CHOICE,    "daily|Daily;random|Random;latest|Latest", "daily", 0, 0, 0 },
     { "goal",       "goal",    NHUI_OPT_STEPPER,   "%1 books", "12", 1, 365, 1 },
     { "goal",       "period",  NHUI_OPT_CHOICE,    "year|Year;month|Month", "year", 0, 0, 0 },
