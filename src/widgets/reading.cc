@@ -17,6 +17,7 @@ public:
     void refresh(NHUIData &data) override {
         r = data.reading();
         about = showAbout && r.hasCurrent ? data.description(r.current.id) : QString();
+        art.setLarge(variant == QLatin1String("cover"));
         art.set(r.hasCurrent ? r.current : NHUIBook());
         tapBook = r.hasCurrent ? r.current.id : QString();
         update();
@@ -24,10 +25,20 @@ public:
 
 protected:
     void paintEvent(QPaintEvent*) override {
+        if (r.hasCurrent && variant == QLatin1String("cover")) { paintCover(); return; }
         if (r.hasCurrent && variant == QLatin1String("open") && width() >= 300) { paintOpen(); return; }
         if (r.hasCurrent && variant == QLatin1String("bookmark")) { paintBookmark(); return; }
         if (r.hasCurrent && variant == QLatin1String("big"))      { paintBig(); return; }
         paintDefault();
+    }
+
+    // Only the cover, whole and as large as it fits.
+    void paintCover() {
+        QPainter p(this);
+        const QRect in = paintFrame(p, rect(), look, 20);
+        QSize s = QSizeF(1000 * art.aspect(), 1000).toSize();
+        s.scale(in.size(), Qt::KeepAspectRatio);
+        art.paint(p, QRect(QPoint(nhui_side_x(in, s.width()), in.top() + (in.height() - s.height()) / 2), s));
     }
 
     // An open book: the title on the left page, how far on the right. The

@@ -25,20 +25,25 @@ protected:
             }
         const QJsonObject now = ed->widgetAt(ed->sel);
         const bool folds = own && more;
+        // Current read as nothing but the cover: only where it goes.
+        const bool justCover = type == QLatin1String("current")
+            && now.value(QStringLiteral("variant")).toString() == QLatin1String("cover");
         for (const NHUIOptSpec &spec : nhui_all_opts()) {
             if (type != QLatin1String(spec.type) || spec.advanced) continue;
             if (picks && qstrcmp(spec.key, "status") == 0 && !now.contains(QStringLiteral("collection"))) continue;
             if (type == QLatin1String("current") && qstrcmp(spec.key, "description") == 0
                 && !now.value(QStringLiteral("variant")).toString().isEmpty()) continue; // only the card has room
+            if (justCover) continue;
             addRow(type, spec);
         }
-        if (folds) {
+        if (folds && !justCover) {
             static const NHUIOptSpec fold = { "", "", NHUI_OPT_MORE, "", "", 0, 0, 0, nullptr, false };
             rows.append(Row{ &fold, {} });
         }
-        if (!folds || unfolded)
+        if (!folds || unfolded || justCover)
             for (const NHUIOptSpec &spec : nhui_all_opts())
-                if (type == QLatin1String(spec.type) && spec.advanced) addRow(type, spec);
+                if (type == QLatin1String(spec.type) && spec.advanced
+                    && !(justCover && qstrcmp(spec.key, "align") != 0)) addRow(type, spec);
         setHeight(formHeight());
     }
 

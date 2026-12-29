@@ -188,6 +188,8 @@ protected:
         if (o.contains(QStringLiteral("style")))
             return o.value(QStringLiteral("style")).toString();
         const NHUIKind *k = nhui_kind(o.value(QStringLiteral("type")).toString());
+        if (k && qstrcmp(k->type, "current") == 0 && o.value(QStringLiteral("variant")).toString() == QLatin1String("cover"))
+            return QStringLiteral("bare"); // as in factory.cc
         return k && k->style ? QLatin1String(k->style) : QStringLiteral("card");
     }
 

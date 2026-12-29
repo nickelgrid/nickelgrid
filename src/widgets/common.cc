@@ -62,7 +62,7 @@ QList<NHUIVariant> nhui_variants(const QString &type) {
         { "shelf", { "", "Covers" } }, { "shelf", { "spines", "Spines" } }, { "shelf", { "plank", "Plank" } },
         { "shelf", { "stack", "Stack" } }, { "shelf", { "fan", "Fan" } }, { "shelf", { "list", "List" } },
         { "current", { "", "Card" } }, { "current", { "open", "Open book" } }, { "current", { "bookmark", "Bookmark" } },
-        { "current", { "big", "Big number" } },
+        { "current", { "big", "Big number" } },  { "current", { "cover", "Cover" } },
         { "mosaic", { "", "Covers" } }, { "mosaic", { "bookcase", "Bookcase" } },
         { "collections", { "", "Covers" } }, { "collections", { "folders", "Folders" } },
         { "goal", { "", "Ring" } }, { "goal", { "slots", "Shelf" } }, { "goal", { "tally", "Tally" } },

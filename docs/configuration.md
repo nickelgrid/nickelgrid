@@ -206,6 +206,7 @@ styles. Leave `variant` out for the usual look.
 | `current` | `open` | an open book. With a cover (when there is room, or `cover: true`) the left page takes the cover's shape and the cover fills it, and the title heads the right page; without one, the title and author are on the left page. The percentage and time left are on the right, with the page edges thicker on the side you have read (falls back to the card when narrower than 300px) |
 | | `bookmark` | the cover with a ribbon bookmark hanging at your progress |
 | | `big` | the percentage huge, with the title under it |
+| | `cover` | only the cover, whole and as large as it fits, without a card unless you pick a style |
 | `mosaic` | `bookcase` | this year's books as spines on bookcase shelves |
 | `collections` | `folders` | each collection as a folder with a few covers peeking out and its count |
 | `goal` | `slots` | one spine per book of the goal; finished ones filled in, the rest dashed outlines |

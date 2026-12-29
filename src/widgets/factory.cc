@@ -9,7 +9,8 @@ NHUIWidget *nhui_create_widget(const QString &type, const QJsonObject &o, QWidge
     NHUILook::Kind look = NHUILook::Card; // each type's default style
     if      (type == QLatin1String("clock"))     { w = nhui_new_clock(parent, o);           look = NHUILook::Bare; }
     else if (type == QLatin1String("stats"))     { w = nhui_new_stats(parent, o); }
-    else if (type == QLatin1String("current"))   { w = nhui_new_current(parent, o); }
+    else if (type == QLatin1String("current"))   { w = nhui_new_current(parent, o);
+                                                   if (nhui_variant(o) == QLatin1String("cover")) look = NHUILook::Bare; }
     else if (type == QLatin1String("shelf"))     { w = nhui_new_shelf(parent, o);           look = NHUILook::Bare; }
     else if (type == QLatin1String("label"))     { w = nhui_new_label(parent, o);           look = NHUILook::Bare; }
     else if (type == QLatin1String("highlight")) { w = nhui_new_highlight(parent, o); look = NHUILook::Paper; }

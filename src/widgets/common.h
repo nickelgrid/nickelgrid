@@ -307,9 +307,11 @@ inline QString nhui_cover_path(const NHUIBook &b, const char *kind) {
 #define NHUI_COVER_MAX_H     600 // read bigger thumbnails (N3_FULL) down to this
 
 // A book's best thumbnail, or all of them, best first, each with its date.
-inline QStringList nhui_cover_files(const NHUIBook &b, bool all = false) {
+// large: for drawing it about as big as the screen.
+inline QStringList nhui_cover_files(const NHUIBook &b, bool all = false, bool large = false) {
     QStringList out;
-    for (const char *kind : { "N3_LIBRARY_FULL", "N3_LIBRARY_GRID", "N3_FULL", "" }) {
+    for (const char *kind : { large ? "N3_FULL" : "N3_LIBRARY_FULL", large ? "" : "N3_LIBRARY_GRID",
+                              large ? "N3_LIBRARY_FULL" : "N3_FULL", large ? "N3_LIBRARY_GRID" : "" }) {
         const QString path = nhui_cover_path(b, kind);
         const QFileInfo fi(path);
         if (!path.isEmpty() && fi.exists())
@@ -330,7 +332,7 @@ inline NHUICoverFacts &nhui_cover_facts(const QString &key) {
 // The cover at least twice as large as it is needed, or whole when it isn't that
 // large or need is empty.
 inline QImage nhui_load_cover(const QStringList &files, const QSize &need) {
-    struct Entry { QImage image; bool whole; };
+    struct Entry { QImage image; bool whole, uncut; };
     static auto &cache = *new QCache<QString, Entry>(NHUI_COVER_CACHE_KB); // never freed: pictures must not outlive Qt
     static QTimer *done = nullptr;
     if (!done) {
@@ -342,14 +344,15 @@ inline QImage nhui_load_cover(const QStringList &files, const QSize &need) {
     const auto enough = [&](const QSize &s) { return !need.isEmpty() && s.width() >= 2 * need.width() && s.height() >= 2 * need.height(); };
     for (const QString &key : files) {
         const Entry *have = cache.object(key);
-        if (have && (have->whole || enough(have->image.size())))
+        if (have && ((have->whole && (have->uncut || have->image.height() >= need.height())) || enough(have->image.size())))
             return have->image;
         QImageReader reader(key.section(QLatin1Char('\n'), 0, 0));
         reader.setDecideFormatFromContent(true);
         if (!NHUIInput::image(reader)) continue;
         QSize size = reader.size();
-        if (size.height() > NHUI_COVER_MAX_H)
-            size = size.scaled(NHUI_COVER_MAX_H * 2, NHUI_COVER_MAX_H, Qt::KeepAspectRatio);
+        const int most = qMax(NHUI_COVER_MAX_H, need.height());
+        if (size.height() > most)
+            size = size.scaled(most * 2, most, Qt::KeepAspectRatio);
         QSize part = size;
         for (int by = 2; by <= 8; by *= 2) { // the steps a JPEG can be read in
             const QSize s((size.width() + by - 1) / by, (size.height() + by - 1) / by);
@@ -361,7 +364,7 @@ inline QImage nhui_load_cover(const QStringList &files, const QSize &need) {
         if (img.isNull())
             continue;
         nhui_cover_facts(key).ratio = size.height() > 0 ? qreal(size.width()) / size.height() : qreal(img.width()) / img.height();
-        cache.insert(key, new Entry{ img, part == size }, qMax<qsizetype>(1, img.sizeInBytes() / 1024));
+        cache.insert(key, new Entry{ img, part == size, part == reader.size() }, qMax<qsizetype>(1, img.sizeInBytes() / 1024));
         done->start();
         return img;
     }
@@ -373,6 +376,11 @@ inline QImage nhui_load_cover(const QStringList &files, const QSize &need) {
 // and only what is drawn is kept: the picture scaled to its place.
 class NHUICoverArt {
 public:
+    void setLarge(bool on) { // before set()
+        if (large == on) return;
+        large = on;
+        found = false;
+    }
     void set(const NHUIBook &b) {
         const bool same = b.id == book.id && b.imageId == book.imageId;
         book = b;
@@ -448,14 +456,14 @@ private:
     void look() {
         if (looked) return;
         looked = true;
-        if (!book.id.isEmpty()) files = nhui_cover_files(book);
+        if (!book.id.isEmpty()) files = nhui_cover_files(book, false, large);
     }
     void load(const QSize &need) {
         if (missing) return;
         look();
         image = nhui_load_cover(files, need);
         if (image.isNull() && !files.isEmpty()) {
-            files = nhui_cover_files(book, true); // a damaged one
+            files = nhui_cover_files(book, true, large); // a damaged one
             image = nhui_load_cover(files, need);
             while (files.size() > 1 && !nhui_cover_facts(files[0]).ratio) files.removeFirst();
         }
@@ -486,6 +494,7 @@ private:
     QColor  toneColor;
     QStringList files; // its thumbnails, once looked for
     bool    looked = false, missing = false, found = false, toneDone = false;
+    bool    large = false;
 };
 
 // 2:3, as large as fits in area, centred horizontally and top-aligned.
