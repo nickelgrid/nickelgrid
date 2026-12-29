@@ -14,7 +14,9 @@ class QWidget;
 extern void *(*NHUI_N3SyncManager_sharedInstance)();
 extern void  (*NHUI_N3SyncManager_sync)(void *self);
 extern void *(*NHUI_N3PowerWorkflowManager_sharedInstance)();
-extern void  (*NHUI_N3PowerWorkflowManager_showSleepView)(void *self);
+extern void  (*NHUI_N3PowerWorkflowManager_requestSleep)(void *self);
+extern void *(*NHUI_ShelfWorkflowManager_sharedInstance)();
+extern void  (*NHUI_ShelfWorkflowManager_showBooksInShelf)(void *self, const QString &internalName, const QString &from);
 extern void *(*NHUI_WirelessWorkflowManager_sharedInstance)();
 extern bool  (*NHUI_WirelessWorkflowManager_isAirplaneMode)(void *self);
 extern void  (*NHUI_WirelessWorkflowManager_setAirplaneMode)(void *self, bool on);
@@ -29,6 +31,9 @@ QString nhui_action_label(const QString &action);
 int     nhui_action_state(const QString &action);
 // Runs the action after the current event finishes. from finds the window.
 void    nhui_run_action(const QString &action, QWidget *from);
+// Opens one of Nickel's collections, or My Books when that isn't possible, after
+// the current event finishes. id: NHUICollection::id.
+void    nhui_open_collection(const QString &id, QWidget *from);
 // The icon file for KOReader or a custom button: a path, a file in the mod's
 // folder, or the name of one of Nickel's own icons. Empty when it has none.
 QString nhui_action_icon(const QString &action);

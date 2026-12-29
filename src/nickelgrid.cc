@@ -214,7 +214,9 @@ static struct nh_dlsym NickelGridDlsym[] = {
     NHUI_ACTION_SYM("_ZN13N3SyncManager14sharedInstanceEv", NHUI_N3SyncManager_sharedInstance),                     // libnickel 6.1.286258
     NHUI_ACTION_SYM("_ZN13N3SyncManager4syncEv", NHUI_N3SyncManager_sync),                                          // libnickel 6.1.286258
     NHUI_ACTION_SYM("_ZN22N3PowerWorkflowManager14sharedInstanceEv", NHUI_N3PowerWorkflowManager_sharedInstance),   // libnickel 6.1.286258
-    NHUI_ACTION_SYM("_ZN22N3PowerWorkflowManager13showSleepViewEv", NHUI_N3PowerWorkflowManager_showSleepView),     // libnickel 6.1.286258
+    NHUI_ACTION_SYM("_ZN22N3PowerWorkflowManager12requestSleepEv", NHUI_N3PowerWorkflowManager_requestSleep),       // libnickel 6.1.286258
+    NHUI_ACTION_SYM("_ZN20ShelfWorkflowManager14sharedInstanceEv", NHUI_ShelfWorkflowManager_sharedInstance),       // libnickel 6.1.286258
+    NHUI_ACTION_SYM("_ZN20ShelfWorkflowManager16showBooksInShelfERK7QStringS2_", NHUI_ShelfWorkflowManager_showBooksInShelf), // libnickel 6.1.286258
     NHUI_ACTION_SYM("_ZN23WirelessWorkflowManager14sharedInstanceEv", NHUI_WirelessWorkflowManager_sharedInstance), // libnickel 6.1.286258
     NHUI_ACTION_SYM("_ZN23WirelessWorkflowManager14isAirplaneModeEv", NHUI_WirelessWorkflowManager_isAirplaneMode), // libnickel 6.1.286258
     NHUI_ACTION_SYM("_ZN23WirelessWorkflowManager15setAirplaneModeEb", NHUI_WirelessWorkflowManager_setAirplaneMode), // libnickel 6.1.286258

@@ -127,7 +127,7 @@ The mod's own widgets draw to whatever size they get, and change their layout to
 | `pace` | the day you will finish the current book at your recent pace (your average reading time per day, from the reading history), with that pace and the time left. Tap to open the book | `days` (14: how many recent days make the average), `cover` |
 | `mosaic` | covers of every book finished this year, packed as large as they fit, with the count. Tap a cover to open it | `source` (`year`, or any `shelf` source), `collection`, `status` (as for `shelf`), `author`, `limit` (60), `title` |
 | `rediscover` | one book picked for you each day: unread, put down more than a month ago, or any unfinished one, with when it arrived or was last opened. Tap to open it | `source`: `unread` (default), `forgotten`, `unfinished`; `pick`: `daily`, `random`, `oldest`; `cover`; `title` |
-| `collections` | your collections, most recently used first, each with a fan of covers and its book count. Tap to go to My Books | `limit` (6), `title` |
+| `collections` | your collections, most recently used first, each with a fan of covers and its book count. Tap one to open it, or anywhere else to go to My Books | `limit` (6), `title` |
 | `word` | a word you looked up in the dictionary while reading, with the book and when. Tap to open the book | `pick`: `daily` (default), `random`, `latest`; `title` |
 | `author` | an author's name, how many of their books you have, finished and are reading, and their covers: under the name, or beside it in a short widget. Tap a cover to open it | `author`: a name, `current` (the current book's author, default) or `top` (the author you have most books by); `title` |
 | `battery` | charge level with a battery icon, and whether it is charging. Rechecked every 5 minutes while Home is showing | `path` (the kernel's battery folder; found automatically) |
@@ -259,9 +259,9 @@ a total, so they get the usual mark instead of a book.
 **Where the actions come from.** The tab buttons emit the same signals as
 Nickel's own tab bar, so they need no private Nickel functions. `sync`, `wifi`
 and `sleep` call Nickel's own sync, airplane-mode and sleep functions; if a firmware update
-renames them, the button stays but does nothing, and the log says so. Nickel
-offers no safe way to open one particular collection, so `collections` goes to
-My Books instead.
+renames them, the button stays but does nothing, and the log says so.
+`collections` opens a collection the way Nickel's own tile does, or My Books if
+that function is gone.
 
 Nickel's own Home tiles can go on the grid too. Nickel keeps filling them and
 handling their taps, exactly as on its own Home:

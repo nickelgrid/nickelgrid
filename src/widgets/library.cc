@@ -450,8 +450,8 @@ private:
 
 // --- collections
 
-// Your collections with their book counts and a fan of covers. Nickel offers
-// no safe way to open one collection, so a tap goes to My Books.
+// Your collections with their book counts and a fan of covers. Tapping
+// one opens it; anywhere else goes to My Books.
 class NHUICollections : public NHUIWidget {
 public:
     NHUICollections(QWidget *parent, const QJsonObject &o) : NHUIWidget(parent) {
@@ -478,6 +478,7 @@ public:
 
 protected:
     void paintEvent(QPaintEvent*) override {
+        hits.clear();
         if (variant == QLatin1String("folders") && !list.isEmpty()) { paintFolders(); return; }
         paintDefault();
     }
@@ -504,6 +505,7 @@ protected:
         for (int i = 0; i < qMin(n, rows * cols); i++) {
             const NHUICollection &c = list[i];
             const QRect f(area.left() + (i % cols) * (fw + gap), y0 + (i / cols) * (fh + gap), fw, fh);
+            hits.add(f, c.id);
             const int tabH = qBound(12, fh / 9, 22), tabW = fw * 2 / 5;
             QPainterPath shape;
             shape.addRoundedRect(QRectF(f.left() + 1, f.top() + tabH, f.width() - 2, f.height() - tabH - 1), 8, 8);
@@ -576,6 +578,7 @@ protected:
         for (int i = 0; i < n; i++) {
             const NHUICollection &c = list[i];
             const QRect row(in.left() + (i / rows) * (colW + colGap), top + (i % rows) * rowH, colW, rowH);
+            hits.add(row, c.id);
             if (i % rows > 0) {
                 p.setPen(QPen(fg, 1));
                 p.drawLine(row.left(), row.top(), row.right(), row.top());
@@ -604,16 +607,23 @@ protected:
         }
     }
 
-    void mousePressEvent(QMouseEvent *ev) override { tap.press(rect(), ev->position().toPoint()); ev->accept(); }
+    void mousePressEvent(QMouseEvent *ev) override {
+        const QPoint at = ev->position().toPoint();
+        pressed = hits.at(at);
+        tap.press(rect(), at);
+        ev->accept();
+    }
     void mouseReleaseEvent(QMouseEvent *ev) override {
         ev->accept();
-        if (tap.release(ev->position().toPoint()))
-            nhui_run_action(QStringLiteral("books"), this);
+        const QPoint at = ev->position().toPoint();
+        if (tap.release(at) && hits.at(at) == pressed)
+            nhui_open_collection(pressed, this);
     }
 
 private:
     int limit;
-    QString heading;
+    QString heading, pressed;
+    NHUIHits hits; // the collections, by id
     QList<NHUICollection> list;
     QHash<QString, NHUICoverArt*> arts;
     NHUITapTracker tap;

@@ -496,7 +496,7 @@ QList<NHUICollection> NHUIData::collections(int limit, int coversEach) {
         return out;
     NHUIQuery q(db);
     if (!q.exec(QStringLiteral(
-            "SELECT s.Name, (SELECT COUNT(*) FROM ShelfContent sc CROSS JOIN content c ON c.ContentID = sc.ContentId"
+            "SELECT s.Name, COALESCE(NULLIF(s.InternalName, ''), s.Name), (SELECT COUNT(*) FROM ShelfContent sc CROSS JOIN content c ON c.ContentID = sc.ContentId"
             "   AND c.ContentType = 6 WHERE sc.ShelfName = s.Name AND sc._IsDeleted IN (0, 'false'))"
             " FROM Shelf s WHERE s._IsDeleted IN (0, 'false') AND (s._IsVisible IS NULL OR s._IsVisible NOT IN (0, 'false'))"
             " ORDER BY s.LastAccessed IS NULL, s.LastAccessed DESC, s.LastModified DESC, s.Name LIMIT %1").arg(qMax(1, limit)))) {
@@ -506,7 +506,8 @@ QList<NHUICollection> NHUIData::collections(int limit, int coversEach) {
     while (q.next()) {
         NHUICollection c;
         c.name  = q.value(0).toString();
-        c.count = q.value(1).toInt();
+        c.id    = q.value(1).toString();
+        c.count = q.value(2).toInt();
         out.append(c);
     }
     for (NHUICollection &c : out)

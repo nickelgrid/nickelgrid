@@ -70,6 +70,7 @@ struct NHUIPick {
 };
 
 struct NHUICollection {
+    QString id; // Nickel's name for it, which a rename leaves alone
     QString name;
     int     count = 0;
     QList<NHUIBook> books; // the first few, for covers

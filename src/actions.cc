@@ -20,7 +20,9 @@
 void *(*NHUI_N3SyncManager_sharedInstance)();
 void  (*NHUI_N3SyncManager_sync)(void *);
 void *(*NHUI_N3PowerWorkflowManager_sharedInstance)();
-void  (*NHUI_N3PowerWorkflowManager_showSleepView)(void *);
+void  (*NHUI_N3PowerWorkflowManager_requestSleep)(void *);
+void *(*NHUI_ShelfWorkflowManager_sharedInstance)();
+void  (*NHUI_ShelfWorkflowManager_showBooksInShelf)(void *, const QString &, const QString &);
 void *(*NHUI_WirelessWorkflowManager_sharedInstance)();
 bool  (*NHUI_WirelessWorkflowManager_isAirplaneMode)(void *);
 void  (*NHUI_WirelessWorkflowManager_setAirplaneMode)(void *, bool);
@@ -178,8 +180,9 @@ static void nhui_run_now(const QString &a, QWidget *from) {
         if (NHUI_N3SyncManager_sharedInstance && NHUI_N3SyncManager_sync)
             if (void *s = NHUI_N3SyncManager_sharedInstance()) { NHUI_N3SyncManager_sync(s); ok = true; }
     } else if (a == QLatin1String("sleep")) {
-        if (NHUI_N3PowerWorkflowManager_sharedInstance && NHUI_N3PowerWorkflowManager_showSleepView)
-            if (void *p = NHUI_N3PowerWorkflowManager_sharedInstance()) { NHUI_N3PowerWorkflowManager_showSleepView(p); ok = true; }
+        // What the power button does. showSleepView() only draws the screen.
+        if (NHUI_N3PowerWorkflowManager_sharedInstance && NHUI_N3PowerWorkflowManager_requestSleep)
+            if (void *p = NHUI_N3PowerWorkflowManager_sharedInstance()) { NHUI_N3PowerWorkflowManager_requestSleep(p); ok = true; }
     } else if (a == QLatin1String("koreader")) {
         ok = nhui_koreader_installed() && nhui_spawn(QStringLiteral("exec ") + QLatin1String(NHUI_KOREADER));
     } else if (!nhui_custom_name(a).isEmpty()) {
@@ -200,4 +203,18 @@ void nhui_run_action(const QString &a, QWidget *from) {
     QWidget *win = from ? from->window() : nullptr;
     QPointer<QWidget> wguard(win);
     QTimer::singleShot(0, [a, guard, wguard] { nhui_run_now(a, guard ? guard.data() : wguard.data()); });
+}
+
+void nhui_open_collection(const QString &id, QWidget *from) {
+    if (id.isEmpty() || !NHUI_ShelfWorkflowManager_sharedInstance || !NHUI_ShelfWorkflowManager_showBooksInShelf) {
+        nhui_run_action(QStringLiteral("books"), from);
+        return;
+    }
+    // As Nickel's own tile on Home does.
+    QTimer::singleShot(0, from, [id] {
+        if (void *m = NHUI_ShelfWorkflowManager_sharedInstance()) {
+            nh_log("actions: opening a collection");
+            NHUI_ShelfWorkflowManager_showBooksInShelf(m, id, QStringLiteral("home"));
+        }
+    });
 }
