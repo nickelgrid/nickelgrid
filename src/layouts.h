@@ -110,6 +110,10 @@ public:
     void setCells(int index, const QRect &cells);
     // Refreshes the mod's widgets; unless forced, at most every few seconds.
     void refresh(bool force);
+    // Whether refresh() has anything to do on this page.
+    bool refreshes() const { return !pages.isEmpty() && (pages.size() > 1 || !cur().own.isEmpty()); }
+    // Goes back to Nickel's Home for good, without a wallpaper, keeping the layout as home-old.json.
+    void reset();
 
     // Nickel's tiles a layout can use ("nickel:current", ...), and the widget
     // for one of them.
@@ -166,6 +170,15 @@ QJsonArray nhui_widgets_elsewhere();
 
 // editor.cc: adds the cog to the status bar and runs the editor for home.
 void nhui_editor_attach(NHUIHome *home);
+
+// As a wallpaper's file: the current book's cover.
+#define NHUI_BOOK_WALLPAPER "current-book"
+class NHUIData;
+// Its picture now, or empty. Read again by nhui_follow_book(), which Home calls
+// each time it shows, and only if some page has it as its wallpaper.
+QString nhui_book_wallpaper();
+bool nhui_follows_book();
+void nhui_follow_book(QWidget *view, NHUIData &data);
 
 // nickelgrid.cc: rebuilds the wallpaper layer from the config file.
 void nhui_reload_wallpaper(QWidget *view);

@@ -661,7 +661,7 @@ void NHUIHome::refresh(bool force) {
     const QList<QPointer<NHUIWidget>> &own = pages[at].own;
     QElapsedTimer &sinceRefresh = pages[at].sinceRefresh;
     // With more pages, a page without our widgets still records the reading time.
-    if ((own.isEmpty() && pages.size() == 1) || (!force && sinceRefresh.isValid() && sinceRefresh.elapsed() < 3000))
+    if (!refreshes() || (!force && sinceRefresh.isValid() && sinceRefresh.elapsed() < 3000))
         return;
     sinceRefresh.start();
     if (!editing && nhui_lang_sync()) { // the Kobo's language changed: new words everywhere
@@ -676,6 +676,7 @@ void NHUIHome::refresh(bool force) {
     if (!data.isOpen())
         return;
     data.recordHistory(true); // before the widgets read it
+    nhui_follow_book(homeView, data);
     NHUIReadingWatch::start(homeView);
     // Kobalt closes its history a moment after Home shows. Only until its days
     // have been read once: from then on ours has the new ones too.
@@ -750,6 +751,20 @@ static QByteArray nhui_page_text(const QJsonObject &d, const QByteArray &in, con
         out += in + "    " + QJsonDocument(widgets[i].toObject()).toJson(QJsonDocument::Compact)
              + (i + 1 < widgets.size() ? ",\n" : "\n");
     return out + in + "  ]" + more + "\n" + in + "}";
+}
+
+void NHUIHome::reset() {
+    if (QFile::exists(file)) {
+        const QString old = QFileInfo(file).absolutePath() + QStringLiteral("/home-old.json");
+        QFile::remove(old);
+        if (!QFile::copy(file, old)) nh_log("editor: could not keep the layout in %s", qPrintable(old));
+    }
+    nhui_config_set(QStringLiteral("layout"), QStringLiteral("style"), QStringLiteral("classic"));
+    // Nickel's black text needs its white page.
+    nhui_config_set(QStringLiteral("wallpaper"), QStringLiteral("file"), QStringLiteral("none"));
+    unbuild();
+    nhui_reload_wallpaper(homeView);
+    nh_log("editor: reset to Nickel's Home");
 }
 
 bool NHUIHome::save() {

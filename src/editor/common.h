@@ -906,6 +906,9 @@ public:
         nh_log("editor: grid %dx%d -> %dx%d (%d widgets did not fit)", oc, orow, cols, rows, dropped);
     }
 
+    // Takes every page away and leaves Nickel's Home, for good.
+    void resetHome() { resetting = true; finish(); }
+
     void undoLast() {
         if (undo.isEmpty()) return;
         const Undo u = undo.takeLast();
@@ -1039,6 +1042,7 @@ private:
     NHUIOverlay *overlay = nullptr;
     QPointer<NHUIEditBar> bar;
     QPointer<NHUISheet> sheet;
+    bool resetting = false;
     struct Undo { QJsonObject whole; int page; };
     QList<Undo> undo;
     int carried = -1, carriedFrom = 0; // a widget on its way to another page

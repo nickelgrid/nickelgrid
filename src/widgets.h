@@ -220,6 +220,10 @@ private:
     NHUIText type;
 };
 
+// The largest picture of the current book's cover (of the book read last when
+// none is in progress), with its date after a line break; empty without one.
+QString nhui_book_cover(NHUIData &data);
+
 // Creates a widget of the given type, configured from its home.json entry.
 // Returns null for an unknown type.
 NHUIWidget *nhui_create_widget(const QString &type, const QJsonObject &options, QWidget *parent);

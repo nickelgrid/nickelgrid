@@ -78,6 +78,12 @@ void NHUIEditor::finish() {
         if (c) c->setActive(false);
 
     home->setEditing(false);
+    if (resetting) {
+        resetting = false;
+        home->reset();
+        undo.clear();
+        return;
+    }
     home->dropEmptyPages();
     if (home->whole() != original) {
         home->save();

@@ -10,7 +10,7 @@
 // Settings come from /mnt/onboard/.adds/nickelgrid/config (INI format):
 //
 //   [wallpaper]
-//   file=wallpaper.png     ; relative to .adds/nickelgrid, or absolute
+//   file=wallpaper.png     ; relative to .adds/nickelgrid, absolute, or current-book (its cover)
 //   mode=fill              ; fill (crop to cover), fit, stretch, center or tile
 //   opacity=100            ; 0-100; lower values fade the image towards white
 //   statusbar=true         ; let the wallpaper show through the status bar
@@ -69,6 +69,7 @@
 #include "books.h"
 #include "look.h"
 #include "layouts.h"
+#include "widgets.h"
 #include "safety.h"
 
 #define NHUI_DIR "/mnt/onboard/.adds/nickelgrid"
@@ -430,6 +431,7 @@ static NHUIMode nhui_mode(const QString &name) {
 
 static QString nhui_wallpaper_path(const QString &file) {
     if (file.isEmpty() || file.toLower() == QLatin1String("none")) return QString(); // "none": chosen in the editor
+    if (file == QLatin1String(NHUI_BOOK_WALLPAPER)) return file;
     return QDir::isAbsolutePath(file) ? file : QStringLiteral(NHUI_DIR "/") + file;
 }
 
@@ -472,25 +474,55 @@ static NHUIConfig nhui_load_config() {
 
 // --- wallpaper
 
+// The current book's cover: its file and date, once a picture has asked.
+static QString nhui_book_file;
+static bool    nhui_book_wanted = false;
+
+bool nhui_follows_book() { return nhui_book_wanted; }
+
+QString nhui_book_wallpaper() {
+    if (!nhui_book_wanted) {
+        nhui_book_wanted = true;
+        NHUIData data;
+        if (data.isOpen()) nhui_book_file = nhui_book_cover(data);
+    }
+    return nhui_book_file.section(QLatin1Char('\n'), 0, 0);
+}
+
+void nhui_follow_book(QWidget *view, NHUIData &data) {
+    if (!nhui_book_wanted) return;
+    const QString now = nhui_book_cover(data);
+    if (now == nhui_book_file) return;
+    nhui_book_file = now;
+    nhui_sync_wallpaper(view);
+}
+
 // A picture and how it is laid out: the config's, or a page's own.
 struct NHUIPicture {
     QString  file; // absolute, empty for plain white
     NHUIMode mode = NHUI_FILL;
     int      opacity = 100;
+    QString  book;       // for the current book's cover: which one, with its date
 
     NHUIPicture() {}
-    explicit NHUIPicture(const NHUIConfig &c) : file(c.wallpaper), mode(c.mode), opacity(c.opacity) {}
+    explicit NHUIPicture(const NHUIConfig &c) : file(c.wallpaper), mode(c.mode), opacity(c.opacity) { findBook(); }
     // A page's, from "wallpaper" in its document; what it leaves out is the config's.
     NHUIPicture(const NHUIConfig &c, const QJsonObject &page) : NHUIPicture(c) {
         const QJsonValue v = page.value(QStringLiteral("wallpaper"));
         if (!v.isObject()) return;
         const QJsonObject o = v.toObject();
-        if (o.contains(QStringLiteral("file"))) file = nhui_wallpaper_path(o.value(QStringLiteral("file")).toString());
+        if (o.contains(QStringLiteral("file"))) book.clear(), file = nhui_wallpaper_path(o.value(QStringLiteral("file")).toString());
         if (o.contains(QStringLiteral("mode"))) mode = nhui_mode(o.value(QStringLiteral("mode")).toString());
         opacity = qBound(0, o.value(QStringLiteral("opacity")).toInt(opacity), 100);
+        findBook();
+    }
+    void findBook() {
+        if (file != QLatin1String(NHUI_BOOK_WALLPAPER)) return;
+        file = nhui_book_wallpaper();
+        book = nhui_book_file;
     }
     QString key(const QSize &size) const {
-        return QStringLiteral("%1 %2 %3x%4 ").arg(int(mode)).arg(opacity).arg(size.width()).arg(size.height()) + file;
+        return QStringLiteral("%1 %2 %3x%4 ").arg(int(mode)).arg(opacity).arg(size.width()).arg(size.height()) + (book.isEmpty() ? file : book);
     }
 };
 
@@ -699,6 +731,14 @@ private:
     }
 
     void onShow() {
+        // Home reads the book with its widgets; without any, it is read here.
+        if (nhui_follows_book()) {
+            NHUIHome *home = NHUIHome::of(view);
+            if (!home || !home->refreshes()) {
+                NHUIData data;
+                if (data.isOpen()) nhui_follow_book(view, data);
+            }
+        }
         if (statusBar) {
             QWidget *win = view->window();
             if (win && win != view && win != mainWindow) {
@@ -838,6 +878,7 @@ static QImage nhui_compose(const NHUIPicture &pic, const QSize &area, QSize scre
     QImage image;
     {
         QImageReader reader(pic.file);
+        if (!pic.book.isEmpty()) reader.setDecideFormatFromContent(true); // Nickel's own ending
         if (!NHUIInput::image(reader)) return out;
         reader.setAutoTransform(true);
         screen = QSize(qMin(screen.width(), screen.height()), qMax(screen.width(), screen.height()));
@@ -886,8 +927,25 @@ static QImage nhui_compose(const NHUIPicture &pic, const QSize &area, QSize scre
         p.drawImage(all, image);
     } else {
         QSize s = image.size();
-        if (pic.mode == NHUI_FIT)  s.scale(area, Qt::KeepAspectRatio);
-        if (pic.mode == NHUI_FILL) s.scale(area, Qt::KeepAspectRatioByExpanding);
+        // A cover shaped too unlike the screen (square, or a wide one) would
+        // lose its title: it is shown whole, on its own average colour.
+        bool whole = pic.mode == NHUI_FIT;
+        if (!pic.book.isEmpty() && pic.mode == NHUI_FILL) {
+            const qreal a = qreal(s.width()) / s.height(), b = qreal(area.width()) / area.height();
+            whole = a > b ? b / a < 0.85 : a / b < 0.7;
+        }
+        if (whole && !pic.book.isEmpty()) {
+            const QImage small = image.scaled(16, 16, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
+            int r = 0, g = 0, b = 0;
+            for (int y = 0; y < 16; y++)
+                for (int x = 0; x < 16; x++) {
+                    const QRgb c = small.pixel(x, y);
+                    r += qRed(c); g += qGreen(c); b += qBlue(c);
+                }
+            p.fillRect(all, QColor(r / 256, g / 256, b / 256));
+        }
+        if (whole) s.scale(area, Qt::KeepAspectRatio);
+        else if (pic.mode == NHUI_FILL) s.scale(area, Qt::KeepAspectRatioByExpanding);
         p.drawImage(QRect((area.width() - s.width()) / 2, (area.height() - s.height()) / 2, s.width(), s.height()), image);
     }
     return out;
@@ -918,10 +976,11 @@ void nhui_sync_wallpaper(QWidget *view) {
     bool own = false;
     for (int i = 0; i < n; i++) own |= home->pageDoc(i).value(QStringLiteral("wallpaper")).isObject();
     NHUIWallpaper *w = nhui_wallpaper_of(view);
-    if (!own && (!w || !w->perPage)) return;
+    const bool book = w && w->shared.wallpaper == QLatin1String(NHUI_BOOK_WALLPAPER);
+    if (!own && !book && (!w || !w->perPage)) return;
     if (!w) w = new NHUIWallpaper(view, nhui_load_config());
     w->perPage = own;
-    if (at >= n) { w->setPicture(NHUIPicture(w->shared)); return; }
+    if (at >= n || !own) { w->setPicture(NHUIPicture(w->shared)); return; }
     w->setPicture(NHUIPicture(w->shared, home->pageDoc(at)));
     QList<NHUIPicture> near;
     for (int i : { at + 1, at - 1 })

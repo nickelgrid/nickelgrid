@@ -19,19 +19,19 @@ protected:
     enum { IdBrowse = 50, IdBack = 300, IdPrev = 310, IdNext = 311, IdEntry = 400 };
     static constexpr int PerPage = 12;
     static constexpr qreal ThumbsH = 126, PagesH = 50;
-    // Closed: strength, grid and Advanced; open: the bars, and the switch when there are more pages.
-    qreal formHeight() const { return HeadH + ThumbsH + (3 + (unfolded ? 1 + (manyPages() ? 1 : 0) : 0)) * RowH + PagesH + 4; }
+    // Closed: strength, grid and Advanced; open: the bars, the reset, and the switch when there are more pages.
+    qreal formHeight() const { return HeadH + ThumbsH + (3 + (unfolded ? 2 + (manyPages() ? 1 : 0) : 0)) * RowH + PagesH + 4; }
     bool manyPages() const { return ed->home->pageCount() > 1 || own(); }
     static QString ownKey() { return QStringLiteral("wallpaper"); }
     // Whether this page has a wallpaper of its own.
     bool own() const { return ed->home->doc().value(ownKey()).isObject(); }
     struct Entry { QString path; bool folder; };
 
-    // Thumbnails: none, up to four from the mod's folder, the current file if
+    // Thumbnails: none, the current book's cover, up to three from the mod's folder, the current file if
     // it lives elsewhere, then the browser.
     void listFiles() {
         files.clear();
-        files << QString();
+        files << QString() << QStringLiteral(NHUI_BOOK_WALLPAPER);
         for (const QString &f : nhui_images())
             if (files.size() < 5) files << f;
         if (!file.isEmpty() && !files.contains(file))
@@ -39,10 +39,11 @@ protected:
         while (files.size() > 5) files.removeAt(4);
         thumbs.clear();
         for (const QString &f : files)
-            thumbs.append(f.isEmpty() ? QPixmap() : thumb(f));
+            thumbs.append(f.isEmpty() ? QPixmap() : thumb(f == QLatin1String(NHUI_BOOK_WALLPAPER) ? nhui_book_wallpaper() : f));
     }
 
     QPixmap thumb(const QString &f) {
+        if (f.isEmpty()) return QPixmap(); // no cover
         auto it = cache.constFind(f);
         if (it != cache.constEnd()) return *it;
         const QPixmap pm = QPixmap::fromImage(nhui_thumb(f, QSize(qRound(70 * s()), qRound(94 * s()))));
@@ -86,7 +87,7 @@ protected:
         browsing = true;
         setHeight(700);
         QString start = QLatin1String(Root);
-        const QString current = absFile();
+        const QString current = file == QLatin1String(NHUI_BOOK_WALLPAPER) ? QString() : absFile();
         if (!current.isEmpty() && QFileInfo(current).absolutePath().startsWith(start))
             start = QFileInfo(current).absolutePath();
         openDir(start);
@@ -237,6 +238,19 @@ protected:
                 p.setFont(nhui_serif_font(14.5 * s(), true));
                 p.drawText(cell, Qt::AlignCenter, nhui_tr("None"));
             }
+            if (files[i] == QLatin1String(NHUI_BOOK_WALLPAPER)) {
+                // Named on a strip along the bottom: it looks like any picture.
+                const QString name = nhui_tr("Current book");
+                const qreal lh = 20 * s();
+                const QRectF strip(cell.left(), cell.bottom() - lh, cell.width(), lh);
+                p.fillRect(strip.toAlignedRect(), Qt::white);
+                nhui_frame(p, cell, files[i] == file, s());
+                p.setPen(Qt::black);
+                qreal px = 12;
+                while (px > 7 && QFontMetrics(nhui_serif_font(px * s())).horizontalAdvance(name) > cell.width() - 6 * s()) px -= 0.5;
+                p.setFont(nhui_serif_font(px * s()));
+                p.drawText(strip, Qt::AlignCenter, name);
+            }
             hit(cell, i);
         }
         const QRectF browse(body.left() + 5 * (tw + gap), top, tw, th);
@@ -277,6 +291,10 @@ protected:
             row.translate(0, RowH * s());
             buttonRow(p, row, nhui_tr("Behind"), { nhui_tr("Home only"), nhui_tr("+ Top bar"),
                       nhui_tr("+ Both bars") }, bars, 200, have);
+            rowLine(p, row);
+            row.translate(0, RowH * s());
+            if (asking) buttonRow(p, row, nhui_tr("Remove every page?"), { nhui_tr("Cancel"), nhui_tr("Reset") }, -1, 291);
+            else        buttonRow(p, row, nhui_tr("Nickel's Home"), { nhui_tr("Reset") }, -1, 290);
             rowLine(p, row);
         }
 
@@ -356,6 +374,10 @@ protected:
             }
             return;
         }
+        if (id == 290) { asking = true; update(); return; }
+        if (id == 292) { ed->resetHome(); return; } // closes this sheet
+        if (asking) { asking = false; update(); }
+        if (id == 291) return;
         if (id == 270) { unfolded = !unfolded; setHeight(formHeight()); return; }
         if (id == 271) {
             // Starts as the shared one; off goes back to it.
@@ -406,6 +428,7 @@ private:
     QString file;
     int opacity = 100, bars = 1;
     bool unfolded = false; // Advanced
+    bool asking = false;   // whether to reset
     QRectF pagesAnchor;
     bool browsing = false;
     QString dir;

@@ -89,3 +89,10 @@ QList<NHUIVariant> nhui_variants(const QString &type) {
             out.append(t.v);
     return out;
 }
+
+QString nhui_book_cover(NHUIData &data) {
+    NHUIBook b;
+    if (data.reading().hasCurrent) b = data.reading().current;
+    else for (const NHUIBook &last : data.books(QStringLiteral("recent"), QString(), 1)) b = last;
+    return nhui_cover_files(b, false, true).value(0);
+}
