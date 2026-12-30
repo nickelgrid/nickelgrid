@@ -303,6 +303,13 @@ or of the one you read last when none is in progress, and it changes with the
 book. Covers are cropped a little to fill the screen; one with a very different
 shape, such as a square one, is shown whole on its own average colour.
 
+Nickel lists pictures and text files as books, even in hidden folders. So that
+yours don't end up in My Books, the mod takes its own folder off that list and
+adds it to `ExcludeSyncFolders` in `.kobo/Kobo/Kobo eReader.conf`, next to
+anything already there. Pictures in other folders are still listed. Don't add
+folders to that setting by hand on software 4: Nickel deletes the files it had
+already listed from them.
+
 The wallpaper fills the screen from the top edge down to the tab bar. Home's
 view already reaches under the status bar, so while Home is showing the mod
 makes the status bar's background transparent. It restores the background when

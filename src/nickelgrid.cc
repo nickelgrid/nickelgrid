@@ -71,6 +71,7 @@
 #include "layouts.h"
 #include "widgets.h"
 #include "safety.h"
+#include "unlist.h"
 
 #define NHUI_DIR "/mnt/onboard/.adds/nickelgrid"
 
@@ -358,6 +359,7 @@ static int nhui_init() {
         if (oldRunning)
             nhui_off = true;
     }
+    if (!nhui_off && QCoreApplication::instance()) nhui_unlist();
     void **slot = nhui_off || !QCoreApplication::instance() ? nullptr : nhui_home_slot();
     if (slot) QCoreApplication::instance()->installEventFilter(nhui_guard = new NHUIHomeGuard(slot));
     return 0; // never fail: off still keeps the hooks, passing through
