@@ -146,7 +146,7 @@ bool nhui_kobalt_read(QJsonObject &history, const QSet<QString> &known, const QD
         QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QLatin1String(conn));
         db.setDatabaseName(tmp);
         db.setConnectOptions(QStringLiteral("QSQLITE_OPEN_READONLY"));
-        ok = db.open() && readDays(db, from, days, books, titles);
+        ok = db.open() && readDays(db, QDate(2000, 1, 1), days, books, titles);
         db.close();
     }
     QSqlDatabase::removeDatabase(QLatin1String(conn));
@@ -158,9 +158,10 @@ bool nhui_kobalt_read(QJsonObject &history, const QSet<QString> &known, const QD
         const QDate today = QDate::currentDate();
         QJsonObject outDays, outBooks, outTitles;
         for (auto it = days.constBegin(); it != days.constEnd(); ++it) {
-            if (it.key() < from || it.key() > today || it.value() < minuteMs) continue; // Kobalt's own minimum
+            if (it.key() > today || it.value() < minuteMs) continue; // Kobalt's own minimum
             const QString key = it.key().toString(Qt::ISODate);
             outDays.insert(key, int(qMin(it.value(), dayMs) / 1000));
+            if (it.key() < from) continue;
             QJsonObject one;
             const QMap<QString, qint64> read = books.value(it.key());
             for (auto b = read.constBegin(); b != read.constEnd(); ++b) {

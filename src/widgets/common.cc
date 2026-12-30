@@ -2,6 +2,9 @@
 
 #include "common.h"
 
+#include <QCryptographicHash>
+#include <QDir>
+
 // --- looks
 
 QColor NHUILook::tintColour() const { return nhui_named_colour(tint); }
@@ -88,6 +91,28 @@ QList<NHUIVariant> nhui_variants(const QString &type) {
         if (type == QLatin1String(t.type))
             out.append(t.v);
     return out;
+}
+
+// Not named as a picture, so that Nickel never takes it for a book.
+QString nhui_kept_cover(const QString &id) {
+    return QStringLiteral(NHUI_COVERS "/%1.cover")
+        .arg(QLatin1String(QCryptographicHash::hash(id.toUtf8(), QCryptographicHash::Sha1).toHex()));
+}
+
+bool nhui_keep_cover(const NHUIBook &b) {
+    if (b.id.isEmpty() || b.imageId.isEmpty()) return false;
+    const QStringList files = nhui_cover_files(b);
+    const QString path = nhui_kept_cover(b.id);
+    if (files.isEmpty() || files[0].startsWith(path)) return false;
+    const QFileInfo have(path);
+    if (have.exists() && have.lastModified().toMSecsSinceEpoch() >= files[0].section(QLatin1Char('\n'), 1).toLongLong()) return false;
+    const QSize size(400, 360); // about twice the calendar's largest, in height
+    const QImage image = nhui_load_cover(files, QSize(1, size.height() / 2));
+    if (image.isNull() || !QDir().mkpath(QStringLiteral(NHUI_COVERS))) return false;
+    QSaveFile f(path);
+    return f.open(QIODevice::WriteOnly)
+        && image.scaled(size, Qt::KeepAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32).save(&f, "JPG", 85)
+        && f.commit();
 }
 
 QString nhui_book_cover(NHUIData &data) {

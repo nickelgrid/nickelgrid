@@ -45,6 +45,7 @@
 
 #define NHUI_DATA_DIR "/mnt/onboard/.adds/nickelgrid"
 #define NHUI_HISTORY  NHUI_DATA_DIR "/history.json"
+#define NHUI_COVERS   NHUI_DATA_DIR "/covers"
 #define NHUI_QUOTES   NHUI_DATA_DIR "/quotes.txt"
 
 inline NHUILook nhui_look(const QJsonObject &o, NHUILook::Kind def) {
@@ -255,7 +256,7 @@ inline Qt::Alignment nhui_align(const QJsonObject &o, Qt::Alignment def) {
 
 // The reading days Kobalt has kept, in history.json next to ours (kobalt.cc).
 // read: from its database, when that changed and is closed; true if history
-// changed. known: the books in Nickel's library. add: into our days or a day's
+// changed. from: the first day to keep the books of. known: the books in Nickel's library. add: into our days or a day's
 // books. waiting: it is installed but has not been read yet.
 bool nhui_kobalt_read(QJsonObject &history, const QSet<QString> &known, const QDate &from);
 void nhui_kobalt_add(const QJsonObject &history, QMap<QDate, int> &days);
@@ -306,7 +307,14 @@ inline QString nhui_cover_path(const NHUIBook &b, const char *kind) {
 #define NHUI_SCALED_CACHE_KB (8 * 1024)
 #define NHUI_COVER_MAX_H     600 // read bigger thumbnails (N3_FULL) down to this
 
+// Our small copy of the cover of a book you read, for the days it was read on:
+// Nickel's go when the book is removed.
+QString nhui_kept_cover(const QString &id);
+// Makes it, unless it is there and as new as Nickel's. True if it was made.
+bool nhui_keep_cover(const NHUIBook &b);
+
 // A book's best thumbnail, or all of them, best first, each with its date.
+// Our copy only when Nickel has none.
 // large: for drawing it about as big as the screen.
 inline QStringList nhui_cover_files(const NHUIBook &b, bool all = false, bool large = false) {
     QStringList out;
@@ -317,6 +325,11 @@ inline QStringList nhui_cover_files(const NHUIBook &b, bool all = false, bool la
         if (!path.isEmpty() && fi.exists())
             out << path + QLatin1Char('\n') + QString::number(fi.lastModified().toMSecsSinceEpoch());
         if (!all && !out.isEmpty()) break;
+    }
+    if (out.isEmpty() && !b.id.isEmpty()) {
+        const QFileInfo fi(nhui_kept_cover(b.id));
+        if (fi.exists())
+            out << fi.filePath() + QLatin1Char('\n') + QString::number(fi.lastModified().toMSecsSinceEpoch());
     }
     return out;
 }
@@ -398,9 +411,21 @@ public:
             p.drawPixmap(r.topLeft(), scaled);
         } else {
             p.fillRect(r, Qt::white);
-            p.setFont(nhui_font(true, qBound(16, r.width() / 8, 28)));
+            // Smaller text on a small cover, until the whole title fits, and at
+            // its foot, clear of what the calendar puts in the corner.
+            const int in = qBound(4, r.width() / 10, 14);
+            const QRect room = r.adjusted(in, in, -in, -in);
+            int px = qBound(16, r.width() / 8, 28), flags = Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap;
+            const auto fits = [&] {
+                const QSize s = QFontMetrics(nhui_font(true, px)).boundingRect(QRect(0, 0, room.width(), 10000), flags, book.title).size();
+                return s.width() <= room.width() && s.height() <= room.height();
+            };
+            while (px > 13 && !fits()) px--;
+            if (!fits()) flags = Qt::AlignLeft | Qt::AlignTop | Qt::TextWrapAnywhere; // a long word
+            if (r.width() < 100 && fits()) flags = (flags & ~Qt::AlignTop) | Qt::AlignBottom;
+            p.setFont(nhui_font(true, px));
             p.setPen(Qt::black);
-            p.drawText(r.adjusted(14, 14, -14, -14), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, book.title);
+            p.drawText(room, flags, book.title);
         }
         p.setRenderHint(QPainter::Antialiasing, false);
         p.setPen(QPen(Qt::black, 2));

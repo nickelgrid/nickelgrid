@@ -255,7 +255,10 @@ changed. Reading in Kobalt that Nickel also knows about counts once.
 
 It also keeps each book's time per day, for the calendar's `bars` and
 `covers`. That starts with the version that added them: earlier days only have
-a total, so they get the usual mark instead of a book.
+a total, so they get the usual mark instead of a book. A small copy of each
+cover is kept in `.adds/nickelgrid/covers`, so books you remove from the Kobo
+still show theirs. The books and covers of a day are kept for 400 days, its
+total for good. Books removed before 0.8.1 show their title.
 
 **Where the actions come from.** The tab buttons emit the same signals as
 Nickel's own tab bar, so they need no private Nickel functions. `sync`, `wifi`

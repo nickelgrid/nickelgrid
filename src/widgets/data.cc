@@ -665,12 +665,26 @@ QHash<QString, NHUIBook> NHUIData::booksById(const QStringList &ids) {
         q.addBindValue(id);
     if (!q.exec())
         nh_log("data: could not look up books: %s", qPrintable(q.lastError().text()));
+    int made = 0; // a few at a time: after an update there may be many
     while (q.next()) {
         NHUIBook b = nhui_book_from(q, 0);
         nhui_dates_from(q, 6, b);
         out.insert(b.id, b);
+        if (made < 4 && (titles.contains(b.id) || theirs.contains(b.id)) && nhui_keep_cover(b)) made++;
     }
     return out;
+}
+
+// The covers of books just read, in case they are removed before a widget
+// shows them. Doesn't copy the books into memory, as booksById() does.
+void NHUIData::keepCovers(const QStringList &ids) {
+    for (const QString &id : ids) {
+        if (QFileInfo::exists(nhui_kept_cover(id))) continue;
+        NHUIQuery q(db);
+        q.prepare(QStringLiteral("SELECT ") + QLatin1String(nhui_book_cols) + QLatin1String(nhui_books_where) + QStringLiteral(" AND ContentID = ?"));
+        q.addBindValue(id);
+        if (q.exec() && q.next()) nhui_keep_cover(nhui_book_from(q, 0));
+    }
 }
 
 void NHUIData::recordHistory(bool forWidgets) {
@@ -709,6 +723,7 @@ void NHUIData::recordHistory(bool forWidgets) {
     bool changed = first;
     qint64 total = 0;
     QSet<QString> present;
+    QStringList credited;
     while (q.next()) {
         const QString id = q.value(0).toString();
         const int is = q.value(1).toInt(), was = spent.value(id).toInt();
@@ -722,6 +737,7 @@ void NHUIData::recordHistory(bool forWidgets) {
         if (first || is < was) // less: the book was removed and added again
             continue;
         titles.insert(id, q.value(2).toString());
+        credited << id;
         // It was read up to when Nickel says. A time from before the last look
         // can't be when this was read, so then it counts for today.
         QDateTime at = nhui_nickel_time(q.value(3).toString());
@@ -736,6 +752,8 @@ void NHUIData::recordHistory(bool forWidgets) {
         if (grown > 0)
             credit(at.date(), id, grown);
     }
+    q.finish();
+    keepCovers(credited);
     // A book that is gone starts from nothing if it comes back. Only files on
     // the Kobo itself: others may be away for a while and keep their time.
     for (const QString &id : present.isEmpty() ? QStringList() : spent.keys()) {
@@ -757,14 +775,13 @@ void NHUIData::recordHistory(bool forWidgets) {
     }
 
     QJsonObject d;
-    for (auto it = days.begin(); it != days.end(); ++it)
-        if (it.key() >= oldest)
-            d.insert(it.key().toString(Qt::ISODate), it.value());
+    for (auto it = days.begin(); it != days.end(); ++it) // all of them: a streak can be years long
+        d.insert(it.key().toString(Qt::ISODate), it.value());
     o.insert(QStringLiteral("total"), double(total));
     o.insert(QStringLiteral("looked"), nhui_iso(now));
     o.insert(QStringLiteral("days"), d);
 
-    // Old days go, and the titles only they used.
+    // What was read on old days goes, and the titles only they used.
     QJsonObject keep, keepTitles;
     const QString from = oldest.toString(Qt::ISODate);
     for (auto it = books.constBegin(); it != books.constEnd(); ++it) {
@@ -777,6 +794,14 @@ void NHUIData::recordHistory(bool forWidgets) {
     o.insert(QStringLiteral("spent"), spent);
     o.insert(QStringLiteral("books"), keep);
     o.insert(QStringLiteral("titles"), keepTitles);
+    if (keepTitles.size() < titles.size()) { // and their covers
+        QSet<QString> used;
+        const QJsonObject theirs = o.value(QStringLiteral("kobalt")).toObject().value(QStringLiteral("titles")).toObject();
+        for (const QJsonObject &t : { keepTitles, theirs })
+            for (auto it = t.constBegin(); it != t.constEnd(); ++it) used.insert(nhui_kept_cover(it.key()));
+        for (const QFileInfo &c : QDir(QStringLiteral(NHUI_COVERS)).entryInfoList({ QStringLiteral("*.cover") }, QDir::Files))
+            if (!used.contains(c.filePath())) QFile::remove(c.filePath());
+    }
 
     QSaveFile f(QStringLiteral(NHUI_HISTORY));
     const auto bytes = QJsonDocument(o).toJson(QJsonDocument::Compact);

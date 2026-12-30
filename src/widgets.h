@@ -133,6 +133,7 @@ public:
     QMap<QDate, QMap<QString, int>> bookHistory(const QDate &from);
     // Those books; one that is gone keeps the title it had.
     QHash<QString, NHUIBook> booksById(const QStringList &ids);
+    void keepCovers(const QStringList &ids);
     // Credits growth in Nickel's reading times since the last call to the days
     // the books were read. forWidgets: the widgets read the books next.
     void recordHistory(bool forWidgets = false);
