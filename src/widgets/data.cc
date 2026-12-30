@@ -499,6 +499,7 @@ QList<NHUICollection> NHUIData::collections(int limit, int coversEach) {
             "SELECT s.Name, COALESCE(NULLIF(s.InternalName, ''), s.Name), (SELECT COUNT(*) FROM ShelfContent sc CROSS JOIN content c ON c.ContentID = sc.ContentId"
             "   AND c.ContentType = 6 WHERE sc.ShelfName = s.Name AND sc._IsDeleted IN (0, 'false'))"
             " FROM Shelf s WHERE s._IsDeleted IN (0, 'false') AND (s._IsVisible IS NULL OR s._IsVisible NOT IN (0, 'false'))"
+            " AND COALESCE(s.InternalName, '') != 'ReadingList'" // Nickel 4's own, which it doesn't show either
             " ORDER BY s.LastAccessed IS NULL, s.LastAccessed DESC, s.LastModified DESC, s.Name LIMIT %1").arg(qMax(1, limit)))) {
         nh_log("data: collections query failed: %s", qPrintable(q.lastError().text()));
         return out;
