@@ -456,11 +456,12 @@ class NHUICollections : public NHUIWidget {
 public:
     NHUICollections(QWidget *parent, const QJsonObject &o) : NHUIWidget(parent) {
         limit   = qBound(1, o.value(QStringLiteral("limit")).toInt(6), 24);
+        byName  = o.value(QStringLiteral("order")).toString() == QLatin1String("name");
         heading = nhui_title(o, QString());
     }
 
     void refresh(NHUIData &data) override {
-        list = data.collections(limit, 3);
+        list = data.collections(limit, 3, byName);
         QHash<QString, NHUICoverArt*> before; // the covers already read
         before.swap(arts);
         for (const NHUICollection &c : list)
@@ -622,6 +623,7 @@ protected:
 
 private:
     int limit;
+    bool byName;
     QString heading, pressed;
     NHUIHits hits; // the collections, by id
     QList<NHUICollection> list;

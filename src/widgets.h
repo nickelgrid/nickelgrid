@@ -113,7 +113,8 @@ public:
     // One book from source (unread, forgotten or unfinished); pick is daily,
     // random or oldest.
     bool pickBook(const QString &source, const QString &pick, NHUIPick &out);
-    QList<NHUICollection> collections(int limit, int coversEach);
+    // The last opened first, or by name.
+    QList<NHUICollection> collections(int limit, int coversEach, bool byName = false);
     // A word you looked up; pick is daily, random or latest.
     bool word(const QString &pick, NHUIWord &out);
     // name: an author, "current" (the current book's) or "top" (most books).

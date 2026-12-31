@@ -83,6 +83,8 @@
     "one": "1 colección",
     "other": "%1 colecciones"
   },
+  "Last opened": "Última abierta",
+  "Name": "Nombre",
   "Current book": "Libro actual",
   "Most books": "Con más libros",
   "Marks": "Marcas",
@@ -122,6 +124,7 @@
   "Size": "Tamaño",
   "Font": "Fuente",
   "Status": "Estado",
+  "Order": "Orden",
   "Covers": "Portadas",
   "Spines": "Lomos",
   "Plank": "Balda",

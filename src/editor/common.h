@@ -172,6 +172,7 @@ NHUI_TABLE const struct NHUIOptSpec {
     { "rediscover", "source",  NHUI_OPT_CHOICE,    "unread|Unread;forgotten|Set aside;unfinished|Unfinished", "unread", 0, 0, 0 },
     { "rediscover", "pick",    NHUI_OPT_CHOICE,    "daily|Daily;random|Random;oldest|Oldest", "daily", 0, 0, 0 },
     { "collections","limit",   NHUI_OPT_STEPPER,   "%1 collections", "6", 1, 12, 1 },
+    { "collections","order",   NHUI_OPT_CHOICE,    "|Last opened;name|Name", "", 0, 0, 0 },
     { "word",       "pick",    NHUI_OPT_CHOICE,    "daily|Daily;random|Random;latest|Latest", "daily", 0, 0, 0 },
     { "author",     "author",  NHUI_OPT_CHOICE,    "current|Current book;top|Most books", "current", 0, 0, 0 },
     { "calendar",   "goal_minutes", NHUI_OPT_STEPPER, "%1 min a day", "15", 5, 180, 5 },
@@ -315,7 +316,7 @@ inline QString nhui_opt_label(const NHUIOptSpec &spec) {
         { "period", "Period" }, { "days", "Period" }, { "display", "Progress" }, { "source", "Books" },
         { "author", "Author" }, { "actions", "Show" }, { "file", "Image" }, { "mode", "Scale" },
         { "opacity", "Strength" }, { "text", "Text" }, { "size", "Size" }, { "title", "Heading" },
-        { "font", "Font" }, { "text_size", "Text size" }, { "status", "Status" },
+        { "font", "Font" }, { "text_size", "Text size" }, { "status", "Status" }, { "order", "Order" },
     };
     if (spec.kind == NHUI_OPT_BOOL && qstrncmp(spec.choices, "true|", 5) == 0)
         return nhui_choices(spec.choices).first().label;

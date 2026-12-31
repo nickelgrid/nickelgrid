@@ -83,6 +83,8 @@
     "one": "1 collection",
     "other": "%1 collections"
   },
+  "Last opened": "Last opened",
+  "Name": "Name",
   "Current book": "Current book",
   "Most books": "Most books",
   "Marks": "Marks",
@@ -120,6 +122,7 @@
   "Size": "Size",
   "Font": "Font",
   "Status": "Status",
+  "Order": "Order",
   "Covers": "Covers",
   "Spines": "Spines",
   "Plank": "Plank",

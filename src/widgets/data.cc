@@ -490,7 +490,25 @@ bool NHUIData::pickBook(const QString &source, const QString &pick, NHUIPick &ou
     return true;
 }
 
-QList<NHUICollection> NHUIData::collections(int limit, int coversEach) {
+// For sorting names as people do, which neither SQLite nor Qt does on a Kobo:
+// whatever the case and accents, and 2 before 10.
+static QString nhui_sort_key(const QString &name) {
+    QString out, digits;
+    const auto number = [&] {
+        if (!digits.isEmpty()) out += digits.rightJustified(12, QLatin1Char('0'));
+        digits.clear();
+    };
+    for (const QChar c : name.trimmed().normalized(QString::NormalizationForm_KD)) {
+        if (c.isMark()) continue;
+        if (c.isDigit()) { digits += c; continue; }
+        number();
+        out += c.toCaseFolded();
+    }
+    number();
+    return out;
+}
+
+QList<NHUICollection> NHUIData::collections(int limit, int coversEach, bool byName) {
     QList<NHUICollection> out;
     if (!open)
         return out;
@@ -500,7 +518,7 @@ QList<NHUICollection> NHUIData::collections(int limit, int coversEach) {
             "   AND c.ContentType = 6 WHERE sc.ShelfName = s.Name AND sc._IsDeleted IN (0, 'false'))"
             " FROM Shelf s WHERE s._IsDeleted IN (0, 'false') AND (s._IsVisible IS NULL OR s._IsVisible NOT IN (0, 'false'))"
             " AND COALESCE(s.InternalName, '') != 'ReadingList'" // Nickel 4's own, which it doesn't show either
-            " ORDER BY s.LastAccessed IS NULL, s.LastAccessed DESC, s.LastModified DESC, s.Name LIMIT %1").arg(qMax(1, limit)))) {
+            " ORDER BY s.LastAccessed IS NULL, s.LastAccessed DESC, s.LastModified DESC, s.Name LIMIT %1").arg(byName ? -1 : qMax(1, limit)))) {
         nh_log("data: collections query failed: %s", qPrintable(q.lastError().text()));
         return out;
     }
@@ -510,6 +528,12 @@ QList<NHUICollection> NHUIData::collections(int limit, int coversEach) {
         c.id    = q.value(1).toString();
         c.count = q.value(2).toInt();
         out.append(c);
+    }
+    if (byName) {
+        QHash<QString, QString> keys;
+        for (const NHUICollection &c : out) keys.insert(c.name, nhui_sort_key(c.name));
+        std::stable_sort(out.begin(), out.end(), [&keys](const NHUICollection &a, const NHUICollection &b) { return keys.value(a.name) < keys.value(b.name); });
+        out = out.mid(0, qMax(1, limit));
     }
     for (NHUICollection &c : out)
         if (coversEach > 0 && c.count > 0)
