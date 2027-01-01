@@ -21,6 +21,7 @@ struct NHUIBook {
     int     status = 0; // 0 unread, 1 reading, 2 finished
     int     percent = 0;
     int     words = 0; // the book's length; 0 when unknown (books() fills it)
+    int     secondsLeft = 0; // Nickel's estimate for the rest; 0 when it has none (books() fills it)
     // When it arrived, was last open and was finished, as Nickel stores them
     // (nhui_nickel_date reads them). Not filled for a highlight, word or pick.
     QString added, lastRead, finishedAt;

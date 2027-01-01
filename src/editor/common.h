@@ -164,6 +164,7 @@ NHUI_TABLE const struct NHUIOptSpec {
     { "series",     "cover",   NHUI_OPT_BOOL,      "|Auto;true|Show;false|Hide", "", 0, 0, 0 },
     { "shelf",      "source",  NHUI_OPT_SOURCE,    "recent|Recent;reading|Reading;new|New;unread|Unread;finished|Finished", "recent", 0, 0, 0 },
     { "shelf",      "status",  NHUI_OPT_CHOICE,    "|All;unread|Unread;reading|Reading;finished|Finished", "", 0, 0, 0 }, // of a collection
+    { "shelf",      "progress", NHUI_OPT_CHOICE,   "|Percentage;time|Time left", "", 0, 0, 0 },
     { "upnext",     "source",  NHUI_OPT_SOURCE,    "auto|Automatic", "auto", 0, 0, 0 },
     { "pace",       "days",    NHUI_OPT_INTCHOICE, "7|7 days;14|14 days;30|30 days", "14", 0, 0, 0 },
     { "pace",       "cover",   NHUI_OPT_BOOL,      "|Auto;true|Show;false|Hide", "", 0, 0, 0 },

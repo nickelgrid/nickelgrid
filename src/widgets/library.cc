@@ -4,13 +4,19 @@
 
 // --- shelf
 
+// How far a book is: its percentage, or the time left when asked for and known.
+static QString nhui_progress(const NHUIBook &b, bool time) {
+    return time && b.secondsLeft > 0 ? nhui_duration(b.secondsLeft) : QStringLiteral("%1%").arg(b.percent);
+}
+
 // One book on a shelf: its cover and a progress caption. Tapping opens it.
 class NHUICover : public QWidget {
 public:
     explicit NHUICover(QWidget *parent) : QWidget(parent) {}
 
-    void setBook(const NHUIBook &b, const QColor &fg, const QColor &mark, bool caption) {
+    void setBook(const NHUIBook &b, const QColor &fg, const QColor &mark, bool caption, bool time) {
         book = b;
+        this->time = time;
         art.set(b);
         this->fg = fg;
         this->mark = mark;
@@ -43,8 +49,14 @@ protected:
         p.setPen(fg);
         const QRect cap(r.left(), r.bottom() + 10, r.width(), captionHeight - 10);
         if (book.status == 1) {
-            const QString pct = QStringLiteral("%1%").arg(book.percent);
+            const QString pct = nhui_progress(book, time);
             const int tw = p.fontMetrics().horizontalAdvance(pct) + 12;
+            if (cap.width() - tw < 40) { // no room for a bar worth drawing
+                const QString full = time && book.secondsLeft > 0 ? nhui_tr("%1 left").arg(pct) : pct;
+                p.drawText(cap, Qt::AlignLeft | Qt::AlignVCenter,
+                           p.fontMetrics().horizontalAdvance(full) <= cap.width() ? full : pct);
+                return;
+            }
             nhui_draw_bar(p, QRectF(cap.left() + 1, cap.center().y() - 6, cap.width() - tw - 2, 12), book.percent,
                           fg, fg == QColor(Qt::white) ? Qt::black : Qt::white, mark);
             p.setPen(fg);
@@ -73,6 +85,7 @@ private:
     NHUICoverArt art;
     NHUITapTracker tap;
     QColor fg = Qt::black, mark = Qt::black;
+    bool time = false;
 };
 
 // Covers from one source, as many as fit: the column count follows the
@@ -87,6 +100,7 @@ public:
         columns    = o.value(QStringLiteral("columns")).toInt(0);
         limit      = qBound(0, o.value(QStringLiteral("limit")).toInt(0), int(maxBooks));
         status     = nhui_book_status(o);
+        timeLeft   = o.value(QStringLiteral("progress")).toString() == QLatin1String("time");
         excludeCurrent = o.value(QStringLiteral("exclude_current")).toBool(false);
         title      = o.contains(QStringLiteral("title")) ? o.value(QStringLiteral("title")).toString() : defaultTitle();
     }
@@ -291,7 +305,7 @@ private:
             }
             y += 8;
             if (books[i].status == 1) {
-                const QString pct = QStringLiteral("%1%").arg(books[i].percent);
+                const QString pct = nhui_progress(books[i], timeLeft);
                 const int pw = QFontMetrics(sf).horizontalAdvance(pct) + 10;
                 const int bw = qMin(t.width() - pw, 260);
                 nhui_draw_bar(p, QRectF(t.left() + 1, y + slh / 2 - 6, bw, 12), books[i].percent, look.fg(), bg, look.mark());
@@ -364,7 +378,7 @@ private:
             if (i >= n) { c->hide(); continue; }
             c->setGeometry(x0 + (i % bestC) * (bestW + gap), in.top() + titleHeight + (i / bestC) * (cellH + gap),
                            bestW, cellH);
-            c->setBook(i < books.size() ? books[i] : NHUIBook(), look.fg(), look.mark(), bestCap);
+            c->setBook(i < books.size() ? books[i] : NHUIBook(), look.fg(), look.mark(), bestCap, timeLeft);
             c->show();
         }
         update();
@@ -372,7 +386,7 @@ private:
 
     QString source, collection, title, pressed;
     int columns, limit, status;
-    bool excludeCurrent;
+    bool excludeCurrent, timeLeft;
     QList<NHUIBook> books;
     QList<NHUICover*> covers;
     QList<NHUICoverArt*> arts;

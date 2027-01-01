@@ -219,7 +219,7 @@ QList<NHUIBook> NHUIData::books(const QString &source, const QString &arg, int l
     // lists are for picking something to read.
     const bool finished = source == QLatin1String("year") || source == QLatin1String("finished");
     NHUIQuery q(db);
-    q.prepare(QStringLiteral("SELECT ") + QLatin1String(nhui_book_cols) + QStringLiteral(", WordCount, ___FileSize")
+    q.prepare(QStringLiteral("SELECT ") + QLatin1String(nhui_book_cols) + QStringLiteral(", WordCount, ___FileSize, RestOfBookEstimate")
               + QLatin1String(nhui_date_cols) + booksFrom()
               + (finished ? QStringLiteral(" AND ") + QLatin1String(nhui_in_library)
                           : QStringLiteral(" AND IsDownloaded IN (1, 'true')")) + filter
@@ -238,7 +238,8 @@ QList<NHUIBook> NHUIData::books(const QString &source, const QString &arg, int l
         // Nickel counts words for some books only; the file size is a fair
         // stand-in (about six bytes a word, compressed).
         b.words = q.value(6).toInt() > 0 ? q.value(6).toInt() : q.value(7).toInt() / 6;
-        nhui_dates_from(q, 8, b);
+        b.secondsLeft = q.value(8).toInt();
+        nhui_dates_from(q, 9, b);
         out.append(b);
     }
     return out;
