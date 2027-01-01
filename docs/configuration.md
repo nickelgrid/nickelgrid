@@ -49,6 +49,7 @@ A file over its limit is skipped, never cut short or overwritten.
 | `config` | 64 KB |
 | `home.json` | 1 MB and 32 pages |
 | `quotes.txt` | 2 MB |
+| `paper-books.txt` | 1 MB |
 | a widget's `widget.json` | 64 KB |
 | a language file | 256 KB |
 
@@ -118,7 +119,7 @@ The mod's own widgets draw to whatever size they get, and change their layout to
 | `stats` | stat cards side by side, or stacked when the widget is tall | `metrics`: any of `finished`, `in_progress`, `time`, `library`, `year` (finished this year), `streak`, `today` (default the first three); `dark_last` (true when more than one) |
 | `current` | the book in progress: cover when the widget is wide, title, author, progress, time left in the book and chapter. Tap to open it | `cover` (true, false; default when there is room); `book_title` (false hides the title); `description` (true fills the space under the author with the book's description, on the card only) |
 | `highlight` | one of your highlights, set large in serif type, with its book. Tap to open the book | `pick`: `daily` (one per day, default), `random`, `latest`; `max_length` (400 characters); `title` |
-| `goal` | books finished against a goal, as a ring or a bar | `goal` (12), `period` (`year`, `month`), `display` (`ring`, `bar`; default ring unless the widget is wide) |
+| `goal` | books finished against a goal, as a ring or a bar | `goal` (12), `period` (`year`, `month`), `display` (`ring`, `bar`; default ring unless the widget is wide). Its options also count the books you read on paper, see [Paper books](#paper-books) |
 | `week` | one box per day: filled when you read at least `goal_minutes`, hatched when you read less, today drawn heavier, with your streak. Without `days` it shows as many weeks as fit; at 1×1 it is the streak as a big number over this week's dots | `days` (as many weeks as fit; e.g. 28 for four), `goal_minutes` (15), `title` |
 | `series` | the next unfinished book in the series you read most recently. Tap to open it | `cover` (as for `current`) |
 | `upnext` | the book to read next, with the ones after it numbered where there is room. The queue is a collection of yours, the book you added first at the top; books leave it when you start them. With no collection, or nothing unread in it, it shows the next book in your series and then the unread books you have had longest. Tap a book to open it | `collection` (a collection name; default none); `title` |
@@ -236,6 +237,15 @@ styles. Leave `variant` out for the usual look.
 haven't downloaded count, archived ones and ones from another account don't. A
 book's year is when you read it to the end, or when it was last open if you
 marked it as finished or another app did.
+
+<a id="paper-books"></a>
+**Paper books.** Select a `goal`, then **Options** > **Paper books**, and tap
+**+** for each book you finish on paper. They count in every `goal` and in the
+finished books in `stats`, and start over each year. `mosaic` has no covers for
+them, so it leaves them out. **-** takes back the last one. They are kept in
+`.adds/nickelgrid/paper-books.txt`, one line a book, starting with the day you
+finished it (`2027-01-15`). Change a day there if you added a book late; anything
+after the day, such as the title, is yours to write.
 
 **Total reading time** (`time`) is the one from Nickel's own Reading Stats.
 

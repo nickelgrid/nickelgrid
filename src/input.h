@@ -8,6 +8,7 @@
 namespace NHUIInput {
 constexpr int config = 64 * 1024;
 constexpr int layout = 1024 * 1024;
+constexpr int paper = 1024 * 1024;
 constexpr int history = 4 * 1024 * 1024;
 constexpr int pages = 32;
 

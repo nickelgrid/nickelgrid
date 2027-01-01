@@ -46,6 +46,7 @@
 #define NHUI_DATA_DIR "/mnt/onboard/.adds/nickelgrid"
 #define NHUI_HISTORY  NHUI_DATA_DIR "/history.json"
 #define NHUI_COVERS   NHUI_DATA_DIR "/covers"
+#define NHUI_PAPER    NHUI_DATA_DIR "/paper-books.txt"
 #define NHUI_QUOTES   NHUI_DATA_DIR "/quotes.txt"
 
 inline NHUILook nhui_look(const QJsonObject &o, NHUILook::Kind def) {

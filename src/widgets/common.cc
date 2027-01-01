@@ -115,6 +115,61 @@ bool nhui_keep_cover(const NHUIBook &b) {
         && f.commit();
 }
 
+// Everything in the file is kept as it is, so titles or notes can follow a date.
+// False when there is one that can't be read: it must not be replaced then.
+static bool nhui_paper_lines(QList<QByteArray> &lines) {
+    QFile f(QStringLiteral(NHUI_PAPER));
+    const QByteArray all = NHUIInput::read(f, NHUIInput::paper);
+    if (all.isNull() && f.exists()) {
+        nh_log("paper books: could not read them");
+        return false;
+    }
+    lines = all.split('\n');
+    while (!lines.isEmpty() && lines.last().trimmed().isEmpty()) lines.removeLast();
+    return true;
+}
+
+static QDate nhui_paper_day(const QByteArray &line) {
+    return QDate::fromString(QString::fromLatin1(line.trimmed().left(10)), Qt::ISODate);
+}
+
+static bool nhui_save_paper(const QList<QByteArray> &lines) {
+    QSaveFile f(QStringLiteral(NHUI_PAPER));
+    QByteArray all;
+    for (const QByteArray &l : lines) all += l + '\n';
+    const bool ok = all.size() <= NHUIInput::paper && f.open(QIODevice::WriteOnly) && f.write(all) == all.size() && f.commit();
+    if (!ok) nh_log("paper books: could not save them");
+    return ok;
+}
+
+int nhui_paper_books(const QDate &from) {
+    int n = 0;
+    QList<QByteArray> lines;
+    nhui_paper_lines(lines);
+    for (const QByteArray &l : lines) {
+        const QDate d = nhui_paper_day(l);
+        n += d.isValid() && (!from.isValid() || d >= from);
+    }
+    return n;
+}
+
+bool nhui_add_paper_book() {
+    QList<QByteArray> lines;
+    return nhui_paper_lines(lines) && nhui_save_paper(lines << QDate::currentDate().toString(Qt::ISODate).toLatin1());
+}
+
+bool nhui_drop_paper_book() {
+    QList<QByteArray> lines;
+    if (!nhui_paper_lines(lines)) return false;
+    for (int i = lines.size() - 1; i >= 0; i--) {
+        const QDate d = nhui_paper_day(lines[i]);
+        if (!d.isValid() || d.year() != QDate::currentDate().year()) continue;
+        lines.removeAt(i);
+        return nhui_save_paper(lines);
+    }
+    return false;
+}
+
 QString nhui_book_cover(NHUIData &data) {
     NHUIBook b;
     if (data.reading().hasCurrent) b = data.reading().current;

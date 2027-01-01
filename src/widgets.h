@@ -28,6 +28,12 @@ struct NHUIBook {
 };
 QDate nhui_nickel_date(const QString &t); // in the Kobo's own time zone
 
+// Books read on paper, which the Goal widget's options count: a line each in
+// paper-books.txt, starting with the day it was finished.
+int nhui_paper_books(const QDate &from); // finished since then; all with a null date
+bool nhui_add_paper_book();              // finished today
+bool nhui_drop_paper_book();             // the last one added this year
+
 // The ways a widget type can be drawn ("variant" in home.json), the default
 // first, with a short label for the editor. Empty for types with only one.
 struct NHUIVariant { const char *value, *label; };

@@ -130,6 +130,7 @@ enum NHUIOptKind {
     NHUI_OPT_BOOL,       // "true" / "false" / "" stored as a JSON bool
     NHUI_OPT_INTCHOICE,  // a few numbers
     NHUI_OPT_STEPPER,    // a number with - and +
+    NHUI_OPT_PAPER,      // a stepper for the books read on paper, which every widget shares
     NHUI_OPT_MULTI,      // a list of strings, any of the choices
     NHUI_OPT_CLOCK,      // the clock's time / date pair
     NHUI_OPT_SOURCE,     // a shelf source, the collections included
@@ -158,6 +159,7 @@ NHUI_TABLE const struct NHUIOptSpec {
     { "highlight",  "pick",    NHUI_OPT_CHOICE,    "daily|Daily;random|Random;latest|Latest", "daily", 0, 0, 0 },
     { "goal",       "goal",    NHUI_OPT_STEPPER,   "%1 books", "12", 1, 365, 1 },
     { "goal",       "period",  NHUI_OPT_CHOICE,    "year|Year;month|Month", "year", 0, 0, 0 },
+    { "goal",       "paper",   NHUI_OPT_PAPER,     "%1 this year", "0", 0, 999, 1 },
     { "goal",       "display", NHUI_OPT_CHOICE,    "|Auto;ring|Ring;bar|Bar", "", 0, 0, 0 },
     { "week",       "days",    NHUI_OPT_INTCHOICE, "7|1 week;14|2 weeks;28|4 weeks", "7", 0, 0, 0 },
     { "week",       "goal_minutes", NHUI_OPT_STEPPER, "%1 min a day", "15", 5, 180, 5 },
@@ -317,7 +319,7 @@ inline QString nhui_opt_label(const NHUIOptSpec &spec) {
         { "period", "Period" }, { "days", "Period" }, { "display", "Progress" }, { "source", "Books" },
         { "author", "Author" }, { "actions", "Show" }, { "file", "Image" }, { "mode", "Scale" },
         { "opacity", "Strength" }, { "text", "Text" }, { "size", "Size" }, { "title", "Heading" },
-        { "font", "Font" }, { "text_size", "Text size" }, { "status", "Status" }, { "order", "Order" },
+        { "font", "Font" }, { "text_size", "Text size" }, { "status", "Status" }, { "order", "Order" }, { "paper", "Paper books" },
     };
     if (spec.kind == NHUI_OPT_BOOL && qstrncmp(spec.choices, "true|", 5) == 0)
         return nhui_choices(spec.choices).first().label;

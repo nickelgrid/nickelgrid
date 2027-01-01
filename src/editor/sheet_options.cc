@@ -49,7 +49,7 @@ protected:
 
     void addRow(const QString &type, const NHUIOptSpec &spec) {
         {
-            Row row{ &spec, spec.kind == NHUI_OPT_STEPPER ? QList<NHUIChoice>() : nhui_choices(spec.choices) };
+            Row row{ &spec, spec.kind == NHUI_OPT_STEPPER || spec.kind == NHUI_OPT_PAPER ? QList<NHUIChoice>() : nhui_choices(spec.choices) };
             if (type == QLatin1String("actions") && QLatin1String(spec.key) == QLatin1String("actions")) {
                 // KOReader when it is installed, and the config's own buttons.
                 for (const auto &x : nhui_action_extras())
@@ -121,6 +121,8 @@ protected:
         case NHUI_OPT_INTCHOICE:
         case NHUI_OPT_STEPPER:
             return o.contains(key) ? QString::number(o.value(key).toInt()) : QLatin1String(spec.def);
+        case NHUI_OPT_PAPER:
+            return QString::number(nhui_paper_books(QDate(QDate::currentDate().year(), 1, 1)));
         case NHUI_OPT_MULTI: {
             if (!o.contains(key)) return QLatin1String(spec.def);
             QStringList l;
@@ -371,7 +373,7 @@ protected:
 
             if (spec.kind == NHUI_OPT_MORE) {
                 moreRow(p, r, unfolded, base);
-            } else if (spec.kind == NHUI_OPT_STEPPER) {
+            } else if (spec.kind == NHUI_OPT_STEPPER || spec.kind == NHUI_OPT_PAPER) {
                 rowLabel(p, r, label);
                 const int v = cur.toInt();
                 const qreal bw = 44 * s(), tw = 130 * s();
@@ -466,6 +468,13 @@ protected:
             }
             if (!nickelInput(ri))
                 startTyping(ri);
+            return;
+        }
+        if (spec.kind == NHUI_OPT_PAPER) {
+            // Not the widget's own, so it's saved at once and Undo leaves it be.
+            if (ci == 99 ? value(spec).toInt() < spec.max && nhui_add_paper_book() : ci == 98 && nhui_drop_paper_book())
+                ed->home->refresh(true);
+            update();
             return;
         }
         if (spec.kind == NHUI_OPT_STEPPER) {

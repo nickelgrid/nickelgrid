@@ -127,7 +127,7 @@ const NHUIReading &NHUIData::reading() {
     if (q.exec(QStringLiteral("SELECT SUM(counts AND ReadStatus = 2), SUM(counts AND ReadStatus = 1), SUM(counts)"
                               " FROM (SELECT %1 AS counts, ReadStatus").arg(QLatin1String(nhui_in_library))
                + booksFrom() + QStringLiteral(")")) && q.next()) {
-        r.finished    = q.value(0).toInt();
+        r.finished    = q.value(0).toInt() + nhui_paper_books(QDate());
         r.inProgress  = q.value(1).toInt();
         r.library     = q.value(2).toInt();
         r.ok = true;
@@ -273,7 +273,7 @@ int NHUIData::finishedSince(const QDate &from) {
               + QStringLiteral(" AND %1 AND ReadStatus = 2 AND %2 >= :from")
                     .arg(QLatin1String(nhui_in_library), QLatin1String(nhui_finished_at)));
     q.bindValue(QStringLiteral(":from"), from.toString(Qt::ISODate));
-    return q.exec() && q.next() ? q.value(0).toInt() : 0;
+    return (q.exec() && q.next() ? q.value(0).toInt() : 0) + nhui_paper_books(from);
 }
 
 bool NHUIData::highlight(const QString &pick, int maxLength, NHUIHighlight &out) {
