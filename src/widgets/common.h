@@ -83,6 +83,9 @@ inline int nhui_sz(int px) { return qRound(px * nhui_accessibility_scale() * (NH
 inline int nhui_own_sz(int px) { return NHUIText::now().pct ? (px * NHUIText::now().pct + 50) / 100 : px; }
 // The most a display text may be: it can grow past its usual limit, not past its space.
 inline int nhui_cap(int px) { return qMax(px, nhui_own_sz(px)); }
+// The most a number may be, centred in a space this tall. Made larger, its
+// digits fill what is usually left above and below them.
+inline int nhui_number_px(int room) { return qMin(nhui_cap(room * 10 / 12), room * 12 / 10); }
 // Which side text goes to: the widget's own choice, else the left.
 inline Qt::Alignment nhui_side() { return NHUIText::now().align ? Qt::Alignment(NHUIText::now().align) : Qt::Alignment(Qt::AlignLeft); }
 // Where something w wide starts in r, on that side.

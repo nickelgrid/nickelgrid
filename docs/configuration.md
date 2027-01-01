@@ -150,7 +150,7 @@ pace"), `series` ("Next in The Orchard Cycle"), `calendar` (the month) and
 |---|---|
 | `align` | `left`, `center` or `right`. Not for calendars, weeks, collections, the battery and buttons |
 | `font` | `serif`, `sans` or a font's name; without it, the one from **Look** |
-| `text_size` | 50 to 200, in %, instead of the one from **Look**. A label has `size` instead |
+| `text_size` | 50 to 200, in %, instead of the one from **Look**. Big numbers follow it as far as their space allows. A label has `size` instead |
 
 Fonts are the ones Nickel offers for reading and any you put in the `fonts`
 folder. The editor lists them, each drawn in itself.

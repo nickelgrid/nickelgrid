@@ -644,7 +644,7 @@ protected:
             const QString day = QString::number(today.day());
             const int numH = qMin(in.height() - 2 * sh - 8, in.width() * 6 / 5);
             const QFont nf = nhui_font(false, nhui_fit(day, nhui_font(false, 0, true), in.width(),
-                                                       qBound(24, numH * 10 / 12, 140), 20), true);
+                                                       qBound(24, numH * 10 / 12, nhui_cap(140)), 20), true);
             const int nh = QFontMetrics(nf).height() * 9 / 10;
             const int y = in.top() + qMax(0, (in.height() - 2 * sh - nh) / 2);
             p.setPen(fg);
@@ -750,12 +750,12 @@ protected:
         QRect glyph, text;
         if (wide) {
             const int gh = qMin(qMin(in.height() * 6 / 10, in.width() / 4), 96);
-            const int tw = qMin(in.width() - gh * 2 - 20, 260);
+            const int tw = qMin(in.width() - gh * 2 - 20, nhui_cap(260));
             glyph = QRect(in.left(), in.center().y() - gh / 2, gh * 2, gh);
             text = QRect(glyph.right() + 20, in.top(), tw, in.height());
         } else {
             const int gh = qMin(qMin(in.height() / 4, in.width() / 3), 80);
-            const int vh = qMin(72, in.width() / 3) * 12 / 10;
+            const int vh = nhui_cap(qMin(72, in.width() / 3)) * 12 / 10;
             const int top = in.top() + qMax(0, (in.height() - gh - 14 - vh - chh) / 2);
             glyph = QRect(in.left(), top, gh * 2, gh);
             text = QRect(in.left(), top + gh + 14, in.width(), qMin(in.bottom() - top - gh - 14, vh + chh));
@@ -763,12 +763,12 @@ protected:
         paintGlyph(p, glyph, fg);
 
         const QFont vf = nhui_font(false, nhui_fit(value, nhui_font(false, 0, true), text.width(),
-                                                   qMin((text.height() - chh) * 10 / 12, 72), 14), true);
-        const int vh = QFontMetrics(vf).height();
+                                                   qMin(nhui_number_px(text.height() - chh), nhui_cap(72)), 14), true);
+        const int vh = qMin(QFontMetrics(vf).height(), qMax(0, text.height() - chh));
         const int y = text.top() + qMax(0, (text.height() - vh - chh) / 2);
         p.setPen(look.mark());
         p.setFont(vf);
-        p.drawText(QRect(text.left(), y, text.width(), vh), Qt::AlignLeft | Qt::AlignVCenter, value);
+        p.drawText(QRect(text.left(), y, text.width(), vh), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextDontClip, value);
         p.setPen(fg);
         p.setFont(cf);
         p.drawText(QRect(text.left(), y + vh, text.width(), chh), Qt::AlignLeft | Qt::AlignVCenter,

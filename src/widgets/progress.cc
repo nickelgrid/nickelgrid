@@ -81,11 +81,11 @@ private:
             // the right, on one line.
             const QRect in = paintFrame(p, c, l, 0, true).adjusted(pad, 2, -pad, -2);
             const QFont vf = nhui_font(false, nhui_fit(value, nhui_font(false, 0, true), in.width() / 2,
-                                                       qBound(14, in.height() * 10 / 12, 40), 14), true);
+                                                       qBound(14, nhui_number_px(in.height()), nhui_cap(40)), 14), true);
             const int vw = QFontMetrics(vf).horizontalAdvance(value);
             p.setFont(vf);
             p.setPen(l.mark());
-            p.drawText(in, Qt::AlignRight | Qt::AlignVCenter, value);
+            p.drawText(in, Qt::AlignRight | Qt::AlignVCenter | Qt::TextDontClip, value);
             p.setPen(l.fg());
             const QFont lf = nhui_font(false, qMin(NHUI_HEAD, qMax(14, in.height() * 10 / 12)));
             p.setFont(lf);
@@ -104,10 +104,10 @@ private:
         p.drawText(QRect(in.left(), in.bottom() - lh, in.width(), lh), nhui_side() | Qt::AlignVCenter,
                    sm.elidedText(caption, Qt::ElideRight, in.width()));
         const QRect mid(in.left(), in.top() + lh, in.width(), in.height() - 2 * lh);
-        const int px = nhui_fit(value, nhui_font(false, 0, true), in.width(), qMin(mid.height() * 10 / 12, nhui_cap(72)), 14);
+        const int px = nhui_fit(value, nhui_font(false, 0, true), in.width(), qMin(nhui_number_px(mid.height()), nhui_cap(72)), 14);
         p.setFont(nhui_font(false, px, true));
         p.setPen(l.mark());
-        p.drawText(mid, nhui_side() | Qt::AlignVCenter, value);
+        p.drawText(mid, nhui_side() | Qt::AlignVCenter | Qt::TextDontClip, value);
     }
 
     QStringList metrics;
@@ -263,7 +263,7 @@ protected:
             }
             p.setPen(mk);
             const QFont bf = nhui_font(false, nhui_fit(big, nhui_font(false, 0, true), int(inner.width() * 0.8),
-                                                       int(inner.height() * (besides ? 0.45 : 0.36)), 12), true);
+                                                       nhui_cap(int(inner.height() * (besides ? 0.45 : 0.36))), 12), true);
             p.setFont(bf);
             if (besides) {
                 p.drawText(inner, Qt::AlignCenter, big);
@@ -280,7 +280,7 @@ protected:
             }
             if (besides) {
                 const QFont vf = nhui_font(false, nhui_fit(value, nhui_font(false, 0, true), side.width(),
-                                                           qBound(20, side.height() / 4, 48), 14), true);
+                                                           nhui_cap(qBound(20, side.height() / 4, 48)), 14), true);
                 const int lh = QFontMetrics(vf).height();
                 p.setFont(vf);
                 p.drawText(QRect(side.left(), side.center().y() - lh, side.width(), lh), nhui_side() | Qt::AlignBottom, value);
@@ -500,8 +500,10 @@ protected:
             const QRect num(in.left(), in.top(), in.width(), in.bottom() - dot - 10 - ch - in.top());
             p.setPen(look.mark());
             p.setFont(nhui_font(false, nhui_fit(QString::number(streak), nhui_font(false, 0, true), in.width(),
-                                                qBound(20, num.height() * 10 / 12, 72), 20), true));
-            p.drawText(num, nhui_side() | Qt::AlignBottom, QString::number(streak));
+                                                qBound(20, nhui_number_px(num.height()), nhui_cap(72)), 20), true));
+            // Larger, it needs the space above and below its digits.
+            p.drawText(num, nhui_side() | (NHUIText::now().pct > 100 ? Qt::AlignVCenter : Qt::AlignBottom) | Qt::TextDontClip,
+                       QString::number(streak));
             p.setPen(fg);
             p.setFont(cf);
             p.drawText(QRect(in.left(), num.bottom() + 2, in.width(), ch), nhui_side() | Qt::AlignVCenter,

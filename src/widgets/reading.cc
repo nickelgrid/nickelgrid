@@ -187,7 +187,7 @@ protected:
         const QRect num(in.left(), in.top(), in.width(), in.height() - foot - 6);
         const QString n = QString::number(r.current.percent);
         const int px = nhui_fit(n + QStringLiteral("%"), nhui_font(false, 0, true), in.width(),
-                                qBound(24, num.height() * 10 / 12, 280), 20);
+                                qBound(24, nhui_number_px(num.height()), nhui_cap(280)), 20);
         const QFont nf = nhui_font(false, px, true), pcf = nhui_font(false, qMax(16, px * 2 / 5), true);
         const QFontMetrics nm(nf);
         const int base = num.top() + (num.height() + nm.capHeight()) / 2;
@@ -533,7 +533,7 @@ protected:
         const QString n = QString::number(need), unit = nhui_trn("days", "day", need);
         const int uw = QFontMetrics(uf).horizontalAdvance(unit) + 12;
         const QFont nf = nhui_font(false, nhui_fit(n, nhui_font(false, 0, true), num.width() - uw,
-                                                   qBound(24, num.height() * 10 / 12, 240), 20), true);
+                                                   qBound(24, nhui_number_px(num.height()), nhui_cap(240)), 20), true);
         const QFontMetrics nm(nf);
         const int base = num.top() + (num.height() + nm.capHeight()) / 2;
         p.setPen(mk);
