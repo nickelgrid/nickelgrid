@@ -434,6 +434,11 @@ static QPixmap nhui_recolour(const QPixmap &pm) {
             const int r = qRed(c), g = qGreen(c), b = qBlue(c), mx = tolino ? r : qMax(g, b);
             const int own = (tolino ? b : r) - mx;
             if (own < 40) continue;
+            // Only that colour and Nickel's close second one (#c60c30, #0065bd),
+            // over any grey. The highlighter's pink and light blue buttons have
+            // their green further off.
+            const int green = tolino ? g - r - own * 125 / 203 : g - b;
+            if (green > qMax(3, own / (tolino ? 16 : 3)) || green < -own / 3) continue;
             any = true;
             // How much of Nickel's accent is in the pixel, over grey of mx.
             const qreal t = qBound(0.0, own / (tolino ? 203.0 : 191.0), 1.0);
