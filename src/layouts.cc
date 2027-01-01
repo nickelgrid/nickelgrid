@@ -25,6 +25,7 @@
 // and the rows are kept hidden. Where each tile came from is remembered, so
 // the editor can put Nickel's Home back exactly as it was.
 
+#include "books.h"
 #include "input.h"
 #include "userwidgets.h"
 #include "lang.h"
@@ -608,11 +609,15 @@ void NHUIHome::setCells(int index, const QRect &cells) {
 // writes to its database, so nothing runs in between (QFileSystemWatcher
 // would fall back to checking every second). It holds no file open, so it
 // doesn't get in the way of connecting to a computer.
+//
+// It also draws the widgets again when a book is changed from its menu, such as
+// taken off Home: Home stays up then, so nothing else would.
 class NHUIReadingWatch : public QObject {
 public:
-    static void start(QWidget *homeView) {
+    static void start(NHUIHome *grid, QWidget *homeView) {
         static NHUIReadingWatch *w = new NHUIReadingWatch;
         w->home = homeView;
+        w->grid = grid;
         if (w->fd >= 0 && w->watch < 0)
             w->watch = inotify_add_watch(w->fd, "/mnt/onboard/.kobo", IN_MODIFY | IN_DELETE | IN_ONLYDIR);
     }
@@ -629,6 +634,11 @@ private:
             NHUIData data;
             data.recordHistory();
         });
+        redraw.setSingleShot(true);
+        redraw.setInterval(600);
+        connect(&redraw, &QTimer::timeout, this, [this] {
+            if (grid && home && home->isVisible()) grid->booksChanged();
+        });
         auto *n = new QSocketNotifier(fd, QSocketNotifier::Read, this);
         connect(n, &QSocketNotifier::activated, this, [this] { changed(); });
     }
@@ -643,17 +653,24 @@ private:
                 if (e->mask & IN_IGNORED) { // unmounted for a computer; Home starts it again
                     watch = -1;
                     soon.stop();
+                    redraw.stop();
                 } else if ((e->mask & IN_DELETE) && name == "KoboReader.sqlite-wal") {
                     soon.stop(); // Nickel closed the database: stay away from it
+                    redraw.stop();
                 } else if ((e->mask & IN_MODIFY) && (name == "KoboReader.sqlite-wal" || name == "KoboReader.sqlite")) {
-                    if (!soon.isActive() && !(home && home->isVisible())) soon.start();
+                    if (!(home && home->isVisible())) {
+                        if (!soon.isActive()) soon.start();
+                    } else if (nhui_book_menu_used()) {
+                        redraw.start(); // once it stops writing
+                    }
                 }
             }
         }
     }
     int fd, watch = -1;
-    QTimer soon;
+    QTimer soon, redraw;
     QPointer<QWidget> home;
+    QPointer<NHUIHome> grid;
 };
 
 void NHUIHome::refresh(bool force) {
@@ -677,7 +694,7 @@ void NHUIHome::refresh(bool force) {
         return;
     data.recordHistory(true); // before the widgets read it
     nhui_follow_book(homeView, data);
-    NHUIReadingWatch::start(homeView);
+    NHUIReadingWatch::start(this, homeView);
     // Kobalt closes its history a moment after Home shows. Only until its days
     // have been read once: from then on ours has the new ones too.
     if (data.kobaltWaiting() && kobaltTries++ < 3)

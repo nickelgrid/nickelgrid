@@ -110,6 +110,8 @@ public:
     void setCells(int index, const QRect &cells);
     // Refreshes the mod's widgets; unless forced, at most every few seconds.
     void refresh(bool force);
+    // A book was changed from its menu while Home stayed up.
+    void booksChanged() { if (!editing) refresh(true); }
     // Whether refresh() has anything to do on this page.
     bool refreshes() const { return !pages.isEmpty() && (pages.size() > 1 || !cur().own.isEmpty()); }
     // Goes back to Nickel's Home for good, without a wallpaper, keeping the layout as home-old.json.

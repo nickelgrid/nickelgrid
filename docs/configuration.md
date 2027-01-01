@@ -295,6 +295,10 @@ tied to a list of versions. If a version has changed too much, the widgets
 still show, taps do nothing, and the log says why. Covers come from Nickel's
 own thumbnails in `.kobo-images`.
 
+Hold a book for Nickel's menu. **Remove**, then **Remove from Home**, takes the
+book off the widgets as well as Nickel's own tiles, until you read it again. It
+still counts in the stats and the calendar, and stays in lists of finished books.
+
 Widget data comes from `.kobo/KoboReader.sqlite`, read through one short
 read-only connection each time Home is shown. The look is black on white with
 solid borders, so it stays readable over a wallpaper and refreshes cleanly on

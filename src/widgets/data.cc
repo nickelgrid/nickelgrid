@@ -37,6 +37,10 @@ static const char nhui_in_library[] =
     "(COALESCE(___ExpirationStatus, 0) != 3"
     " AND (ContentID LIKE 'file:%' OR ___UserID IN (SELECT UserID FROM user)))";
 
+// Not taken off Home: "Remove" in a book's menu offers that, and Nickel's own
+// tiles leave those books out too.
+static const char nhui_on_home[] = " AND COALESCE(HideFromHomePage, 0) NOT IN (1, 'true')";
+
 static const char nhui_book_cols[] = "ContentID, Title, Attribution, ImageId, ReadStatus, ___PercentRead";
 
 NHUIData::NHUIData() {
@@ -63,7 +67,7 @@ QString NHUIData::booksFrom() {
         static const char cols[] =
             "ContentID, Title, Attribution, ImageId, ReadStatus, ___PercentRead, WordCount, ___FileSize, DateLastRead,"
             " DateCreated, LastTimeFinishedReading, IsDownloaded, TimeSpentReading, RestOfBookEstimate,"
-            " CurrentChapterEstimate, Series, SeriesNumber, SeriesNumberFloat, ___ExpirationStatus, ___UserID";
+            " CurrentChapterEstimate, Series, SeriesNumber, SeriesNumberFloat, ___ExpirationStatus, ___UserID, HideFromHomePage";
         NHUIQuery q(db);
         haveCopy = q.exec(QStringLiteral("PRAGMA temp_store = MEMORY"))
             && q.exec(QStringLiteral(
@@ -71,7 +75,8 @@ QString NHUIData::booksFrom() {
                 " ImageId TEXT, ReadStatus INTEGER, ___PercentRead INTEGER, WordCount INTEGER, ___FileSize INTEGER,"
                 " DateLastRead TEXT, DateCreated TEXT, LastTimeFinishedReading TEXT, IsDownloaded BIT,"
                 " TimeSpentReading INTEGER, RestOfBookEstimate INTEGER, CurrentChapterEstimate INTEGER,"
-                " Series TEXT, SeriesNumber TEXT, SeriesNumberFloat REAL, ___ExpirationStatus INTEGER, ___UserID TEXT)"))
+                " Series TEXT, SeriesNumber TEXT, SeriesNumberFloat REAL, ___ExpirationStatus INTEGER, ___UserID TEXT,"
+                " HideFromHomePage BIT)"))
             && q.exec(QStringLiteral("INSERT INTO nhui_books (rowid, %1) SELECT rowid, %1").arg(QLatin1String(cols))
                       + QLatin1String(nhui_books_where));
         if (!haveCopy) // queries then go to the full table, as before
@@ -109,7 +114,7 @@ const NHUIReading &NHUIData::reading() {
     haveReading = true;
     NHUIQuery q(db);
     if (q.exec(QStringLiteral("SELECT %1, RestOfBookEstimate, CurrentChapterEstimate, TimeSpentReading").arg(QLatin1String(nhui_book_cols))
-               + QLatin1String(nhui_date_cols) + booksFrom()
+               + QLatin1String(nhui_date_cols) + booksFrom() + QLatin1String(nhui_on_home)
                + QStringLiteral(" AND ReadStatus = 1 ORDER BY DateLastRead DESC LIMIT 1"))
         && q.next()) {
         r.hasCurrent         = true;
@@ -215,14 +220,14 @@ QList<NHUIBook> NHUIData::books(const QString &source, const QString &arg, int l
         order  = QStringLiteral("DateLastRead IS NULL, DateLastRead DESC, rowid DESC");
     }
 
-    // Finished books count wherever they are now, as in the stats; the other
-    // lists are for picking something to read.
+    // Finished books count wherever they are now, and taken off Home or not, as
+    // in the stats; the other lists are for picking something to read.
     const bool finished = source == QLatin1String("year") || source == QLatin1String("finished");
     NHUIQuery q(db);
     q.prepare(QStringLiteral("SELECT ") + QLatin1String(nhui_book_cols) + QStringLiteral(", WordCount, ___FileSize, RestOfBookEstimate")
               + QLatin1String(nhui_date_cols) + booksFrom()
               + (finished ? QStringLiteral(" AND ") + QLatin1String(nhui_in_library)
-                          : QStringLiteral(" AND IsDownloaded IN (1, 'true')")) + filter
+                          : QStringLiteral(" AND IsDownloaded IN (1, 'true')") + QLatin1String(nhui_on_home)) + filter
               + QStringLiteral(" ORDER BY ") + order
               + QStringLiteral(" LIMIT %1").arg(qMax(1, limit)));
     if (bindArg)
@@ -325,7 +330,7 @@ bool NHUIData::seriesNext(NHUISeriesNext &out) {
 
     // ...and the first unfinished book after it.
     q.prepare(QStringLiteral("SELECT %1, SeriesNumber").arg(QLatin1String(nhui_book_cols))
-              + QLatin1String(nhui_date_cols) + booksFrom()
+              + QLatin1String(nhui_date_cols) + booksFrom() + QLatin1String(nhui_on_home)
               + QStringLiteral(" AND IsDownloaded IN (1, 'true') AND Series = :series AND ReadStatus != 2"
                                " AND %1 > :number ORDER BY %1 LIMIT 1").arg(QLatin1String(nhui_series_number)));
     q.bindValue(QStringLiteral(":series"), series);
@@ -461,7 +466,7 @@ bool NHUIData::pickBook(const QString &source, const QString &pick, NHUIPick &ou
         filter = QStringLiteral(" AND ReadStatus != 2");
         dateCol = QStringLiteral("COALESCE(DateLastRead, DateCreated)");
     }
-    const QString where = booksFrom() + QStringLiteral(" AND IsDownloaded IN (1, 'true')") + filter;
+    const QString where = booksFrom() + QLatin1String(nhui_on_home) + QStringLiteral(" AND IsDownloaded IN (1, 'true')") + filter;
     const bool bindFrom = source == QLatin1String("forgotten");
 
     NHUIQuery q(db);

@@ -18,6 +18,7 @@
 #include <QMetaType>
 #include <QObject>
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QPointer>
 #include <QRect>
 #include <QWidget>
@@ -159,6 +160,9 @@ bool nhui_can_book_menu() {
         && NHUI_Tab_ctor && NHUI_AbstractController_forceCleanup && nhui_menu_controller() >= 0;
 }
 
+static QElapsedTimer nhui_menu_shown;
+bool nhui_book_menu_used() { return nhui_menu_shown.isValid() && nhui_menu_shown.elapsed() < 3 * 60 * 1000; }
+
 bool nhui_book_menu(const QString &contentId, QWidget *widget, const QRect &anchor) {
     if (!widget || !nhui_can_book_menu()) {
         nh_log("books: Nickel's book menu is not available");
@@ -216,5 +220,6 @@ bool nhui_book_menu(const QString &contentId, QWidget *widget, const QRect &anch
     });
     nh_log("books: showing the menu");
     NHUI_ThisBookMenu_show(mem);
+    nhui_menu_shown.start();
     return true;
 }

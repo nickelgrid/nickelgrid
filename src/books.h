@@ -42,5 +42,7 @@ bool nhui_can_book_menu();
 // Shows Nickel's own long-press menu for a book, pointing at anchor (in
 // widget's coordinates). Returns false (and logs) when it can't.
 bool nhui_book_menu(const QString &contentId, QWidget *widget, const QRect &anchor);
+// Whether that was in the last few minutes, so a book may be changing.
+bool nhui_book_menu_used();
 
 #endif
