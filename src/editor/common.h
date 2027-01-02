@@ -622,7 +622,7 @@ class NHUICog : public QWidget {
 public:
     NHUICog(QWidget *parent, NHUIEditor *ed) : QWidget(parent), ed(ed) {
         setObjectName(QStringLiteral("nhuiCog"));
-        setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
+        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
         for (const char *name : { "lightIcon", "wifiIcon", "syncIcon", "searchIcon" })
             if (QWidget *w = parent->findChild<QWidget*>(QLatin1String(name), Qt::FindDirectChildrenOnly)) {
                 icons << w;
@@ -637,6 +637,8 @@ public:
     }
     void setActive(bool a) { if (a != active) { active = a; update(); } }
     bool isFor(const NHUIEditor *e) const { return ed == e; }
+    QSize sizeHint() const override { return { wide, 0 }; }
+    QSize minimumSizeHint() const override { return { narrow, 0 }; }
 
 protected:
     void paintEvent(QPaintEvent*) override {
@@ -644,7 +646,7 @@ protected:
         p.setRenderHint(QPainter::Antialiasing);
         // Nickel draws a square icon at the bottom of each one's touch area.
         const QWidget *like = neighbour();
-        const qreal side = like ? qMin(like->width(), like->height()) : 70;
+        const qreal side = like ? qMin(wide, qMin(like->width(), like->height())) : 70;
         const QPointF c(width() / 2.0, like ? like->y() - y() + like->height() - side / 2 : (36 + height()) / 2.0);
         // Nickel's own gear (from its reading menu), so the cog matches the
         // other status bar icons; its "hit" version is the editing state.
@@ -674,14 +676,24 @@ private:
             if (w && !w->isHidden() && w->width() > 0 && w->height() > 0) return w;
         return nullptr;
     }
+    // Takes the size the icon asks for, never the one the layout gave it: the
+    // layout shares the room between the two, so copying that went round forever.
     void fit() {
         const QWidget *like = neighbour();
-        setFixedWidth(like ? like->width() : 70);
+        // Square: Search is wider than the others, for the room to its right.
+        const QSize hint = like ? like->sizeHint() : QSize(70, 70);
+        const int w = qMin(hint.width(), hint.height()), n = like ? qMin(w, like->minimumSizeHint().width()) : 0;
+        if (w != wide || n != narrow) {
+            wide = w;
+            narrow = n;
+            updateGeometry();
+        }
         update();
     }
 
     NHUIEditor *ed;
     QList<QPointer<QWidget>> icons;
+    int wide = 70, narrow = 0;
     bool active = false;
 };
 
