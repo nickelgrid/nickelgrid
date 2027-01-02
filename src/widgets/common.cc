@@ -37,6 +37,7 @@ QColor NHUILook::bg() const {
 NHUILook NHUILook::inverted() const {
     NHUILook l = *this;
     l.kind = kind == Inverted ? Card : Inverted;
+    l.pillShape = pill();
     return l;
 }
 
@@ -50,12 +51,12 @@ QRect NHUIWidget::paintFrame(QPainter &p, const QRect &r, const NHUILook &l, int
     const qreal b = l.border;
     const QRectF fr = QRectF(r).adjusted(b / 2 + 0.5, b / 2 + 0.5, -b / 2 - 0.5, -b / 2 - 0.5);
     // A badge is a pill when it is short, and very rounded when it is not.
-    const qreal radius = l.kind == NHUILook::Badge ? qMin(qMin(fr.width(), fr.height()) / 2, qreal(40)) : l.radius;
+    const qreal radius = l.pill() ? qMin(qMin(fr.width(), fr.height()) / 2, qreal(40)) : l.radius;
     p.setPen(b > 0 ? QPen(Qt::black, b) : QPen(Qt::NoPen));
     p.setBrush(l.bg().alpha() ? QBrush(l.bg()) : QBrush(Qt::NoBrush));
     p.drawRoundedRect(fr, radius, radius);
     p.restore();
-    const int hpad = l.kind == NHUILook::Badge ? pad + int(radius / 3) : pad;
+    const int hpad = l.pill() ? pad + int(radius / 3) : pad;
     return r.adjusted(hpad, pad, -hpad, -pad);
 }
 

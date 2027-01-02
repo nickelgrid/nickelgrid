@@ -168,6 +168,7 @@ struct NHUILook {
     enum Kind { Bare, Card, Inverted, Outline, Paper, Badge } kind = Card;
     int radius = 14;
     int border = 2;
+    bool pillShape = false;    // an inverted Badge, which stays a pill
     // "color": the widget's own colour: "accent", a palette name or #rrggbb;
     // empty for none (black and white). "color_on": "card" fills the card
     // with it (not for Bare, which has none); otherwise the marks take it.
@@ -182,6 +183,7 @@ struct NHUILook {
     // unless it fills the card, else fg().
     QColor mark() const;
     bool   framed() const { return kind != Bare; }
+    bool   pill() const { return kind == Badge || pillShape; }
     NHUILook inverted() const;
 };
 
